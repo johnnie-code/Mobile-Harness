@@ -51,6 +51,11 @@
                 android:value="User-started installation of the local coding environment" />
         </service>
         <service
+            android:name=".pocketforge.PocketForgeService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".backup.BackupService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

@@ -144,7 +144,7 @@ class AppPreferences(private val context: Context) {
         get() {
             val raw = preferences.getString("selected_dev_stacks", null) ?: return emptySet()
             return runCatching {
-                val arr = JSONArray(raw)
+                val arr = JSONArray(raw ?: "[]")
                 (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
             }.getOrDefault(emptySet())
         }
@@ -324,10 +324,12 @@ class AppPreferences(private val context: Context) {
     }
 
     fun loadProjects(): List<Project> {
-        val raw = preferences.getString("projects_json", null) ?: return emptyList()
+        // Not an early return: a device whose project list is still empty can already own
+        // workspaces written by an AI over MCP, and discovery below is what surfaces them.
+        val raw = preferences.getString("projects_json", null)
         var needsSave = false
         val list = runCatching {
-            val arr = JSONArray(raw)
+            val arr = JSONArray(raw ?: "[]")
             val usedSlugs = mutableSetOf<String>()
             (0 until arr.length()).map { i ->
                 val obj = arr.getJSONObject(i)

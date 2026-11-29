@@ -37,6 +37,11 @@ class WorkerSafetyTest {
             rejects { renameWorkerPath(root, "source.txt", "../outside") }
             rejects { renameWorkerPath(root, "source.txt", "existing.txt") }
             assertEquals("keep", File(root, "existing.txt").readText())
+            Files.createSymbolicLink(File(root, "dangling.txt").toPath(), File(root, "missing.txt").toPath())
+            rejects { renameWorkerPath(root, "source.txt", "dangling.txt") }
+            Files.createSymbolicLink(File(root, "link-to-existing").toPath(), File(root, "existing.txt").toPath())
+            deleteWorkerPath(root, "link-to-existing")
+            assertEquals("keep", File(root, "existing.txt").readText())
             renameWorkerPath(root, "source.txt", "renamed.txt")
             assertFalse(File(root, "source.txt").exists())
             assertEquals("original", File(root, "renamed.txt").readText())

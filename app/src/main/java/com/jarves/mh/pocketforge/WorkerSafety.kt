@@ -117,19 +117,22 @@ internal fun boundWorkerResult(result: org.json.JSONObject): org.json.JSONObject
 
 /** Delete without walking symlinks. Root and outside targets are rejected before mutation. */
 internal fun deleteWorkerPath(root: File, path: String) {
-    val file = workerPath(root, path)
+    workerPath(root, path)
+    val file = File(root.canonicalFile, path).toPath().normalize().toFile()
     if (file == root.canonicalFile) throw WorkerFailure("INVALID_INPUT", "Cannot delete the project root")
-    if (!file.exists()) throw WorkerFailure("INVALID_INPUT", "Path does not exist")
+    if (!java.nio.file.Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw WorkerFailure("INVALID_INPUT", "Path does not exist")
     java.nio.file.Files.walk(file.toPath()).use { paths ->
         paths.sorted(Comparator.reverseOrder()).forEach { java.nio.file.Files.delete(it) }
     }
 }
 
 internal fun renameWorkerPath(root: File, path: String, destination: String) {
-    val from = workerPath(root, path)
-    val to = workerPath(root, destination)
+    workerPath(root, path)
+    workerPath(root, destination)
+    val from = File(root.canonicalFile, path).toPath().normalize().toFile()
+    val to = File(root.canonicalFile, destination).toPath().normalize().toFile()
     if (from == root.canonicalFile || to == root.canonicalFile) throw WorkerFailure("INVALID_INPUT", "Cannot rename or overwrite the project root")
-    if (!from.exists()) throw WorkerFailure("INVALID_INPUT", "Source does not exist")
+    if (!java.nio.file.Files.exists(from.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw WorkerFailure("INVALID_INPUT", "Source does not exist")
     if (java.nio.file.Files.exists(to.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw WorkerFailure("INVALID_INPUT", "Destination already exists; overwriting is not permitted")
     if (to.toPath().startsWith(from.toPath())) throw WorkerFailure("INVALID_INPUT", "Cannot move a directory into itself")
     if (to.parentFile?.isDirectory != true) throw WorkerFailure("INVALID_INPUT", "Destination parent directory does not exist")

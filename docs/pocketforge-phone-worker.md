@@ -38,7 +38,7 @@ All successes except list/create also include `execution:"phone",projectId`. `ro
 
 Switching/mutating operations reject native task/build/terminal busy state, including the global terminal. Read/status operations are allowed; stop operations affect only the requested active/tracked project. No read-only open fallback is used by the worker.
 
-Terminal/git/build use the existing project terminal execution path, history, process stopping and PRoot installation. Default timeout is 60,000 ms, permitted range 100–600,000 ms. Returned output is the last 65,536 characters. Terminal in-memory accumulation is bounded, and worker commands are stopped if their output log exceeds 4 MiB (sampled every 200 ms; preview monitoring every second after startup). This is a sampled ceiling, not a strict disk quota. Build commands run through this terminal path; the Android APK install action is not automatically invoked.
+Terminal/git/build use the existing project terminal execution path, history, process stopping and PRoot installation. Default timeout is 60,000 ms, permitted range 100–600,000 ms. Returned output is the last 65,536 characters. Terminal in-memory accumulation is bounded, and worker commands are stopped if their output log exceeds 4 MiB (sampled every 200 ms for terminal/git/build jobs). This is a sampled ceiling, not a strict disk quota. Build commands run through this terminal path; the Android APK install action is not automatically invoked.
 
 ## Preview and native agent behavior
 

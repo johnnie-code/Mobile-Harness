@@ -19,6 +19,7 @@ import java.util.UUID
 class PocketforgeWorkerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var poller: Job? = null
+    private var ready = false
     private lateinit var settings: PocketforgeSettings
     private lateinit var journal: WorkerJournal
     private lateinit var ledger: DeviceLedger
@@ -62,10 +63,11 @@ class PocketforgeWorkerService : Service() {
             .setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("PocketForge phone worker")
             .setContentText("Authorized PocketForge jobs execute on this phone")
             .setContentIntent(open).addAction(0, "Stop", stop).setOngoing(true).build())
+        ready = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!::ledger.isInitialized) return START_NOT_STICKY
+        if (!ready) return START_NOT_STICKY
         if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
         if (poller?.isActive == true) return START_NOT_STICKY
         running.value = true

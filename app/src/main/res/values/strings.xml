@@ -383,4 +383,7 @@
     <string name="diagnostics_inactive_stopped">Inactive processes stopped</string>
     <string name="diagnostics_cache_busy">Wait for active work to finish before clearing output</string>
     <string name="diagnostics_cache_cleared">Disposable runtime output cleared</string>
+    <string name="tab_pocketforge">Pocketforge</string>
+    <string name="agent_title_pocketforge">PocketForge</string>
+    <string name="agent_subtitle_pocketforge">Server orchestration with tools on this phone</string>
 </resources>

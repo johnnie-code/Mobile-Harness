@@ -3174,6 +3174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Confirm native terminal termination before acknowledging a remote cancellation. */
     suspend fun stopPhoneJob(projectId: String): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
+        phonePreviewStarting?.takeIf { it.projectId == projectId }?.let { return@withContext stopOwnedPreview(it) }
         val wasRunning = _state.value.activeProject?.id == projectId && _state.value.projectTerminalRunning
         if (!wasRunning || (projectTerminalProjectId != null && projectTerminalProjectId != projectId)) return@withContext false
         stopProjectTerminalCommand()
@@ -3183,9 +3184,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         !_state.value.projectTerminalRunning && projectTerminalProcess?.isAlive != true
     }
 
-    private var phonePreviewProjectId: String? = null
-    private var phonePreviewPort: Int? = null
+    private val phonePreviewStore by lazy {
+        com.jarves.mh.pocketforge.PreviewProcessStore(File(getApplication<Application>().filesDir, "pocketforge-preview/owner.properties"))
+    }
+    private var phonePreviewStarting: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
     private var phonePreviewDetection: JSONObject? = null
+
+    private fun previewAlive(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean =
+        com.jarves.mh.pocketforge.PreviewProcessIdentity.read(record.identity.pid) == record.identity
+
+    private suspend fun stopOwnedPreview(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+        fun groupPresent(): Boolean = try {
+            android.system.Os.kill(-record.identity.pid, 0); true
+        } catch (error: android.system.ErrnoException) {
+            if (error.errno == android.system.OsConstants.ESRCH) false else throw error
+        }
+        // Revalidate before signalling. A stale journal must never kill a reused PID.
+        val owned = previewAlive(record)
+        if (owned) android.system.Os.kill(-record.identity.pid, 15)
+        val grace = android.os.SystemClock.elapsedRealtime() + 500
+        while (groupPresent() && android.os.SystemClock.elapsedRealtime() < grace) delay(25)
+        if (groupPresent() && previewAlive(record)) android.system.Os.kill(-record.identity.pid, 9)
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3000
+        while (groupPresent() && android.os.SystemClock.elapsedRealtime() < deadline) delay(25)
+        val stopped = !groupPresent()
+        if (stopped && phonePreviewStore.load() == record) phonePreviewStore.clear()
+        stopped
+    }
 
     private fun phoneBusy(): Boolean = _state.value.let {
         (it.isRunning && it.agentKind != AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
@@ -3259,23 +3284,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (operation in setOf("files.write", "files.delete", "files.rename") && _state.value.activeProject?.id == id) refreshProjectFiles()
                 result
             }
-            "terminal", "git", "build", "preview.start" -> {
+            "terminal", "git", "build" -> {
                 if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
                 var command = required("command")
                 if (operation == "git" && !command.trimStart().startsWith("git ")) invalid("git operation requires a git command")
                 val timeout = payload.optLong("timeoutMs", 60000)
                 if (timeout !in 100..600000) invalid("timeoutMs must be 100..600000")
-                val port = if (operation == "preview.start") payload.optInt("port", -1) else -1
-                if (operation == "preview.start") {
-                    if (port !in 1024..65535) invalid("port must be 1024..65535")
-                    if (phonePreviewPort != null) invalid("Stop the tracked preview before starting another")
-                    val occupied = withContext(Dispatchers.IO) {
-                        runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
-                    }
-                    if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
-                    phonePreviewDetection = null
-                    command = "export HOST=127.0.0.1 HOSTNAME=127.0.0.1; $command"
-                }
                 openProject(project)
                 _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
                 runProjectTerminalCommand(command)
@@ -3291,20 +3305,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             stopProjectTerminalCommand()
                             throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exceeded 4 MiB output limit")
                         }
-                        if (operation == "preview.start" && native?.isAlive == true && phoneLoopbackListening(project, port)) {
-                            phonePreviewProjectId = id
-                            phonePreviewPort = port
-                            viewModelScope.launch {
-                                while (phonePreviewProjectId == id && projectTerminalProcess?.isAlive == true) {
-                                    val output = (projectTerminalProcess as? NativeSpawnProcess)?.outputFile
-                                    if (output != null && output.length() > 4 * 1024 * 1024) { stopProjectTerminalCommand(); break }
-                                    delay(1000)
-                                }
-                            }
-                            val url = "http://127.0.0.1:$port"
-                            _state.update { it.copy(previewReady = true, previewUrl = url) }
-                            return@withContext result.put("url", url).put("port", port).put("running", true).put("detection", phonePreviewDetection)
-                        }
                         kotlinx.coroutines.delay(200)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3315,28 +3315,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 result.put("exitCode", line?.exitCode ?: -1).put("output", line?.output.orEmpty().takeLast(65536))
                     .put("truncated", (line?.output?.length ?: 0) > 65536)
                 if (line?.exitCode != 0) throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exited with code ${line?.exitCode ?: -1}", result)
-                if (operation == "preview.start") throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Preview exited before a verified loopback listener was ready")
                 result
             }
+            "preview.start" -> {
+                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                val previous = phonePreviewStore.load()
+                if (previous != null && previewAlive(previous)) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Stop the tracked preview before starting another")
+                val port = payload.getInt("port")
+                val occupied = withContext(Dispatchers.IO) {
+                    runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
+                }
+                if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
+                openProject(project)
+                val installed = installer.installedRuntime()
+                val output = File(getApplication<Application>().cacheDir, "preview-launch.log")
+                val process = withContext(Dispatchers.IO) {
+                    installer.process(installed.proot, installed.rootfs, root,
+                        mapOf("HOST" to "127.0.0.1", "HOSTNAME" to "127.0.0.1", "CI" to "true"),
+                        // No job shell/PTY, no terminal history ownership, and no unbounded server log.
+                        listOf("/usr/bin/bash", "-lc", "exec </dev/null >/dev/null 2>&1; " + prepareInteractiveShellCommand(required("command"))),
+                        projectGuestRoot(project), outputFile = output, detachedSession = true) as NativeSpawnProcess
+                }
+                process.outputStream.close()
+                var record: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
+                try {
+                    val identityDeadline = android.os.SystemClock.elapsedRealtime() + 3000
+                    var identity: com.jarves.mh.pocketforge.PreviewProcessIdentity? = null
+                    while (identity == null && process.isAlive && android.os.SystemClock.elapsedRealtime() < identityDeadline) {
+                        identity = com.jarves.mh.pocketforge.PreviewProcessIdentity.read(process.nativePid)
+                        if (identity == null) delay(25)
+                    }
+                    if (identity == null) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Cannot verify detached preview process identity in /proc")
+                    val owned = com.jarves.mh.pocketforge.PreviewProcessRecord(id, port, identity)
+                    record = owned
+                    phonePreviewStarting = owned
+                    phonePreviewStore.save(owned)
+                    // Reap only; job/terminal cleanup must never signal this independent session.
+                    viewModelScope.launch(Dispatchers.IO) { process.waitFor() }
+                    val deadline = android.os.SystemClock.elapsedRealtime() + payload.optLong("timeoutMs", 60000)
+                    phonePreviewDetection = null
+                    while (previewAlive(owned) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        if (phoneLoopbackListening(project, port)) {
+                            val url = "http://127.0.0.1:$port"
+                            _state.update { it.copy(previewReady = true, previewUrl = url) }
+                            return@withContext result.put("url", url).put("port", port).put("running", true)
+                                .put("detection", phonePreviewDetection).put("detached", true)
+                        }
+                        delay(200)
+                    }
+                    throw com.jarves.mh.pocketforge.WorkerFailure(if (previewAlive(owned)) "TIMEOUT" else "EXECUTION_FAILED", "Preview did not answer before startup ended")
+                } catch (error: Throwable) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        val owned = record
+                        if (owned != null) stopOwnedPreview(owned) else {
+                            process.destroy(); delay(400)
+                            if (process.isAlive) process.destroyForcibly()
+                            withContext(Dispatchers.IO) { process.waitFor() }
+                        }
+                    }
+                    throw error
+                } finally { phonePreviewStarting = null }
+            }
             "preview.status", "preview.stop", "preview.request" -> {
-                val port = phonePreviewPort.takeIf { phonePreviewProjectId == id }
-                val running = port != null && projectTerminalProjectId == id && projectTerminalProcess?.isAlive == true && phoneLoopbackListening(project, port)
+                val record = phonePreviewStore.load()?.takeIf { it.projectId == id }
+                val port = record?.port
+                val running = record != null && previewAlive(record) && phoneLoopbackListening(project, record.port)
+                if (running && _state.value.activeProject?.id == id) _state.update {
+                    it.copy(previewReady = true, previewUrl = "http://127.0.0.1:$port")
+                }
                 when (operation) {
                     "preview.stop" -> {
-                        if (phonePreviewProjectId == id) {
-                            stopProjectTerminalCommand()
-                            phonePreviewProjectId = null; phonePreviewPort = null
-                            _state.update { it.copy(previewReady = false, previewUrl = null) }
-                        }
+                        if (record != null && !stopOwnedPreview(record)) throw com.jarves.mh.pocketforge.WorkerFailure("INTERRUPTED", "Preview termination could not be confirmed")
+                        if (record != null) _state.update { it.copy(previewReady = false, previewUrl = null) }
                         result.put("running", false)
                     }
                     "preview.request" -> {
                         if (!running) invalid("No running preview for this project")
-                        val response = withContext(Dispatchers.IO) {
-                            com.jarves.mh.pocketforge.requestWorkerPreview(port!!, required("path"))
-                        }
-                        response.keys().forEach { result.put(it, response.get(it)) }
-                        result
+                        val response = withContext(Dispatchers.IO) { com.jarves.mh.pocketforge.requestWorkerPreview(port!!, required("path")) }
+                        response.keys().forEach { result.put(it, response.get(it)) }; result
                     }
                     else -> result.put("running", running).put("port", port ?: JSONObject.NULL)
                         .put("detection", phonePreviewDetection ?: JSONObject.NULL)

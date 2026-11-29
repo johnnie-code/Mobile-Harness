@@ -105,6 +105,25 @@ class DeviceLedgerTest {
         assertThrows(IllegalArgumentException::class.java) { ledger.rollback("job", workspace) }
         assertEquals("keep", other.readText())
     }
+    @Test fun failedMetadataWriteDoesNotLeaveAnArtifactOrCheckpointEntry() {
+        val root = Files.createTempDirectory("write-failure").toFile()
+        val store = File(root, "ledger")
+        val ledger = DeviceLedger(store)
+        task(ledger)
+        val file = File(root, "hello.txt").apply { writeText("keep") }
+        val blockedTemp = File(store, "index.tmp").apply { mkdir() }
+        assertThrows(java.io.IOException::class.java) { ledger.capture(file, "p", "a", "test") }
+        assertTrue(ledger.rows("artifacts").isEmpty())
+        assertEquals(0L, ledger.diskUsage().first)
+        val workspace = File(root, "project").apply { mkdir() }
+        File(workspace, "hello.txt").writeText("before")
+        assertThrows(java.io.IOException::class.java) { ledger.snapshot("job", workspace, listOf("hello.txt")) }
+        assertFalse(ledger.rows("tasks").single().has("snapshot"))
+        assertEquals("before", File(workspace, "hello.txt").readText())
+        blockedTemp.delete()
+        ledger.capture(file, "p", "a", "test")
+        assertEquals(1, DeviceLedger(store).rows("artifacts").size)
+    }
     @Test fun damagedHistoryIsNotSilentlyOverwritten() {
         val root = Files.createTempDirectory("damaged").toFile()
         File(root, "index.json").writeText("broken")

@@ -93,12 +93,27 @@ class DeviceLedger internal constructor(private val root: File) {
         val dir = File(root, "artifacts/$id").apply { check(mkdirs()) }
         val file = File(dir, source.name)
         try {
-            source.inputStream().use { input -> FileOutputStream(file).use { out -> input.copyTo(out); out.fd.sync() } }
+            source.inputStream().use { input -> FileOutputStream(file).use { out ->
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= 256L * 1024 * 1024) { "Artifact grew beyond 256 MiB" }
+                    out.write(buffer, 0, read)
+                }
+                out.fd.sync()
+            } }
             val meta = JSONObject().put("id", id).put("name", file.name).put("project", project).put("agent", agent)
                 .put("operation", operation).put("size", file.length()).put("type", file.extension.lowercase())
                 .put("time", System.currentTimeMillis())
             array("artifacts").put(meta); persist(); return JSONObject(meta.toString())
-        } catch (error: Exception) { dir.deleteRecursively(); throw error }
+        } catch (error: Exception) {
+            val artifacts = array("artifacts")
+            for (index in artifacts.length() - 1 downTo 0) if (artifacts.getJSONObject(index).optString("id") == id) artifacts.remove(index)
+            dir.deleteRecursively(); throw error
+        }
     }
     @Synchronized fun diskUsage(): Pair<Long, Long> =
         File(root, "artifacts").walkTopDown().filter { it.isFile }.sumOf { it.length() } to
@@ -149,6 +164,7 @@ class DeviceLedger internal constructor(private val root: File) {
                 }
                 entries.put(JSONObject().put("path", path).put("existed", existed).put("directory", source.isDirectory))
             }
+            require(dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } <= 8L * 1024 * 1024) { "Files grew beyond the checkpoint limit" }
             task(key).put("snapshot", snapshotId).put("snapshotRoot", workspace.canonicalPath).put("snapshotPaths", entries)
             // Keep at most 32 MiB per project and 64 MiB overall, evicting oldest snapshots.
             val snapshots = rows("tasks").reversed().filter { it.has("snapshot") }.toMutableList()
@@ -161,7 +177,13 @@ class DeviceLedger internal constructor(private val root: File) {
                 task(old.getString("key")).remove("snapshotRoot")
             }
             persist()
-        } catch (error: Exception) { dir.deleteRecursively(); throw error }
+        } catch (error: Exception) {
+            val t = task(key)
+            if (t.optString("snapshot") == snapshotId) {
+                t.remove("snapshot"); t.remove("snapshotRoot"); t.remove("snapshotPaths")
+            }
+            dir.deleteRecursively(); throw error
+        }
     }
     @Synchronized fun rollback(key: String, workspace: File) {
         val t = task(key)

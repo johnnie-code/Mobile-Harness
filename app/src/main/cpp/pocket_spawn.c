@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/ioctl.h>
@@ -12,13 +13,19 @@
 #include <termios.h>
 #include <unistd.h>
 
+// Detached previews must not share the terminal/job session or its cleanup group.
+static int configure_runtime_session(int use_pty, int detached_session) {
+    if (use_pty || detached_session) return setsid() < 0 ? -1 : 0;
+    return setpgid(0, 0);
+}
+
 static void close_pair(int pair[2]) { close(pair[0]); close(pair[1]); }
 
 JNIEXPORT jintArray JNICALL
 Java_com_jarves_mh_runtime_NativeSpawn_spawn(JNIEnv *env, jobject self, jobjectArray java_argv,
                                                jobjectArray java_env, jstring java_cwd,
                                                jstring java_output, jboolean use_pty,
-                                               jint pty_rows, jint pty_columns) {
+                                               jint pty_rows, jint pty_columns, jboolean detached_session) {
     (void)self;
     jsize argc = (*env)->GetArrayLength(env, java_argv);
     jsize envc = (*env)->GetArrayLength(env, java_env);
@@ -64,8 +71,8 @@ Java_com_jarves_mh_runtime_NativeSpawn_spawn(JNIEnv *env, jobject self, jobjectA
     }
     pid_t pid = fork();
     if (pid == 0) {
+        if (configure_runtime_session(use_pty, detached_session) < 0) _exit(126);
         if (use_pty) {
-            if (setsid() < 0) _exit(126);
             int slave_fd = open(slave_name, O_RDWR);
             if (slave_fd < 0 || ioctl(slave_fd, TIOCSCTTY, 0) != 0) _exit(126);
             struct winsize size = {
@@ -86,7 +93,6 @@ Java_com_jarves_mh_runtime_NativeSpawn_spawn(JNIEnv *env, jobject self, jobjectA
         } else {
             // Give every runtime launch its own process group so stopping the wrapper
             // also stops Claude Code and commands spawned underneath it.
-            setpgid(0, 0);
             close(in_pipe[1]);
             int output_fd = open(output_path, O_CREAT | O_TRUNC | O_WRONLY, 0600);
             if (output_fd < 0) _exit(126);
@@ -102,7 +108,7 @@ Java_com_jarves_mh_runtime_NativeSpawn_spawn(JNIEnv *env, jobject self, jobjectA
         dprintf(STDERR_FILENO, "Pocket native exec failed: %s\n", strerror(errno));
         _exit(127);
     }
-    if (pid > 0 && !use_pty) setpgid(pid, pid);
+    if (pid > 0 && !use_pty && !detached_session) setpgid(pid, pid);
     if (use_pty) free(slave_name);
     for (jsize i = 0; i < argc; i++) free(argv[i]);
     for (jsize i = 0; i < envc; i++) free(envp[i]);

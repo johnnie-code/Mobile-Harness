@@ -12,5 +12,7 @@ there. To turn it on, either:
 2. From a machine with a normal login:
    `mkdir -p .github/workflows && git mv ci/android-debug.yml .github/workflows/android-debug.yml`
 
-A run uploads `mobile-harness-online-debug` as an artifact. The APK inside installs over
-an existing debug build.
+A run uploads `mobile-harness-online-debug` as an artifact. The APK inside updates an existing build only when its signing certificate matches.
+This workflow does not import or preserve the pf5 debug signing key; a fresh runner
+will normally generate another key. See `docs/pocketforge-pf5-update.md` before
+installing over a device with runtime/toolchains to preserve.

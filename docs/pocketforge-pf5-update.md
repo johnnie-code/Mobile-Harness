@@ -2,7 +2,7 @@
 
 The released `v1.0.10-pf5/mobile-harness-1.0.10-pf5-debug.apk` was downloaded and inspected. APK SHA-256: `bc1ce346e134425b91a2ba2936fa584ce50fd847493afbbc0599f2c2d89cea31`. Its package is `com.jarves.mh`, versionCode **11**, versionName **1.0.10-pf5**, targetSdk 28. Signer subject: `C=US, O=Android, CN=Android Debug`; signer certificate SHA-256: `47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a`.
 
-This branch is versionCode **12**, versionName **1.0.11-pf6**. No JKS/keystore is committed in main or dev; no signing workflow or keystore.properties is present. Gradle debug signing uses the building machine's default debug key (`~/.android/debug.keystore`), which is not a globally shared key. Optional `MH_UPLOAD_*` signing in app/build.gradle.kts applies only to release. A matching subject name alone does **not** establish key equality.
+This branch is versionCode **12**, versionName **1.0.11-pf6**. No JKS/keystore is committed in main or dev; no active .github/workflows signing workflow or keystore.properties is present. Dev has a dormant ci/android-debug.yml that builds/uploads debug APKs but never imports, caches, or exports a stable signing key. Gradle debug signing uses the building machine's default debug key (`~/.android/debug.keystore`), which is not a globally shared key. Optional `MH_UPLOAD_*` signing in app/build.gradle.kts applies only to release. A matching subject name alone does **not** establish key equality.
 
 ## Preferred: true in-place update, no migration
 

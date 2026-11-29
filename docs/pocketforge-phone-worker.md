@@ -1,0 +1,77 @@
+# PocketForge phone worker
+
+The PocketForge screen has an explicit **Start phone worker** / **Stop phone worker** control. The foreground notification also has Stop. The worker does not auto-start on boot or after process death. It shares the activity's process-lifetime MainViewModel; it does not load a second project registry, scan directories, or sync/reset a checkout. Every job resolves its project ID from the current native StateFlow. Create and open call the native methods on Main. Native creation saves `projects_json`, creates the workspace and first chat, and updates the visible project list.
+
+## REST contract
+
+All requests are POST JSON to the **origin** of the saved MCP endpoint with `Authorization: Bearer <saved token>`. Use an **admin/unscoped** PocketForge token. A scoped MCP agent token is insufficient. Redirects and automatic transport retries are disabled for worker requests. HTTP 401/403 stop polling with an actionable status on the PocketForge screen; no alternate token is attempted. Other network errors also stop polling; explicitly start again to reconnect.
+
+- `/api/workers/heartbeat`: `{id,name:"Mobile Harness Android",platform:"android",capabilities:{projects:true,shell:true,git:true,build:true,browser:true},busy}`. `id` is a persistent installation UUID. Response `{worker}`.
+- `/api/workers/claim`: `{workerId}`. Response `{job:null}` or `{job:{id,kind:"project",payload,status:"leased",workerId,targetWorkerId,...}}`. The app requires the kind, status, worker ID and target ID to match before execution.
+- `/api/workers/jobs/{id}/checkpoint`: `{workerId,checkpoint:{phase:"starting"}}` before side effects, then `{workerId,checkpoint:{phase:"executing"}}` every 15 seconds during long execution. A failed checkpoint cancels execution; terminal cancellation stops its native process. The server owns the 60-second lease and never requeues expired work.
+- `/api/workers/jobs/{id}/complete`: `{workerId,result,error?}`. Success results below. Failure is `{workerId,error:"message",result:{ok:false,error:{code,message},...}}`. Command failures also retain `execution`, `projectId`, `exitCode`, `output`. Error codes are `INVALID_INPUT`, `PROJECT_NOT_FOUND`, `BUSY`, `RUNTIME_UNAVAILABLE`, `INTERRUPTED`, `TIMEOUT`, `EXECUTION_FAILED`.
+
+Payload accepts only `operation,projectId,name,path,content,command,timeoutMs,port,prompt,agent`. Caller cwd, absolute file paths, credentials and other keys are rejected. Serialized payloads are limited to 1.2 MB; result arrays/log tails are truncated with `truncated:true` to stay under the server’s 2 MB result limit. Phase-only checkpoint bodies are well below 200 KB. String fields require JSON strings; port and timeout must be integer numbers. Project ID is required except for list/create. The operations are exactly:
+
+| Operation | Inputs beyond operation/projectId | Success result |
+| --- | --- | --- |
+| `list` | none | `{projects:[{id,name,slug,rootPath}],activeProjectId}` |
+| `create` | `name` (1–120 characters) | `{project:{id,name,slug,rootPath}}` |
+| `open` | none | `{project:{id,name,slug,rootPath}}` |
+| `files.list` | `path` optional, default empty | `{files:[{name,path,directory,size}]}` (up to 2,000 entries) |
+| `files.read` | `path` | `{content}` (UTF-8, up to 256 KiB) |
+| `files.write` | `path,content` | `{written:true}` (up to 256 KiB); refreshes active native file list |
+| `terminal` | `command,timeoutMs?` | `{exitCode,output}` |
+| `git` | `command` beginning `git `, `timeoutMs?` | `{exitCode,output}` |
+| `build` | `command,timeoutMs?` | `{exitCode,output}`; no `task` field |
+| `preview.start` | `command,port,timeoutMs?` | `{url,port,running:true,detection:{method,binding,warning?}}` |
+| `preview.status` | none | `{url,port,running,detection}` |
+| `preview.stop` | none | `{running:false}` |
+| `preview.request` | relative `path`, **no leading slash** | `{status,headers,body,truncated}` |
+| `agent.start` | `prompt,agent?` | `{running:true,agent}` |
+| `agent.status` | none | `{running,agent,output}` |
+| `agent.stop` | none | `{running:false}` |
+
+All successes except list/create also include `execution:"phone",projectId`. `rootPath` is the native project's relative root selection, **not an absolute host directory**. The native helper resolves the real directory beneath `files/workspaces/<native-id>` and binds that directory to `/workspace/<native-slug>` in the existing PRoot runtime. Commands start at that guest project root, not a previous terminal cwd. Commands are authorized shell execution in the existing PRoot environment, not a security sandbox against shell commands accessing other runtime data.
+
+Switching/mutating operations reject native task/build/terminal busy state, including the global terminal. Read/status operations are allowed; stop operations affect only the requested active/tracked project. No read-only open fallback is used by the worker.
+
+Terminal/git/build use the existing project terminal execution path, history, process stopping and PRoot installation. Default timeout is 60,000 ms, permitted range 100–600,000 ms. Returned output is the last 65,536 characters. Terminal in-memory accumulation is bounded, and worker commands are stopped if their output log exceeds 4 MiB (sampled every 200 ms; preview monitoring every second after startup). This is a sampled ceiling, not a strict disk quota. Build commands run through this terminal path; the Android APK install action is not automatically invoked.
+
+## Preview and native agent behavior
+
+Preview starts through the project terminal lifecycle. Existing occupied loopback ports are rejected. The command receives `HOST=127.0.0.1` and `HOSTNAME=127.0.0.1`; callers should also pass the server's explicit host flag. Before returning running, the worker checks `/proc/net/tcp{,6}`, then `ss` if available, and confirms a loopback TCP connection **and HTTP response**. Neither `/proc` access nor `ss` is required. The result identifies `proc`, `ss`, or `loopback-tcp-http`. Per the server-side contract clarification, wildcard/unknown binding produces a warning instead of preventing startup. This does not guarantee exclusive loopback binding: configure `--host 127.0.0.1` explicitly. No external hosting is involved.
+
+The app's existing preview URL/browser state receives `http://127.0.0.1:<port>`. Preview request constructs only that fixed loopback URL, disables redirects, limits connect/read timeouts to five seconds, and caps the body at 256 KiB. Headers are returned as arrays of values. An HTTP redirect is returned as a 3xx response; it is never followed to another host. Stop controls only this worker's tracked preview terminal. A process exit makes status false; stop clears its tracking.
+
+Agent operations use the app's selected installed agent and existing device credentials/provider settings. No agent names are hard-coded in this adapter. If supplied, `agent` must equal the selected agent's stable ID; use the app to change the selected agent. Start does not queue behind native work. Existing native authentication or approval UI can still require user interaction.
+
+## Interruption and duplicates
+
+A write-ahead file journal is scoped to the PocketForge origin. Each job's started marker is fsynced before native execution. Results are persisted before completion is posted. On explicit restart, pending completions are resent; a started job without a result is reported INTERRUPTED and is never executed again. Completed IDs retain tombstones. HTTP 400 on completion is treated as a terminal lease rejection, never as a reason to re-execute. A stopped/restarted worker resumes polling only after recovery. This guarantees duplicate suppression on this installation, not rollback of shell/file/agent effects that happened before interruption. Clearing app data also clears installation identity and journal.
+
+## Build and obtain APK
+
+JDK 17, Android SDK 36, Build Tools 35/36, NDK 28.2.13676358, CMake 3.22.1 are required by this checkout. Keep the existing checksum-pinned Antigravity asset at `dist/runtime-bundles/pocketdev-agy-arm64-2026.09.1.tar.zst`; acquire it from the existing upstream runtime-2026.09.4 release or build it with `scripts/runtime-bundles/build-agy-from-official.sh`. Other offline bundles are needed to distribute a functional offline flavor. Agent installation code and runtime manifests are unchanged.
+
+```sh
+./gradlew :app:testOnlineDebugUnitTest :app:assembleDebug --console=plain
+# Online APK: app/build/outputs/apk/online/debug/app-online-debug.apk
+# JVM report: app/build/reports/tests/testOnlineDebugUnitTest/index.html
+```
+
+Use the online debug APK for validation. Debug builds have the local debug signing identity. An existing release signed by another key cannot be updated by this debug APK: preserve data with the app's existing backup feature and use a build signed by the same release key for an in-place update. Do not uninstall or clear data to bypass signature errors. A same-key update preserves native project storage and journal.
+
+## Scripted phone checks — NOT executed in the cloud sandbox
+
+No phone/emulator is connected. These steps require an ARM64 Android phone with the existing runtime installed and an updated PocketForge server exposing the REST worker routes and forge_project. Desktop tests do not prove Android project persistence, PRoot execution, notifications, service survival, agent authentication, or actual phone preview behavior.
+
+1. Back up existing projects. Record the installed app signing identity/version, then install an APK signed with the matching key using `adb install -r <apk>`. Open Mobile Harness. Verify existing projects and installed agents (including Antigravity and its CLI) still work. For a separate clean test install, the debug APK can be used directly.
+2. Open PocketForge, save the server endpoint and **admin/unscoped** token, tap Start phone worker. Verify its ongoing notification and connected worker UUID. Check server heartbeat: projects/shell/git/build/browser all true. A scoped token must produce the explicit 403 admin-token message; invalid token must produce 401, with no continued polling.
+3. Using the server's MCP `forge_project` interface and that worker UUID, submit `{operation:"create",name:"Phone Worker Acceptance"}`. Save returned `project.id`. Confirm it immediately appears in the native project list and opens with its first chat. Submit list; compare ID, slug and rootPath with the app. Force-stop/reopen the app and confirm the same native project and ID remain. Explicitly start the worker again after a force-stop.
+4. Submit files.write for `src/hello.txt` with `hello from phone`; confirm the active file UI refreshes without restarting. Read/list it. Submit `../escape`, `/absolute`, and a symlink to another workspace followed by a read/write through it; each must fail INVALID_INPUT and leave the other workspace untouched. Use terminal to create the symlink only within this disposable acceptance project.
+5. Submit terminal `pwd; printf phone-ok` and verify `/workspace/<returned slug>`, real exit 0 and output. Submit `exit 7` and verify EXECUTION_FAILED with exitCode 7. Submit `sleep 30` with timeoutMs 1000 and confirm TIMEOUT/process stop. Run a genuine project git/build command and inspect native terminal history and exit code. During a native task/build/terminal, attempt create/open/files.write/agent.start and verify BUSY without read-only navigation.
+6. Start the project's installed dev server with an explicit loopback host, e.g. `npm run dev -- --host 127.0.0.1 --port 5173`, using preview.start port 5173. Verify it returns only after an HTTP response; inspect detection method/binding/warning. Confirm the native preview browser opens the returned local URL. preview.request `index.html` must return the local response. Reject `/index.html`, absolute URLs, `//host`, and backslashes. A locally served 302 redirect to an external host must return 302 without fetching the destination. Verify preview.status and stop; repeat against another project and confirm stop cannot kill the first project's process.
+7. For each installed/selected native agent, run agent.start with a small prompt, inspect native task UI, call status, then stop. Confirm credentials come from the device. A mismatched agent stable ID must fail without changing the selected agent.
+8. Submit a long terminal job; observe checkpoint requests approximately every 15 seconds. Kill the app process after a durable started marker. Reopen/start the worker. Verify the job is failed INTERRUPTED or already terminal after lease expiry, and its side effect counter is not incremented twice. Replay a previously claimed job ID in a test server response; verify duplicate execution is suppressed. Revoke/expire the lease during a running command; checkpoint failure must stop execution and never requeue it.
+9. Stop from the worker notification. Confirm polling stops. Reopen the app, verify existing projects/data, and manually start the worker again. Do not treat foreground service operation as a promise of unlimited background execution under OEM battery restrictions.

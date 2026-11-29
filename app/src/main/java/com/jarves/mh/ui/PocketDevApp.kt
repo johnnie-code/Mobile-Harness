@@ -297,7 +297,9 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
 }
 
 @Composable
-fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
+fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProjectHost.get(
+    LocalContext.current.applicationContext as android.app.Application,
+)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val projectsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }

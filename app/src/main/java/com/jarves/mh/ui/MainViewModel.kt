@@ -1066,6 +1066,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (count > 0) {
                 offset += count
                 output.append(bytes.decodeToString(0, count))
+                if (output.length > MAX_PROJECT_TERMINAL_OUTPUT * 2) output.delete(0, output.length - MAX_PROJECT_TERMINAL_OUTPUT * 2)
                 val visible = sanitizeTerminalOutput(output.toString().substringBefore(marker))
                     .takeLast(MAX_PROJECT_TERMINAL_OUTPUT)
                 if (!autoConfirmed && shouldAutoConfirmPackageCommand(command, visible)) {
@@ -3163,6 +3164,216 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun consumeToast() = _state.update { it.copy(toastMessage = null) }
+
+    private var phonePreviewProjectId: String? = null
+    private var phonePreviewPort: Int? = null
+    private var phonePreviewDetection: JSONObject? = null
+
+    private fun phoneBusy(): Boolean = _state.value.let {
+        it.isRunning || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
+    }
+
+    /** Called only by the serialized foreground worker. All state transitions run on Main. */
+    suspend fun executePhoneProject(payload: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        fun invalid(message: String): Nothing = throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", message)
+        fun required(key: String): String = (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }
+            ?: invalid("$key is required")
+        fun projectJson(p: Project) = JSONObject().put("id", p.id).put("name", p.name)
+            .put("slug", p.slug).put("rootPath", p.rootPath)
+        fun idle() { if (phoneBusy()) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
+        val operation = required("operation")
+        if (operation == "list") return@withContext JSONObject()
+            .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
+            .put("activeProjectId", _state.value.activeProject?.id ?: JSONObject.NULL)
+        if (operation == "create") {
+            idle()
+            val name = required("name").trim()
+            if (name.length > 120) invalid("name exceeds 120 characters")
+            createProject(name)
+            return@withContext JSONObject().put("project", projectJson(_state.value.activeProject!!))
+        }
+        val id = required("projectId")
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, id)
+        val result = JSONObject().put("execution", "phone").put("projectId", id)
+        val readOperations = setOf("files.list", "files.read", "preview.status", "preview.request", "agent.status", "agent.stop", "preview.stop")
+        if (operation !in readOperations) idle()
+        val root = projectWorkspaceRoot(project)
+        when (operation) {
+            "open" -> { openProject(project); result.put("project", projectJson(project)) }
+            "files.list", "files.read", "files.write" -> {
+                val path = if (operation == "files.list") payload.optString("path", "") else required("path")
+                val file = com.jarves.mh.pocketforge.workerPath(root, path)
+                withContext(Dispatchers.IO) {
+                    when (operation) {
+                        "files.list" -> {
+                            if (!file.isDirectory) invalid("Not a directory")
+                            result.put("files", JSONArray(file.listFiles().orEmpty().take(2000).map { child ->
+                                com.jarves.mh.pocketforge.workerPath(root, child.relativeTo(root).path)
+                                JSONObject().put("name", child.name).put("path", child.relativeTo(root).path)
+                                    .put("directory", child.isDirectory).put("size", child.length())
+                            }))
+                        }
+                        "files.read" -> {
+                            if (!file.isFile || file.length() > 262144) invalid("File missing or exceeds 256 KiB")
+                            result.put("content", file.readText())
+                        }
+                        else -> {
+                            val content = payload.opt("content") as? String ?: invalid("content must be a string")
+                            if (content.toByteArray().size > 262144) invalid("Content exceeds 256 KiB")
+                            file.parentFile?.mkdirs()
+                            com.jarves.mh.pocketforge.workerPath(root, path).writeText(content)
+                            result.put("written", true)
+                        }
+                    }
+                }
+                if (operation == "files.write" && _state.value.activeProject?.id == id) refreshProjectFiles()
+                result
+            }
+            "terminal", "git", "build", "preview.start" -> {
+                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                var command = required("command")
+                if (operation == "git" && !command.trimStart().startsWith("git ")) invalid("git operation requires a git command")
+                val timeout = payload.optLong("timeoutMs", 60000)
+                if (timeout !in 100..600000) invalid("timeoutMs must be 100..600000")
+                val port = if (operation == "preview.start") payload.optInt("port", -1) else -1
+                if (operation == "preview.start") {
+                    if (port !in 1024..65535) invalid("port must be 1024..65535")
+                    if (phonePreviewPort != null) invalid("Stop the tracked preview before starting another")
+                    val occupied = withContext(Dispatchers.IO) {
+                        runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
+                    }
+                    if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
+                    phonePreviewDetection = null
+                    command = "export HOST=127.0.0.1 HOSTNAME=127.0.0.1; $command"
+                }
+                openProject(project)
+                _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
+                runProjectTerminalCommand(command)
+                val deadline = android.os.SystemClock.elapsedRealtime() + timeout
+                try {
+                    while (_state.value.projectTerminalRunning) {
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                            stopProjectTerminalCommand()
+                            throw com.jarves.mh.pocketforge.WorkerFailure("TIMEOUT", "Command exceeded ${timeout}ms")
+                        }
+                        val native = projectTerminalProcess as? NativeSpawnProcess
+                        if (native != null && native.outputFile.length() > 4 * 1024 * 1024) {
+                            stopProjectTerminalCommand()
+                            throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exceeded 4 MiB output limit")
+                        }
+                        if (operation == "preview.start" && native?.isAlive == true && phoneLoopbackListening(project, port)) {
+                            phonePreviewProjectId = id
+                            phonePreviewPort = port
+                            viewModelScope.launch {
+                                while (phonePreviewProjectId == id && projectTerminalProcess?.isAlive == true) {
+                                    val output = (projectTerminalProcess as? NativeSpawnProcess)?.outputFile
+                                    if (output != null && output.length() > 4 * 1024 * 1024) { stopProjectTerminalCommand(); break }
+                                    delay(1000)
+                                }
+                            }
+                            val url = "http://127.0.0.1:$port"
+                            _state.update { it.copy(previewReady = true, previewUrl = url) }
+                            return@withContext result.put("url", url).put("port", port).put("running", true).put("detection", phonePreviewDetection)
+                        }
+                        kotlinx.coroutines.delay(200)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    stopProjectTerminalCommand()
+                    throw e
+                }
+                val line = _state.value.projectTerminalLines.lastOrNull()
+                result.put("exitCode", line?.exitCode ?: -1).put("output", line?.output.orEmpty().takeLast(65536))
+                    .put("truncated", (line?.output?.length ?: 0) > 65536)
+                if (line?.exitCode != 0) throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exited with code ${line?.exitCode ?: -1}", result)
+                if (operation == "preview.start") throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Preview exited before a verified loopback listener was ready")
+                result
+            }
+            "preview.status", "preview.stop", "preview.request" -> {
+                val port = phonePreviewPort.takeIf { phonePreviewProjectId == id }
+                val running = port != null && projectTerminalProjectId == id && projectTerminalProcess?.isAlive == true && phoneLoopbackListening(project, port)
+                when (operation) {
+                    "preview.stop" -> {
+                        if (phonePreviewProjectId == id) {
+                            stopProjectTerminalCommand()
+                            phonePreviewProjectId = null; phonePreviewPort = null
+                            _state.update { it.copy(previewReady = false, previewUrl = null) }
+                        }
+                        result.put("running", false)
+                    }
+                    "preview.request" -> {
+                        if (!running) invalid("No running preview for this project")
+                        val response = withContext(Dispatchers.IO) {
+                            com.jarves.mh.pocketforge.requestWorkerPreview(port!!, required("path"))
+                        }
+                        response.keys().forEach { result.put(it, response.get(it)) }
+                        result
+                    }
+                    else -> result.put("running", running).put("port", port ?: JSONObject.NULL)
+                        .put("detection", phonePreviewDetection ?: JSONObject.NULL)
+                        .put("url", if (port != null) "http://127.0.0.1:$port" else JSONObject.NULL)
+                }
+            }
+            "agent.start" -> {
+                if (payload.has("agent") && payload.optString("agent") != _state.value.agentKind.stableId)
+                    invalid("agent must match the app's selected agent (${_state.value.agentKind.stableId})")
+                if (!installer.isAgentInstalled(_state.value.agentKind)) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Selected agent is not installed")
+                openProject(project)
+                sendPrompt(required("prompt"))
+                if (!_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Agent could not start; check native agent authentication and provider settings")
+                result.put("running", true).put("agent", _state.value.agentKind.stableId)
+            }
+            "agent.status" -> result.put("running", _state.value.activeProject?.id == id && _state.value.isRunning)
+                .put("agent", _state.value.agentKind.stableId).put("output", _state.value.messages.lastOrNull()?.text.orEmpty().takeLast(65536))
+            "agent.stop" -> { if (_state.value.activeProject?.id == id) stopTask(); result.put("running", false) }
+            else -> invalid("Unsupported operation: $operation")
+        }
+    }
+
+    /** Android may restrict /proc and PRoot may not ship ss; HTTP fallback is loopback-only. */
+    private suspend fun phoneLoopbackListening(project: Project, port: Int): Boolean = withContext(Dispatchers.IO) {
+        var method: String? = null
+        var binding = "unknown"
+        val sockets = listOf("/proc/net/tcp", "/proc/net/tcp6").flatMap { path ->
+            runCatching { File(path).readLines().drop(1) }.getOrDefault(emptyList())
+        }.map { it.trim().split(Regex("\\s+")) }.filter { fields ->
+            fields.size > 3 && fields[3] == "0A" && fields[1].substringAfter(':').toIntOrNull(16) == port
+        }
+        if (sockets.isNotEmpty()) {
+            method = "proc"
+            binding = if (sockets.all { it[1].substringBefore(':') in setOf("0100007F", "00000000000000000000000001000000") }) "loopback" else "wildcard-or-other"
+        }
+        if (method == null) {
+            val installed = installer.installedRuntime()
+            val output = File(getApplication<Application>().cacheDir, "worker-listener-check")
+            val process = installer.process(installed.proot, installed.rootfs, projectWorkspaceRoot(project), emptyMap(),
+                listOf("/usr/bin/bash", "-lc", "command -v ss >/dev/null && ss -H -ltn 'sport = :$port'"), projectGuestRoot(project), outputFile = output)
+            try {
+                val deadline = System.nanoTime() + 500_000_000L
+                while (process.isAlive && System.nanoTime() < deadline) Thread.sleep(25)
+                if (!process.isAlive && process.waitFor() == 0 && output.isFile && output.length() in 1..65536) {
+                    val addresses = output.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")).getOrNull(3) }
+                    if (addresses.isNotEmpty()) {
+                        method = "ss"
+                        binding = if (addresses.all { it == "127.0.0.1:$port" || it == "[::1]:$port" || it == "::1:$port" }) "loopback" else "wildcard-or-other"
+                    }
+                }
+            } finally { if (process.isAlive) process.destroyForcibly(); output.delete() }
+        }
+        val answers = runCatching {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 300) }
+            val connection = java.net.URL("http://127.0.0.1:$port/").openConnection() as java.net.HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 300; connection.readTimeout = 300
+                connection.responseCode in 100..599
+            } finally { connection.disconnect() }
+        }.getOrDefault(false)
+        if (answers) {
+            phonePreviewDetection = JSONObject().put("method", method ?: "loopback-tcp-http").put("binding", binding)
+            if (binding != "loopback") phonePreviewDetection!!.put("warning", "Preview responds on loopback; exclusive loopback binding could not be verified. Configure the server host as 127.0.0.1.")
+        }
+        answers
+    }
 
     fun createProject(name: String) {
         if (name.isBlank()) return

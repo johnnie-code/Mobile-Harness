@@ -1,0 +1,176 @@
+package com.jarves.mh.pocketforge
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.jarves.mh.MainActivity
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** User-started only. A leased job is journaled before touching the native project system. */
+class PocketforgeWorkerService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var poller: Job? = null
+    private lateinit var settings: PocketforgeSettings
+    private lateinit var journal: WorkerJournal
+    private lateinit var workerId: String
+    private lateinit var client: PocketforgeClient
+    private lateinit var model: com.jarves.mh.ui.MainViewModel
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        model = PhoneProjectHost.get(application)
+        settings = PocketforgeSettings(this)
+        val prefs = getSharedPreferences("pocketforge_worker", MODE_PRIVATE)
+        workerId = prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
+            check(prefs.edit().putString("installation_id", it).commit())
+        }
+        // Freeze connection settings for this run; never send an old job to a newly selected server.
+        val endpoint = settings.endpoint
+        val token = settings.token()
+        client = PocketforgeClient({ endpoint }, { token })
+        val origin = java.net.URL(endpoint).let { "${it.protocol}://${it.authority}" }
+        val namespace = java.security.MessageDigest.getInstance("SHA-256").digest(origin.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        journal = WorkerJournal(File(filesDir, "pocketforge-worker/$namespace"))
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "PocketForge phone worker", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, PocketforgeWorkerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        startForeground(9812, NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("PocketForge phone worker")
+            .setContentText("Authorized PocketForge jobs execute on this phone")
+            .setContentIntent(open).addAction(0, "Stop", stop).setOngoing(true).build())
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
+        if (poller?.isActive == true) return START_NOT_STICKY
+        poller = scope.launch {
+            try {
+                status.value = "Starting phone worker ($workerId)"
+                heartbeat(false)
+                recover()
+                while (isActive) {
+                    heartbeat(false)
+                    val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
+                    if (job == null) { delay(3000); continue }
+                    runJob(job)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                status.value = when ((error as? PocketforgeClient.PocketforgeException)?.httpStatus) {
+                    401 -> "Stopped: PocketForge token was rejected (401). Save a valid admin token."
+                    403 -> "Stopped: worker API requires an admin/unscoped token (403). Scoped agent tokens cannot run this worker."
+                    else -> "Stopped: ${error.message ?: error.javaClass.simpleName}. Start the worker to reconnect."
+                }
+            } finally {
+                running.value = false
+                stopSelf()
+            }
+        }
+        running.value = true
+        return START_NOT_STICKY
+    }
+
+    private fun heartbeat(busy: Boolean) {
+        client.workerPost("/api/workers/heartbeat", JSONObject().put("id", workerId)
+            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", busy || model.state.value.let { it.isRunning || it.projectTerminalRunning || it.androidBuildRunning })
+            .put("capabilities", JSONObject().apply {
+                listOf("projects", "shell", "git", "build", "browser").forEach { put(it, true) }
+            }))
+    }
+
+    private fun failure(code: String, message: String, details: JSONObject? = null) = JSONObject().put("workerId", workerId)
+        .put("error", message).put("result", (details ?: JSONObject()).put("ok", false)
+            .put("error", JSONObject().put("code", code).put("message", message)))
+
+    private fun sendCompletion(id: String, completion: JSONObject) {
+        try { client.workerPost("/api/workers/jobs/$id/complete", completion) }
+        catch (error: PocketforgeClient.PocketforgeException) {
+            // An expired lease is terminal. Retain the tombstone and never execute again.
+            if (error.httpStatus != 400) throw error
+        }
+        journal.acknowledge(id)
+    }
+
+    private fun recover() {
+        for ((id, saved) in journal.pending()) {
+            if (saved == "acknowledged") continue
+            val completion = if (saved == "started") failure("INTERRUPTED", "Phone worker stopped after this job started; execution was not replayed")
+                else JSONObject(saved)
+            journal.finish(id, completion.toString())
+            sendCompletion(id, completion)
+        }
+    }
+
+    private suspend fun runJob(job: JSONObject) = coroutineScope {
+        val id = job.getString("id")
+        if (job.optString("kind") != "project" || job.optString("targetWorkerId") != workerId ||
+            job.optString("workerId") != workerId || job.optString("status") != "leased")
+            throw WorkerFailure("INVALID_INPUT", "Server returned a job not leased to this worker")
+        if (!journal.begin(id)) {
+            sendCompletion(id, failure("INTERRUPTED", "Job already started on this installation; duplicate execution suppressed"))
+            return@coroutineScope
+        }
+        status.value = "Executing $id"
+        val completion = try {
+            heartbeat(true)
+            // Confirm lease ownership before the first native side effect.
+            client.workerPost("/api/workers/jobs/$id/checkpoint", JSONObject().put("workerId", workerId)
+                .put("checkpoint", JSONObject().put("phase", "starting")))
+            val result = coroutineScope {
+                val executor = async(Dispatchers.Main.immediate) {
+                    val payload = job.getJSONObject("payload")
+                    validateWorkerPayload(payload)
+                    model.executePhoneProject(payload)
+                }
+                val checkpointer = launch {
+                    delay(15000)
+                    while (isActive) {
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        client.workerPost("/api/workers/jobs/$id/checkpoint", JSONObject().put("workerId", workerId)
+                            .put("checkpoint", JSONObject().put("phase", "executing")))
+                        delay((15000 - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(1))
+                    }
+                }
+                try { executor.await() } finally { checkpointer.cancelAndJoin() }
+            }
+            JSONObject().put("workerId", workerId).put("result", boundWorkerResult(result))
+        } catch (cancelled: CancellationException) {
+            // Leave the started marker durable; recovery reports INTERRUPTED, never re-executes.
+            throw cancelled
+        } catch (error: Exception) {
+            failure((error as? WorkerFailure)?.code ?: "EXECUTION_FAILED", error.message ?: "Phone execution failed", (error as? WorkerFailure)?.details)
+        }
+        journal.finish(id, completion.toString())
+        sendCompletion(id, completion)
+        status.value = "Connected · waiting for phone project jobs ($workerId)"
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        running.value = false
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val CHANNEL = "pocketforge-worker"
+        const val STOP = "com.jarves.mh.pocketforge.STOP_WORKER"
+        private val status = MutableStateFlow("Phone worker stopped")
+        private val running = MutableStateFlow(false)
+        val workerStatus = status.asStateFlow()
+        val isRunning = running.asStateFlow()
+    }
+}

@@ -3331,7 +3331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val output = File(getApplication<Application>().cacheDir, "preview-launch.log")
                 val process = withContext(Dispatchers.IO) {
                     installer.process(installed.proot, installed.rootfs, root,
-                        mapOf("HOST" to "127.0.0.1", "HOSTNAME" to "127.0.0.1"),
+                        mapOf("HOST" to "127.0.0.1", "HOSTNAME" to "127.0.0.1", "CI" to "true"),
                         // No job shell/PTY, no terminal history ownership, and no unbounded server log.
                         listOf("/usr/bin/bash", "-lc", "exec </dev/null >/dev/null 2>&1; " + prepareInteractiveShellCommand(required("command"))),
                         projectGuestRoot(project), outputFile = output, detachedSession = true) as NativeSpawnProcess

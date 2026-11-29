@@ -52,10 +52,10 @@ internal class WorkerJournal(private val directory: File) {
 
 internal fun validateWorkerPayload(payload: org.json.JSONObject) {
     if (payload.toString().toByteArray().size > 1200000) throw WorkerFailure("INVALID_INPUT", "Serialized payload exceeds 1.2 MB")
-    val fields = setOf("operation", "projectId", "name", "path", "content", "command", "timeoutMs", "port", "prompt", "agent")
+    val fields = setOf("operation", "projectId", "name", "path", "destination", "content", "command", "timeoutMs", "port", "prompt", "agent")
     if (payload.keys().asSequence().any { it !in fields })
         throw WorkerFailure("INVALID_INPUT", "Unknown payload field; cwd and credentials are not accepted")
-    val operations = setOf("list", "create", "open", "files.list", "files.read", "files.write", "terminal", "build", "git",
+    val operations = setOf("list", "create", "open", "files.list", "files.read", "files.write", "files.delete", "files.rename", "terminal", "build", "git",
         "preview.start", "preview.status", "preview.stop", "preview.request", "agent.start", "agent.status", "agent.stop")
     for (field in fields - setOf("timeoutMs", "port")) {
         if (payload.has(field) && payload.opt(field) !is String) throw WorkerFailure("INVALID_INPUT", "$field must be a string")
@@ -68,7 +68,8 @@ internal fun validateWorkerPayload(payload: org.json.JSONObject) {
     if (operation !in setOf("list", "create")) required("projectId")
     if (operation == "create") required("name")
     if (operation in setOf("terminal", "build", "git", "preview.start")) required("command")
-    if (operation in setOf("files.read", "files.write", "preview.request")) required("path")
+    if (operation in setOf("files.read", "files.write", "files.delete", "files.rename", "preview.request")) required("path")
+    if (operation == "files.rename") required("destination")
     if (operation == "files.write" && !payload.has("content")) throw WorkerFailure("INVALID_INPUT", "content is required")
     if (operation == "agent.start") required("prompt")
     for ((field, range) in listOf("timeoutMs" to 100L..600000L, "port" to 1024L..65535L)) {
@@ -112,4 +113,25 @@ internal fun boundWorkerResult(result: org.json.JSONObject): org.json.JSONObject
             .put("truncated", true).put("output", result.toString().takeLast(65536))
     }
     return result
+}
+
+/** Delete without walking symlinks. Root and outside targets are rejected before mutation. */
+internal fun deleteWorkerPath(root: File, path: String) {
+    val file = workerPath(root, path)
+    if (file == root.canonicalFile) throw WorkerFailure("INVALID_INPUT", "Cannot delete the project root")
+    if (!file.exists()) throw WorkerFailure("INVALID_INPUT", "Path does not exist")
+    java.nio.file.Files.walk(file.toPath()).use { paths ->
+        paths.sorted(Comparator.reverseOrder()).forEach { java.nio.file.Files.delete(it) }
+    }
+}
+
+internal fun renameWorkerPath(root: File, path: String, destination: String) {
+    val from = workerPath(root, path)
+    val to = workerPath(root, destination)
+    if (from == root.canonicalFile || to == root.canonicalFile) throw WorkerFailure("INVALID_INPUT", "Cannot rename or overwrite the project root")
+    if (!from.exists()) throw WorkerFailure("INVALID_INPUT", "Source does not exist")
+    if (java.nio.file.Files.exists(to.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw WorkerFailure("INVALID_INPUT", "Destination already exists; overwriting is not permitted")
+    if (to.toPath().startsWith(from.toPath())) throw WorkerFailure("INVALID_INPUT", "Cannot move a directory into itself")
+    if (to.parentFile?.isDirectory != true) throw WorkerFailure("INVALID_INPUT", "Destination parent directory does not exist")
+    java.nio.file.Files.move(from.toPath(), to.toPath())
 }

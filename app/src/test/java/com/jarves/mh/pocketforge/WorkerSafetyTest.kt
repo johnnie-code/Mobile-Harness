@@ -27,6 +27,23 @@ class WorkerSafetyTest {
             rejects { workerPath(root, "link") }
         } finally { root.deleteRecursively(); outside.deleteRecursively() }
     }
+    @Test fun deleteAndRenameRefuseRootEscapeAndOverwrite() {
+        val root = Files.createTempDirectory("native-project").toFile()
+        try {
+            File(root, "source.txt").writeText("original")
+            File(root, "existing.txt").writeText("keep")
+            rejects { deleteWorkerPath(root, "") }
+            rejects { renameWorkerPath(root, "", "new") }
+            rejects { renameWorkerPath(root, "source.txt", "../outside") }
+            rejects { renameWorkerPath(root, "source.txt", "existing.txt") }
+            assertEquals("keep", File(root, "existing.txt").readText())
+            renameWorkerPath(root, "source.txt", "renamed.txt")
+            assertFalse(File(root, "source.txt").exists())
+            assertEquals("original", File(root, "renamed.txt").readText())
+            deleteWorkerPath(root, "renamed.txt")
+            assertFalse(File(root, "renamed.txt").exists())
+        } finally { root.deleteRecursively() }
+    }
     @Test fun relativePreviewPathsCannotChooseHost() {
         assertEquals("/index.html?q=one", previewPath("index.html?q=one"))
         listOf("/leading", "//evil.test/", "http://evil.test/", "https://evil.test/", "\\evil", "x\r\nHost: evil").forEach { path -> rejects { previewPath(path) } }

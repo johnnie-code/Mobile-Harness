@@ -11,7 +11,7 @@ All requests are POST JSON to the **origin** of the saved MCP endpoint with `Aut
 - `/api/workers/jobs/{id}/checkpoint`: `{workerId,checkpoint:{phase:"starting"}}` before side effects, then `{workerId,checkpoint:{phase:"executing"}}` every 15 seconds during long execution. A failed checkpoint cancels execution; terminal cancellation stops its native process. The server owns the 60-second lease and never requeues expired work.
 - `/api/workers/jobs/{id}/complete`: `{workerId,result,error?}`. Success results below. Failure is `{workerId,error:"message",result:{ok:false,error:{code,message},...}}`. Command failures also retain `execution`, `projectId`, `exitCode`, `output`. Error codes are `INVALID_INPUT`, `PROJECT_NOT_FOUND`, `BUSY`, `RUNTIME_UNAVAILABLE`, `INTERRUPTED`, `TIMEOUT`, `EXECUTION_FAILED`.
 
-Payload accepts only `operation,projectId,name,path,content,command,timeoutMs,port,prompt,agent`. Caller cwd, absolute file paths, credentials and other keys are rejected. Serialized payloads are limited to 1.2 MB; result arrays/log tails are truncated with `truncated:true` to stay under the server’s 2 MB result limit. Phase-only checkpoint bodies are well below 200 KB. String fields require JSON strings; port and timeout must be integer numbers. Project ID is required except for list/create. The operations are exactly:
+Payload accepts only `operation,projectId,name,path,destination,content,command,timeoutMs,port,prompt,agent`. Caller cwd, absolute file paths, credentials and other keys are rejected. Serialized payloads are limited to 1.2 MB; result arrays/log tails are truncated with `truncated:true` to stay under the server’s 2 MB result limit. Phase-only checkpoint bodies are well below 200 KB. String fields require JSON strings; port and timeout must be integer numbers. Project ID is required except for list/create. The operations are exactly:
 
 | Operation | Inputs beyond operation/projectId | Success result |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ Payload accepts only `operation,projectId,name,path,content,command,timeoutMs,po
 | `files.list` | `path` optional, default empty | `{files:[{name,path,directory,size}]}` (up to 2,000 entries) |
 | `files.read` | `path` | `{content}` (UTF-8, up to 256 KiB) |
 | `files.write` | `path,content` | `{written:true}` (up to 256 KiB); refreshes active native file list |
+| `files.delete` | `path` | `{deleted:true}`; refuses project root |
+| `files.rename` | `path,destination` | `{renamed:true,path}`; same project only, no overwrite, existing destination parent required |
 | `terminal` | `command,timeoutMs?` | `{exitCode,output}` |
 | `git` | `command` beginning `git `, `timeoutMs?` | `{exitCode,output}` |
 | `build` | `command,timeoutMs?` | `{exitCode,output}`; no `task` field |

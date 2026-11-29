@@ -3200,7 +3200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val root = projectWorkspaceRoot(project)
         when (operation) {
             "open" -> { openProject(project); result.put("project", projectJson(project)) }
-            "files.list", "files.read", "files.write" -> {
+            "files.list", "files.read", "files.write", "files.delete", "files.rename" -> {
                 val path = if (operation == "files.list") payload.optString("path", "") else required("path")
                 val file = com.jarves.mh.pocketforge.workerPath(root, path)
                 withContext(Dispatchers.IO) {
@@ -3217,6 +3217,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if (!file.isFile || file.length() > 262144) invalid("File missing or exceeds 256 KiB")
                             result.put("content", file.readText())
                         }
+                        "files.delete" -> {
+                            com.jarves.mh.pocketforge.deleteWorkerPath(root, path)
+                            result.put("deleted", true)
+                        }
+                        "files.rename" -> {
+                            com.jarves.mh.pocketforge.renameWorkerPath(root, path, required("destination"))
+                            result.put("renamed", true).put("path", required("destination"))
+                        }
                         else -> {
                             val content = payload.opt("content") as? String ?: invalid("content must be a string")
                             if (content.toByteArray().size > 262144) invalid("Content exceeds 256 KiB")
@@ -3226,7 +3234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                if (operation == "files.write" && _state.value.activeProject?.id == id) refreshProjectFiles()
+                if (operation in setOf("files.write", "files.delete", "files.rename") && _state.value.activeProject?.id == id) refreshProjectFiles()
                 result
             }
             "terminal", "git", "build", "preview.start" -> {

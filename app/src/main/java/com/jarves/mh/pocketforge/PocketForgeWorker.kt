@@ -38,7 +38,8 @@ data class PocketForgeConfig(
 
     /**
      * Accepts what an owner is likely to paste: the base URL, the MCP door (…/mcp) or the
-     * REST root (…/api). The worker calls /api/workers/* itself, so those suffixes are
+     * REST root (…/api). The worker calls the worker endpoints itself, so those suffixes
+     * are
      * stripped rather than producing a 404 the owner has to decode.
      */
     val endpoint: String

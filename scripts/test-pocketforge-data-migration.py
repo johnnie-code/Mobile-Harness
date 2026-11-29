@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Host-only stream round-trip test. Does not claim Android/run-as/SELinux evidence."""
+import sys
+sys.dont_write_bytecode = True
 import importlib.util
 import io
 import pathlib

@@ -77,3 +77,26 @@ No phone/emulator is connected. These steps require an ARM64 Android phone with 
 7. For each installed/selected native agent, run agent.start with a small prompt, inspect native task UI, call status, then stop. Confirm credentials come from the device. A mismatched agent stable ID must fail without changing the selected agent.
 8. Submit a long terminal job; observe checkpoint requests approximately every 15 seconds. Kill the app process after a durable started marker. Reopen/start the worker. Verify the job is failed INTERRUPTED or already terminal after lease expiry, and its side effect counter is not incremented twice. Replay a previously claimed job ID in a test server response; verify duplicate execution is suppressed. Revoke/expire the lease during a running command; checkpoint failure must stop execution and never requeue it.
 9. Stop from the worker notification. Confirm polling stops. Reopen the app, verify existing projects/data, and manually start the worker again. Do not treat foreground service operation as a promise of unlimited background execution under OEM battery restrictions.
+
+## PocketForge in the existing agent selector
+
+In **Agents**, tap **PocketForge** alongside Claude Code, DeepSeek and Antigravity. Configure endpoint/admin token and start the worker in the PocketForge tab; return to a native project's ordinary Chat tab and send a prompt. Registration lives in `model/Models.kt` (AgentKind), `runtime/AgentDriver.kt` (AgentRegistry), and `pocketforge/PocketforgeRuntimeBridge.kt` (RuntimeBridge). MainViewModel reuses the existing prompt/chat persistence, follow-ups, activity, stop, file review and preview UI. Main at this implementation base has no Codex enum/bridge; the existing native bridges/installers are preserved.
+
+The app-facing protocol is separate from worker agent.start:
+
+- `POST /api/native-sessions {workerId,projectId}` returns `{sessionId,workerId,projectId}`. The binding is verified.
+- `POST /api/native-sessions/{id}/turns {prompt,requestId}` returns `{turnId,status}`. A fresh request UUID is allocated per user send; there are no automatic turn retries. No model/AI is hard-coded.
+- `GET /api/native-sessions/{id}?after=<integer>` returns the authoritative `{sessionId,workerId,projectId,status,messages,events,nextCursor,hasMore}` page. Polls run every second during a turn; backlog pages drain immediately. Assistant snapshots update stable native chat IDs; tool events become existing runtime activity. Terminal events are correlated with the returned turn ID. Each native chat persists its server session ID in the existing agent conversation store.
+- `POST /api/native-sessions/{id}/cancel {}` returns `{status:"cancelling"}`. Chat remains running with cancellation activity until the server reports a terminal turn event. Request failure reports unconfirmed cancellation.
+
+HTTP 404/405 is the capability probe, showing that the server has no native sessions yet. HTTP 401/403 has explicit token/worker-capability guidance. There is no cloud-checkout or worker-agent fallback. On polling network failure, the client attempts cancellation and stops the phone worker to prevent abandoned tool dispatch.
+
+While PocketForge owns a running native chat, worker jobs can mutate that same project through the common adapter. Another project's jobs are BUSY; local native tasks/builds/terminals remain exclusive. Worker agent.start requires selecting an installed native agent; it explicitly refuses PocketForge selection and cannot recurse.
+
+### Worker cancellation addition
+
+Claim accepts optional `cancelRequested` (default false). Queued cancellation completes without execution. Checkpoint responses inspect `job.cancelRequested`. For running terminal work the app invokes native termination, the existing 400 ms grace/SIGKILL path, and up to three seconds of exit/state confirmation. Only confirmed termination (or work never started) completes `{workerId,result:{cancelled:true},error:"CANCELLED"}`. Unconfirmed termination reports INTERRUPTED. File mutations already performed are not rolled back or labelled cancelled.
+
+### Additional unexecuted phone checks
+
+Select PocketForge, send two turns in an existing project chat, and verify stable snapshots, tool activity, native files and preview. Confirm all server tool jobs retain the same worker/project binding. Stop a long command and observe cancelling until exit acknowledgement. On an old server verify capability error and no fallback. Restart and confirm the per-chat session ID remains available on the next send. These checks require a phone and the new server build; they have not been executed here.

@@ -3326,6 +3326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
                 }
                 if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
+                openProject(project)
                 val installed = installer.installedRuntime()
                 val output = File(getApplication<Application>().cacheDir, "preview-launch.log")
                 val process = withContext(Dispatchers.IO) {

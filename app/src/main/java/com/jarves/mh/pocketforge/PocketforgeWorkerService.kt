@@ -33,7 +33,10 @@ class PocketforgeWorkerService : Service() {
         super.onCreate()
         model = PhoneProjectHost.get(application)
         settings = PocketforgeSettings(this)
-        ledger = DeviceLedger.at(filesDir)
+        ledger = try { DeviceLedger.at(filesDir) } catch (error: Exception) {
+            status.value = "Stopped: device history could not be opened: ${error.message}"
+            stopSelf(); return
+        }
         val prefs = getSharedPreferences("pocketforge_worker", MODE_PRIVATE)
         workerId = prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
             check(prefs.edit().putString("installation_id", it).commit())
@@ -47,7 +50,10 @@ class PocketforgeWorkerService : Service() {
         namespace = java.security.MessageDigest.getInstance("SHA-256").digest(origin.toByteArray())
             .joinToString("") { "%02x".format(it) }
         journal = WorkerJournal(File(filesDir, "pocketforge-worker/$namespace"))
-        ledger.interrupted("$namespace-")
+        try { ledger.interrupted("$namespace-") } catch (error: Exception) {
+            status.value = "Stopped: device history could not be saved: ${error.message}"
+            stopSelf(); return
+        }
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "PocketForge phone worker", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -59,6 +65,7 @@ class PocketforgeWorkerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!::ledger.isInitialized) return START_NOT_STICKY
         if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
         if (poller?.isActive == true) return START_NOT_STICKY
         running.value = true
@@ -230,7 +237,9 @@ class PocketforgeWorkerService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        if (::ledger.isInitialized) ledger.interrupted("$namespace-")
+        if (::ledger.isInitialized) runCatching { ledger.interrupted("$namespace-") }.onFailure {
+            status.value = "Stopped: device history could not be saved: ${it.message}"
+        }
         activeTask.value = null
         running.value = false
         super.onDestroy()

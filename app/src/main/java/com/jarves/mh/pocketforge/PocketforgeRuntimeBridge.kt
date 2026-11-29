@@ -38,6 +38,7 @@ class PocketforgeRuntimeBridge(
         val requestId = UUID.randomUUID().toString()
         polling = scope.launch {
             var nativeId: String? = null
+            var baseline: Map<String, String>? = null
             try {
                 if (!PocketforgeWorkerService.isRunning.value) throw WorkerFailure("RUNTIME_UNAVAILABLE", "Start the PocketForge phone worker before sending a chat prompt")
                 val settings = PocketforgeSettings(context)
@@ -64,7 +65,7 @@ class PocketforgeRuntimeBridge(
                 if (cancelRequested) { bus.emit(RuntimeEvent.SessionCompleted(localId)); return@launch }
                 val workspace = checkpoints.ensureWorkspace(projectId)
                 checkpoints.createCheckpoint(projectId, workspace)
-                val before = checkpoints.snapshot(workspace)
+                baseline = checkpoints.snapshot(workspace)
                 val turnId = client.turn(nativeId, prompt, requestId).getString("turnId")
                 if (cancelRequested) client.cancel(nativeId)
                 var terminal = false
@@ -94,26 +95,37 @@ class PocketforgeRuntimeBridge(
                     if (page.optString("status") in setOf("failed", "closed")) throw WorkerFailure("EXECUTION_FAILED", "PocketForge native session ${page.optString("status")}")
                     if (!terminal && !page.optBoolean("hasMore")) delay(1000)
                 }
-                val paths = checkpoints.changedFiles(workspace, before)
-                checkpoints.saveChangedPaths(projectId, paths)
-                if (paths.isNotEmpty()) bus.emit(RuntimeEvent.FilesChanged(localId, checkpoints.buildChangeDetails(projectId, workspace, paths)))
+                publishChanges(localId, projectId, baseline)
+                baseline = null
                 bus.emit(RuntimeEvent.SessionCompleted(localId))
             } catch (cancelled: CancellationException) {
                 bus.emit(RuntimeEvent.SessionFailed(localId, "PocketForge polling interrupted; remote cancellation must be confirmed"))
                 throw cancelled
             } catch (error: Exception) {
-                if (error is java.io.IOException) {
+                runCatching { publishChanges(localId, projectId, baseline) }
+                val uncertain = error is java.io.IOException ||
+                    ((error as? PocketforgeClient.PocketforgeException)?.httpStatus ?: 0) >= 500
+                if (uncertain) {
                     runCatching { nativeId?.let { activeClient?.cancel(it) } }
                     withContext(Dispatchers.Main) {
                         context.stopService(android.content.Intent(context, PocketforgeWorkerService::class.java))
                     }
                 }
-                bus.emit(RuntimeEvent.SessionFailed(localId, error.message ?: "PocketForge native session failed"))
+                bus.emit(RuntimeEvent.SessionFailed(localId, (error.message ?: "PocketForge native session failed") +
+                    if (uncertain) ". Phone worker stopped because remote state is unconfirmed; check the server before restarting it." else ""))
             } finally {
                 activeId = null; activeProject = null; remoteId = null; activeClient = null
             }
         }
         return localId
+    }
+    private suspend fun publishChanges(localId: String, projectId: String, baseline: Map<String, String>?) {
+        if (baseline == null) return
+        val workspace = checkpoints.ensureWorkspace(projectId)
+        val paths = checkpoints.changedFiles(workspace, baseline)
+        checkpoints.saveChangedPaths(projectId, paths)
+        if (paths.isNotEmpty()) bus.emit(RuntimeEvent.FilesChanged(localId,
+            checkpoints.buildChangeDetails(projectId, workspace, paths)))
     }
     @Volatile private var remoteId: String? = null
     private fun validateBinding(page: org.json.JSONObject, workerId: String, projectId: String) {

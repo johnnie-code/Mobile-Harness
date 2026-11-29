@@ -86,7 +86,7 @@ class PocketforgeWorkerService : Service() {
 
     private fun heartbeat(busy: Boolean) {
         client.workerPost("/api/workers/heartbeat", JSONObject().put("id", workerId)
-            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", busy || model.state.value.let { it.isRunning || it.projectTerminalRunning || it.androidBuildRunning })
+            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", busy || model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
             .put("capabilities", JSONObject().apply {
                 listOf("projects", "shell", "git", "build", "browser").forEach { put(it, true) }
             }))
@@ -115,6 +115,21 @@ class PocketforgeWorkerService : Service() {
         }
     }
 
+    private class RemoteCancellation(val confirmed: Boolean) : Exception()
+    private fun cancelledCompletion() = JSONObject().put("workerId", workerId)
+        .put("result", JSONObject().put("cancelled", true)).put("error", "CANCELLED")
+
+    private fun checkpoint(id: String, phase: String): Boolean {
+        val response = try {
+            client.workerPost("/api/workers/jobs/$id/checkpoint", JSONObject().put("workerId", workerId)
+                .put("checkpoint", JSONObject().put("phase", phase)))
+        } catch (error: PocketforgeClient.PocketforgeException) {
+            if (error.httpStatus == 400) throw WorkerFailure("INTERRUPTED", "Job lease was lost; native execution was stopped")
+            throw error
+        }
+        return response.optJSONObject("job")?.optBoolean("cancelRequested", false) == true
+    }
+
     private suspend fun runJob(job: JSONObject) = coroutineScope {
         val id = job.getString("id")
         if (job.optString("kind") != "project" || job.optString("targetWorkerId") != workerId ||
@@ -124,12 +139,17 @@ class PocketforgeWorkerService : Service() {
             sendCompletion(id, failure("INTERRUPTED", "Job already started on this installation; duplicate execution suppressed"))
             return@coroutineScope
         }
+        if (job.optBoolean("cancelRequested", false)) {
+            val cancelled = cancelledCompletion()
+            journal.finish(id, cancelled.toString())
+            sendCompletion(id, cancelled)
+            return@coroutineScope
+        }
         status.value = "Executing $id"
         val completion = try {
             heartbeat(true)
             // Confirm lease ownership before the first native side effect.
-            client.workerPost("/api/workers/jobs/$id/checkpoint", JSONObject().put("workerId", workerId)
-                .put("checkpoint", JSONObject().put("phase", "starting")))
+            if (checkpoint(id, "starting")) throw RemoteCancellation(true)
             val result = coroutineScope {
                 val executor = async(Dispatchers.Main.immediate) {
                     val payload = job.getJSONObject("payload")
@@ -140,14 +160,19 @@ class PocketforgeWorkerService : Service() {
                     delay(15000)
                     while (isActive) {
                         val started = android.os.SystemClock.elapsedRealtime()
-                        client.workerPost("/api/workers/jobs/$id/checkpoint", JSONObject().put("workerId", workerId)
-                            .put("checkpoint", JSONObject().put("phase", "executing")))
+                        if (checkpoint(id, "executing")) {
+                            val confirmed = model.stopPhoneJob(job.getJSONObject("payload").optString("projectId"))
+                            throw RemoteCancellation(confirmed)
+                        }
                         delay((15000 - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(1))
                     }
                 }
                 try { executor.await() } finally { checkpointer.cancelAndJoin() }
             }
             JSONObject().put("workerId", workerId).put("result", boundWorkerResult(result))
+        } catch (cancelled: RemoteCancellation) {
+            if (cancelled.confirmed) cancelledCompletion()
+            else failure("INTERRUPTED", "Cancellation requested but native termination could not be confirmed")
         } catch (cancelled: CancellationException) {
             // Leave the started marker durable; recovery reports INTERRUPTED, never re-executes.
             throw cancelled

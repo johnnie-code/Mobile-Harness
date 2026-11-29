@@ -429,7 +429,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.ANTIGRAVITY, projectId, it, id) }
         },
     )
-    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime)
+    private val pocketforgeRuntime = com.jarves.mh.pocketforge.PocketforgeRuntimeBridge(
+        application, claudeRuntime,
+        conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
+        saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
+    )
+    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime, pocketforgeRuntime)
     private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = agentRegistry.require(_state.value.agentKind).runtime
     private val providerApi = ProviderApiClient(application)
     private fun appUpdater(): AppUpdater = AppUpdater(
@@ -2064,11 +2069,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         claudeRuntime.configureProjectRoot(projectId, rootPath)
         dshRuntime.configureProjectRoot(projectId, rootPath)
         antigravityRuntime.configureProjectRoot(projectId, rootPath)
+        pocketforgeRuntime.configureProjectRoot(projectId, rootPath)
     }
 
     init {
         viewModelScope.launch { RuntimeSetupController.snapshot.collect(::onSetupSnapshot) }
         viewModelScope.launch { claudeRuntime.events.collect(::onRuntimeEvent) }
+        viewModelScope.launch { pocketforgeRuntime.events.collect(::onRuntimeEvent) }
         viewModelScope.launch { bootstrap() }
     }
 
@@ -3165,12 +3172,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeToast() = _state.update { it.copy(toastMessage = null) }
 
+    /** Confirm native terminal termination before acknowledging a remote cancellation. */
+    suspend fun stopPhoneJob(projectId: String): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
+        val wasRunning = _state.value.activeProject?.id == projectId && _state.value.projectTerminalRunning
+        if (!wasRunning || (projectTerminalProjectId != null && projectTerminalProjectId != projectId)) return@withContext false
+        stopProjectTerminalCommand()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3000
+        while ((_state.value.projectTerminalRunning || projectTerminalProcess?.isAlive == true) &&
+            android.os.SystemClock.elapsedRealtime() < deadline) delay(50)
+        !_state.value.projectTerminalRunning && projectTerminalProcess?.isAlive != true
+    }
+
     private var phonePreviewProjectId: String? = null
     private var phonePreviewPort: Int? = null
     private var phonePreviewDetection: JSONObject? = null
 
     private fun phoneBusy(): Boolean = _state.value.let {
-        it.isRunning || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
+        (it.isRunning && it.agentKind != AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
     }
 
     /** Called only by the serialized foreground worker. All state transitions run on Main. */
@@ -3186,6 +3204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
             .put("activeProjectId", _state.value.activeProject?.id ?: JSONObject.NULL)
         if (operation == "create") {
+            if (_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Cannot create a project while a chat is running")
             idle()
             val name = required("name").trim()
             if (name.length > 120) invalid("name exceeds 120 characters")
@@ -3194,6 +3213,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val id = required("projectId")
         val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, id)
+        if (_state.value.agentKind == AgentKind.POCKETFORGE && _state.value.isRunning &&
+            (!pocketforgeRuntime.ownsProject(id) || operation.startsWith("agent.")))
+            throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "PocketForge session owns its active native project; native agents cannot interleave")
         val result = JSONObject().put("execution", "phone").put("projectId", id)
         val readOperations = setOf("files.list", "files.read", "preview.status", "preview.request", "agent.status", "agent.stop", "preview.stop")
         if (operation !in readOperations) idle()
@@ -3322,6 +3344,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             "agent.start" -> {
+                if (_state.value.agentKind == AgentKind.POCKETFORGE) throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", "Select an installed native agent in the app for worker agent.start; PocketForge uses the separate native-session API")
                 if (payload.has("agent") && payload.optString("agent") != _state.value.agentKind.stableId)
                     invalid("agent must match the app's selected agent (${_state.value.agentKind.stableId})")
                 if (!installer.isAgentInstalled(_state.value.agentKind)) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Selected agent is not installed")
@@ -5243,6 +5266,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     activeSessionId = event.sessionId,
                     activity = current.activity.mapIndexed { index, item -> if (index == 0) item.copy(isComplete = true) else item },
                 )
+                is RuntimeEvent.AssistantSnapshot -> {
+                    val timeline = if (current.liveThinking) finishWorkSegment(current) else current
+                    val message = timeline.messages.firstOrNull { it.id == event.messageId }
+                    timeline.copy(messages = if (message == null) timeline.messages + ChatMessage(id = event.messageId, fromUser = false, text = event.text)
+                        else timeline.messages.map { if (it.id == event.messageId) it.copy(text = event.text) else it })
+                }
                 is RuntimeEvent.AssistantDelta -> {
                     val timeline = if (current.liveThinking || current.liveProcess.any { !isNoisyRuntimeItem(it) }) {
                         finishWorkSegment(current)
@@ -5468,7 +5497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun retryWithNextApiKey(event: RuntimeEvent.SessionFailed): Boolean {
         val current = _state.value
-        if (current.agentKind == AgentKind.ANTIGRAVITY) return false
+        if (current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
         if (!current.isRunning || current.activeSessionId != event.sessionId) return false
         if (!isApiKeyFailure(event.reason)) return false
         val request = activeRuntimeRequest ?: return false

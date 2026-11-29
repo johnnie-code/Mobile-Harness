@@ -72,6 +72,9 @@ enum class AgentKind(
         "Google's official coding agent · Google account",
         "39.9 MB",
     ),
+    POCKETFORGE(
+        "pocketforge", "PocketForge", "Server orchestration with tools on this phone", "No agent CLI download",
+    ),
     ;
 
     companion object {
@@ -139,7 +142,7 @@ fun providerProtocolForAgent(profile: ProviderProfile, agent: AgentKind): Provid
 fun providersForAgent(agent: AgentKind): List<ProviderKind> = when (agent) {
     AgentKind.DEEPSEEK_HARNESS -> ProviderKind.entries.filter { it in DEEPSEEK_HARNESS_PROVIDERS }
     AgentKind.CLAUDE_CODE -> ProviderKind.entries.filterNot { it == ProviderKind.OPENCODE_ZEN }
-    AgentKind.ANTIGRAVITY -> emptyList()
+    AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE -> emptyList()
 }
 
 data class ProviderProfile(
@@ -299,6 +302,7 @@ sealed interface RuntimeEvent {
     val sessionId: String
 
     data class SessionStarted(override val sessionId: String) : RuntimeEvent
+    data class AssistantSnapshot(override val sessionId: String, val messageId: String, val text: String) : RuntimeEvent
     data class AssistantDelta(override val sessionId: String, val text: String) : RuntimeEvent
     data class ReasoningProgress(override val sessionId: String, val estimatedTokens: Int) : RuntimeEvent
     data class ReasoningSummary(

@@ -44,6 +44,7 @@ fun ProviderKind.subtitleRes(): Int = when (this) {
 fun AgentKind.titleRes(): Int = when (this) {
     AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
     AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
+    AgentKind.POCKETFORGE -> R.string.agent_title_pocketforge
     AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
 }
 
@@ -51,6 +52,7 @@ fun AgentKind.titleRes(): Int = when (this) {
 fun AgentKind.subtitleRes(): Int = when (this) {
     AgentKind.CLAUDE_CODE -> R.string.agent_subtitle_claude
     AgentKind.DEEPSEEK_HARNESS -> R.string.agent_subtitle_deepseek
+    AgentKind.POCKETFORGE -> R.string.agent_subtitle_pocketforge
     AgentKind.ANTIGRAVITY -> R.string.agent_subtitle_antigravity
 }
 

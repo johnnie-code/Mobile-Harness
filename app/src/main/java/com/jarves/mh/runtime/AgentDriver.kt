@@ -45,8 +45,10 @@ class AgentRegistry(drivers: List<AgentDriver>) {
             claude: RuntimeBridge,
             deepSeek: RuntimeBridge,
             antigravity: RuntimeBridge,
+            pocketforge: RuntimeBridge,
         ) = AgentRegistry(
             listOf(
+                BuiltInAgentDriver(AgentKind.POCKETFORGE, pocketforge, setOf(AgentCapability.RESUME)),
                 BuiltInAgentDriver(
                     AgentKind.CLAUDE_CODE,
                     claude,

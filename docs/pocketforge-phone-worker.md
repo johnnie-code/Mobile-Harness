@@ -80,7 +80,7 @@ No phone/emulator is connected. These steps require an ARM64 Android phone with 
 
 ## PocketForge in the existing agent selector
 
-In **Agents**, tap **PocketForge** alongside Claude Code, DeepSeek and Antigravity. Configure endpoint/admin token and start the worker in the PocketForge tab; return to a native project's ordinary Chat tab and send a prompt. Registration lives in `model/Models.kt` (AgentKind), `runtime/AgentDriver.kt` (AgentRegistry), and `pocketforge/PocketforgeRuntimeBridge.kt` (RuntimeBridge). MainViewModel reuses the existing prompt/chat persistence, follow-ups, activity, stop, file review and preview UI. Main at this implementation base has no Codex enum/bridge; the existing native bridges/installers are preserved.
+In **Agents**, tap **PocketForge** alongside Claude Code, DeepSeek and Antigravity. Configure endpoint/admin token and start the worker in **Settings → PocketForge**; return to a native project's ordinary Chat tab and send a prompt. Registration lives in `model/Models.kt` (AgentKind), `runtime/AgentDriver.kt` (AgentRegistry), and `pocketforge/PocketforgeRuntimeBridge.kt` (RuntimeBridge). MainViewModel reuses the existing prompt/chat persistence, follow-ups, activity, stop, file review and preview UI. Dev at this implementation base has no Codex enum/bridge; the existing native bridges/installers are preserved.
 
 The app-facing protocol is separate from worker agent.start:
 

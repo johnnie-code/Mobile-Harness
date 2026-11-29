@@ -19,7 +19,13 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
-const BASE = (process.env.POCKETFORGE_URL ?? '').replace(/\/+$/, '');
+// Accept the base URL, the MCP door (…/mcp) or the REST root (…/api): this script calls
+// /api/workers/* itself.
+const BASE = (process.env.POCKETFORGE_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '')
+  .replace(/\/(mcp|api)$/, '')
+  .replace(/\/+$/, '');
 const TOKEN = process.env.POCKETFORGE_TOKEN ?? '';
 const WORKER_ID = process.env.POCKETFORGE_WORKER_ID ?? `worker-${os.hostname()}-${process.pid}`;
 const NAME = process.env.POCKETFORGE_NAME ?? `Node worker on ${os.hostname()}`;

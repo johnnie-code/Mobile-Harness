@@ -36,8 +36,17 @@ data class PocketForgeConfig(
     val isConfigured: Boolean
         get() = (baseUrl.startsWith("https://") || baseUrl.startsWith("http://")) && token.isNotBlank()
 
+    /**
+     * Accepts what an owner is likely to paste: the base URL, the MCP door (…/mcp) or the
+     * REST root (…/api). The worker calls /api/workers/* itself, so those suffixes are
+     * stripped rather than producing a 404 the owner has to decode.
+     */
     val endpoint: String
-        get() = baseUrl.trim().trimEnd('/')
+        get() = baseUrl.trim()
+            .trimEnd('/')
+            .removeSuffix("/mcp")
+            .removeSuffix("/api")
+            .trimEnd('/')
 
     fun capabilitiesJson(): JSONObject = JSONObject().apply {
         put("shell", shell)

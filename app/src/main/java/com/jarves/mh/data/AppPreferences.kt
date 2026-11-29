@@ -381,7 +381,49 @@ class AppPreferences(private val context: Context) {
         if (needsSave && list.isNotEmpty()) {
             saveProjects(list)
         }
-        return list
+        // A workspace can appear without the app creating it: an AI dispatching jobs to
+        // this device over MCP writes into files/workspaces/<slug>. Register those as
+        // projects so the work shows up in the list instead of being invisible on disk.
+        val discovered = discoverWorkspaceProjects(list)
+        if (discovered.isEmpty()) return list
+        val merged = list + discovered
+        saveProjects(merged)
+        return merged
+    }
+
+    /**
+     * Workspace directories that no project owns yet. The directory name becomes both the
+     * id and the slug, so the guest path stays /workspace/<name> for anything that already
+     * wrote there. Empty directories are skipped: scaffolding alone is not a project.
+     */
+    private fun discoverWorkspaceProjects(known: List<Project>): List<Project> {
+        val workspaces = File(context.filesDir, "workspaces").takeIf(File::isDirectory) ?: return emptyList()
+        val knownIds = known.mapTo(mutableSetOf()) { it.id }
+        val knownSlugs = known.mapTo(mutableSetOf()) { it.slug }
+        val taken = knownIds + knownSlugs
+        return (workspaces.listFiles() ?: emptyArray())
+            .filter { dir ->
+                dir.isDirectory &&
+                    !dir.name.startsWith('.') &&
+                    dir.name !in taken &&
+                    !dir.listFiles().isNullOrEmpty()
+            }
+            .sortedBy { it.name }
+            .map { dir ->
+                Project(
+                    id = dir.name,
+                    name = dir.name.split('-', '_').filter(String::isNotBlank)
+                        .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+                        .ifBlank { dir.name },
+                    description = "",
+                    language = "",
+                    slug = dir.name,
+                    rootPath = "",
+                    updatedAtMillis = dir.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    kind = ProjectKind.PROJECT,
+                    type = ProjectType.GENERAL,
+                )
+            }
     }
 
     private val chatsDir = File(context.filesDir, "chats").also { it.mkdirs() }

@@ -100,3 +100,7 @@ Claim accepts optional `cancelRequested` (default false). Queued cancellation co
 ### Additional unexecuted phone checks
 
 Select PocketForge, send two turns in an existing project chat, and verify stable snapshots, tool activity, native files and preview. Confirm all server tool jobs retain the same worker/project binding. Stop a long command and observe cancelling until exit acknowledgement. On an old server verify capability error and no fallback. Restart and confirm the per-chat session ID remains available on the next send. These checks require a phone and the new server build; they have not been executed here.
+
+## pf5/dev integration
+
+The PR is based on `dev`, the pf5 release line. Dev-only changes were the original foreground shell worker and Settings accordion; `/mcp` and `/api` URL normalization; workspace folder discovery (including the empty-registry fix); and the dormant `ci/android-debug.yml` template with submodule checkout. The Settings entry, encrypted vault token, saved endpoint (migrated once), CI template, scripts and existing registered projects remain. The old worker service is replaced by the native-project worker to avoid two pollers executing incompatible jobs. Folder discovery is removed: new worker projects register through `MainViewModel.createProject`, StateFlow and `projects_json`; already registered pf5 projects remain in that registry. Unregistered directories are left intact and are not silently imported.

@@ -36,6 +36,11 @@ internal class NativeSpawnProcess private constructor(
         return status.also { result = it }
     }
 
+    internal fun pauseWorker(paused: Boolean) {
+        check(isAlive) { "Worker process already exited" }
+        check(NativeSpawn.kill(pid, if (paused) 19 else 18) == 0) { "Cannot signal worker process group" }
+    }
+
     override fun destroy() {
         NativeSpawn.kill(pid, 15)
     }

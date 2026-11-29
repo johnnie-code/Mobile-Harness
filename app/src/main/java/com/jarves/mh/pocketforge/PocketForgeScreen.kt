@@ -102,6 +102,7 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
         }, enabled = workerRunning || hasToken) {
             Text(if (workerRunning) "Stop phone worker" else "Start phone worker")
         }
+        DeviceHub()
         Text("Pocketforge", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Remote coding sessions: the phone asks, a Pocketforge container runs the commands " +

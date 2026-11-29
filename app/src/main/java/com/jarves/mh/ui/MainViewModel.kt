@@ -1487,8 +1487,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     findDebugApk(workspace) ?: error(str(R.string.an_no_debug_apk_found))
                 }
             }.onSuccess { apk ->
+                val vaultWarning = if (apk != null) withContext(Dispatchers.IO) {
+                    runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(apk, project.id, "native", "build") }.exceptionOrNull()?.message
+                } else null
                 val shouldInstallAndRun = apk != null && action == AndroidAction.BUILD_AND_RUN
-                val message = if (apk == null) str(R.string.an_project_cleaned) else str(R.string.an_debug_apk_built)
+                val message = (if (apk == null) str(R.string.an_project_cleaned) else str(R.string.an_debug_apk_built)) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "")
                 val buildCompletedAt = System.currentTimeMillis()
                 withContext(Dispatchers.Main) {
                     _state.update { current ->
@@ -3216,8 +3219,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         (it.isRunning && it.agentKind != AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
     }
 
+    fun phoneWorkerRuntimeInfo(): JSONObject = JSONObject().put("installed", installer.isInstalled())
+        .put("busy", phoneBusy()).put("startupStage", _state.value.startupStage.name)
+
+    suspend fun phoneSnapshot(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, payload: JSONObject) = withContext(Dispatchers.Main.immediate) {
+        val operation = payload.optString("operation")
+        if (operation !in setOf("files.write", "files.delete", "files.rename")) return@withContext
+        check(!phoneBusy()) { "Native execution is busy" }
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, payload.getString("projectId"))
+        val root = projectWorkspaceRoot(project)
+        val paths = listOf(payload.getString("path")) + if (operation == "files.rename") listOf(payload.getString("destination")) else emptyList()
+        withContext(Dispatchers.IO) { ledger.snapshot(key, root, paths) }
+    }
+
+    suspend fun phoneRollback(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, projectId: String) = withContext(Dispatchers.Main.immediate) {
+        check(!phoneBusy() && !com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.value) { "Stop the worker and native execution before rollback" }
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+        val root = projectWorkspaceRoot(project)
+        withContext(Dispatchers.IO) { ledger.rollback(key, root) }
+        if (_state.value.activeProject?.id == projectId) refreshProjectFiles()
+    }
+
+    suspend fun capturePhoneBuild(projectId: String, agent: String) = withContext(Dispatchers.IO) {
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+        val root = projectWorkspaceRoot(project)
+        val ledger = com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
+        root.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.name !in setOf("node_modules", ".git", ".gradle") }
+            .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.extension in setOf("apk", "aab", "zip", "jar") }
+            .take(50).forEach { ledger.capture(it, projectId, agent, "build") }
+    }
+
     /** Called only by the serialized foreground worker. All state transitions run on Main. */
-    suspend fun executePhoneProject(payload: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+    suspend fun executePhoneProject(payload: JSONObject, gate: suspend (Process?) -> Unit = {}): JSONObject = withContext(Dispatchers.Main.immediate) {
+        gate(null)
         fun invalid(message: String): Nothing = throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", message)
         fun required(key: String): String = (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }
             ?: invalid("$key is required")
@@ -3281,6 +3315,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
+                if (operation in setOf("files.read", "files.write", "files.rename")) withContext(Dispatchers.IO) {
+                    val artifact = if (operation == "files.rename") com.jarves.mh.pocketforge.workerPath(root, required("destination")) else file
+                    if (artifact.isFile) runCatching {
+                        com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
+                            .capture(artifact, id, payload.optString("agent", "PocketForge"), operation)
+                    }.onFailure { result.put("artifactWarning", it.message) }
+                }
                 if (operation in setOf("files.write", "files.delete", "files.rename") && _state.value.activeProject?.id == id) refreshProjectFiles()
                 result
             }
@@ -3293,9 +3334,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 openProject(project)
                 _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
                 runProjectTerminalCommand(command)
-                val deadline = android.os.SystemClock.elapsedRealtime() + timeout
+                var deadline = android.os.SystemClock.elapsedRealtime() + timeout
                 try {
                     while (_state.value.projectTerminalRunning) {
+                        val gateStart = android.os.SystemClock.elapsedRealtime()
+                        // A null handle here means launch is still pending, not a safe pre-execution boundary.
+                        projectTerminalProcess?.let { gate(it) }
+                        deadline += android.os.SystemClock.elapsedRealtime() - gateStart
                         if (android.os.SystemClock.elapsedRealtime() >= deadline) {
                             stopProjectTerminalCommand()
                             throw com.jarves.mh.pocketforge.WorkerFailure("TIMEOUT", "Command exceeded ${timeout}ms")
@@ -4206,13 +4251,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         _state.update { it.copy(projectExportRunning = true) }
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val root = projectWorkspaceRoot(project)
                     val rootPath = root.canonicalFile.toPath()
-                    val output = getApplication<Application>().contentResolver.openOutputStream(uri)
-                        ?: error(str(R.string.vm_export_location_failed))
-                    output.buffered().use { stream ->
+                    val archive = File(getApplication<Application>().cacheDir, "${project.slug}.zip")
+                    archive.outputStream().buffered().use { stream ->
                         ZipOutputStream(stream).use { zip ->
                             zip.putNextEntry(ZipEntry("${project.slug}/"))
                             zip.closeEntry()
@@ -4248,6 +4293,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                         }
                     }
+                    try {
+                        val output = getApplication<Application>().contentResolver.openOutputStream(uri)
+                            ?: error(str(R.string.vm_export_location_failed))
+                        output.use { destination -> archive.inputStream().use { it.copyTo(destination) } }
+                        vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(archive, project.id, "native", "project.export") }.exceptionOrNull()?.message
+                    } finally { archive.delete() }
                 }
             }
             _state.update {
@@ -4255,7 +4306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     projectExportRunning = false,
                     projectExportSucceededAtMillis = result.getOrNull()?.let { System.currentTimeMillis() },
                     toastMessage = result.fold(
-                        onSuccess = { str(R.string.export_success, "${project.slug}.zip") },
+                        onSuccess = { str(R.string.export_success, "${project.slug}.zip") + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "") },
                         onFailure = { error -> str(R.string.export_failed, error.message ?: str(R.string.unknown_error)) },
                     ),
                 )
@@ -4446,6 +4497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) return
         _state.update { it.copy(openedFile = opened.copy(saving = true, conflict = false)) }
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val file = safeWorkspaceFile(project, opened.path) ?: error("unsafe_path")
@@ -4470,6 +4522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } finally {
                         temporary.delete()
                     }
+                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.save") }.exceptionOrNull()?.message
                     true
                 }
             }
@@ -4478,7 +4531,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(openedFile = it.openedFile?.copy(saving = false, conflict = true))
                 }
                 result.isSuccess -> {
-                    _state.update { it.copy(toastMessage = str(R.string.file_saved)) }
+                    _state.update { it.copy(toastMessage = str(R.string.file_saved) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "")) }
                     invalidateFolderMetadata(project.id, listOf(opened.path))
                     refreshProjectFiles()
                     loadOpenedFile(project, opened.path)
@@ -4854,19 +4907,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.activeProject ?: return
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val file = safeWorkspaceFile(project, path) ?: error(str(R.string.fm_protected))
                     resolver.openOutputStream(destination, "wt")?.use { output ->
                         file.inputStream().buffered().use { it.copyTo(output) }
                     } ?: error(str(R.string.fm_protected))
+                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.export") }.exceptionOrNull()?.message
                     file.name
                 }
             }
             _state.update {
                 it.copy(
                     toastMessage = result.fold(
-                        onSuccess = { name -> str(R.string.fm_saved_copy, name) },
+                        onSuccess = { name -> str(R.string.fm_saved_copy, name) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "") },
                         onFailure = { error -> str(R.string.fm_failed, error.message ?: str(R.string.vm_unknown_error)) },
                     ),
                 )

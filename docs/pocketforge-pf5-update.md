@@ -68,3 +68,5 @@ python3 scripts/test-pocketforge-data-migration.py
 ```
 
 This verifies streaming tar contents/modes/symlinks in principle. ADB transfer, uninstall/reinstall, ownership/SELinux, credential import, and real runtime survival remain **unexecuted**.
+
+The sandbox's pf6 worker APK was also inspected: signer SHA-256 `9794c999953abdf96b7c9ca36baba6599bc3bdb58ed92d2ccf76d5084211c979`, versionCode 12. It is definitively a **different key** from pf5 and cannot perform an in-place update. The same sandbox keystore signs subsequent harness builds; do not install it over pf5 expecting Android to accept it.

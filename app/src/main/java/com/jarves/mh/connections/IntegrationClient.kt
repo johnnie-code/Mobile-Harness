@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 
 class IntegrationClient(private val vault: ApiKeyVault) {
-    fun request(c: Connection, path: String = "", method: String = "GET", body: JSONObject? = null): JSONObject {
+    fun request(c: Connection, path: String = "", method: String = "GET", body: JSONObject? = null, authenticated: Boolean = true): JSONObject {
         check(c.enabled) { "Connection disabled" }
         validateEndpoint(c.endpoint)
         val connection = URI(c.endpoint.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection
@@ -15,7 +15,7 @@ class IntegrationClient(private val vault: ApiKeyVault) {
             connection.connectTimeout=12000; connection.readTimeout=60000; connection.requestMethod=method
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json")
-            vault.get(c.credentialId)?.let { key ->
+            (if(authenticated) vault.get(c.credentialId) else null)?.let { key ->
                 if(c.kind=="anthropic") { connection.setRequestProperty("x-api-key",key); connection.setRequestProperty("anthropic-version","2023-06-01") }
                 else connection.setRequestProperty("Authorization","Bearer $key")
             }
@@ -26,10 +26,11 @@ class IntegrationClient(private val vault: ApiKeyVault) {
             check(bytes.size<=2*1024*1024) { "Response too large" }
             val text=String(bytes,Charsets.UTF_8)
             val key=vault.get(c.credentialId)
-            return if(bytes.isEmpty()) JSONObject() else (if(text.trimStart().startsWith("[")) JSONObject().put("data",org.json.JSONArray(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))) else JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")))
+            return if(bytes.isEmpty()) JSONObject() else (if(text.trimStart().startsWith("[")) JSONObject().put("data",org.json.JSONArray(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))) else if(text.trimStart().startsWith("{")) JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")) else JSONObject().put("text",if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")))
         } finally { connection.disconnect() }
     }
     fun test(c: Connection): String {
+        if(c.kind in setOf("telegram","slack","discord","whatsapp")) return ChannelGateway.send(c,vault,"Mobile Harness connection test")
         if(c.kind=="device") { request(c,"/health"); return "Remote bridge health request succeeded; native adb/SSH require separate tests" }
         if(c.kind in setOf("vercel","render","supabase","cloud")) { request(c,CloudIntegration.projects(c.kind)); return "Authenticated project-list request succeeded" }
         if(c.kind in setOf("github","gitlab","bitbucket")) { request(c,GitIntegration.listPath(c.kind)); return "Authenticated repository list request succeeded" }

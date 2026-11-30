@@ -27,6 +27,7 @@ import java.io.File
     var prompt by remember { mutableStateOf("") }
     val routingPrefs = remember { context.getSharedPreferences("model-routing",0) }
     var goal by remember { mutableStateOf(routingPrefs.getString("goal","balanced")!!) }
+    var channelMessage by remember { mutableStateOf("") }
     var tool by remember { mutableStateOf("") }
     var arguments by remember { mutableStateOf("{}") }
     var busy by remember { mutableStateOf(false) }
@@ -39,6 +40,7 @@ import java.io.File
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Connections", style=MaterialTheme.typography.titleMedium)
         Text("Credentials use Android Keystore. Tests send real requests and may incur provider charges. Secrets are excluded from integration exports.")
+        Text("Integration marketplace: built-in adapters. Add installs a configured adapter into Connections. External executable plugins and channel inbound subscriptions are not supported.")
         ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
             TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
         } } }
@@ -77,6 +79,11 @@ import java.io.File
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(c.kind in setOf("telegram","slack","discord","whatsapp")) {
+                Text("Outbound messages only. Test sends a real connection-test message. Slack/Discord: paste full incoming webhook URL into encrypted token field. Telegram: resource = chat ID. WhatsApp: resource = phone-id:recipient; business messaging window/template restrictions apply. No inbound subscriptions or automatic job notifications in this build.")
+                OutlinedTextField(channelMessage,{channelMessage=it},label={Text("Message to channel")})
+                TextButton(enabled=!busy && c.enabled && channelMessage.isNotBlank(),onClick={run {ChannelGateway.send(c,vault,channelMessage)}}) {Text("Send channel message")}
+            }
             if(c.kind=="device") DeviceBridgeContent(c,IntegrationClient(vault),busy,::run)
             if(c.kind in setOf("vercel","render","supabase","cloud")) CloudConnectionContent(c,IntegrationClient(vault),busy,::run)
             if(c.kind in setOf("github","gitlab","bitbucket")) GitConnectionContent(c,IntegrationClient(vault),busy,::run)

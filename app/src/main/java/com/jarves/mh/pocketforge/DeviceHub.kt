@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -25,11 +27,15 @@ import java.util.Date
 
 /** Device tools share the worker and its native project host, including while the screen is closed. */
 @Composable
-fun DeviceHub() {
+fun DeviceHub(destination: String = "Capabilities", snackbarHostState: SnackbarHostState? = null) {
     val context = LocalContext.current
-    val ledgerResult = remember { runCatching { DeviceLedger.at(context.filesDir) } }
+    var loadRevision by remember { mutableIntStateOf(0) }
+    val ledgerResult = remember(loadRevision) { runCatching { DeviceLedger.at(context.filesDir) } }
     val ledger = ledgerResult.getOrNull()
-    if (ledger == null) { Text("Device history unavailable: ${ledgerResult.exceptionOrNull()?.message}"); return }
+    if (ledger == null) {
+        com.jarves.mh.ui.HarnessEmptyState(Icons.Default.History, "Device history could not be loaded.", "Retry", { loadRevision++ })
+        return
+    }
     val revision by ledger.changes.collectAsState()
     val usage by produceState(0L to 0L, revision) { value = withContext(Dispatchers.IO) { ledger.diskUsage() } }
     val running by PocketforgeWorkerService.isRunning.collectAsState()
@@ -37,13 +43,16 @@ fun DeviceHub() {
     val native by model.state.collectAsState()
     val currentTask by PocketforgeWorkerService.currentTask.collectAsState()
     val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf("") }
+    val snackbar = snackbarHostState ?: remember { SnackbarHostState() }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var tab by rememberSaveable { mutableStateOf(destination) }
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableIntStateOf(0) }
     val busy = pending > 0
     var search by rememberSaveable { mutableStateOf("") }
     var agent by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf("") }
+    var filters by rememberSaveable { mutableStateOf(false) }
     var oldest by rememberSaveable { mutableStateOf(false) }
     var shown by remember { mutableIntStateOf(50) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -51,10 +60,12 @@ fun DeviceHub() {
     var dispatch by rememberSaveable { mutableStateOf("{\"operation\":\"list\"}") }
     var schema by remember { mutableStateOf("") }
     fun work(block: suspend () -> String) {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         pending++
         scope.launch {
             try { message = runCatching { block() }.getOrElse { it.message ?: "Operation failed" } }
             finally { pending-- }
+            scope.launch { snackbar.showSnackbar(message.take(180)) }
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -69,16 +80,22 @@ fun DeviceHub() {
         download = null
     }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Device tools", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tab, style = MaterialTheme.typography.titleLarge)
+            Text(when (tab) {
+                "Artifact Vault" -> "Builds, files and exports from your agents."
+                "Agent Activity" -> "Follow the work happening across your projects."
+                "Task Checkpoints" -> "Review tasks and recover saved file changes."
+                else -> "Manage this phone’s worker and dispatch tools."
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (destination == "Capabilities") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Accept new jobs", Modifier.weight(1f))
                 Switch(checked = remember(revision) { ledger.accepting() }, onCheckedChange = { value -> work { withContext(Dispatchers.IO) { ledger.accepting(value) }; if (value) "Accepting jobs when worker is started" else "New claims paused; active job continues" } })
             }
-            listOf("Capabilities", "Artifact Vault", "Task Checkpoints", "Agent Activity").chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { name ->
-                    OutlinedButton(onClick = { tab = if (tab == name) "" else name; shown = 50 }, modifier = Modifier.weight(1f)) { Text(name) }
-                } }
+            if (destination == "Agent Activity") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Agent Activity", "Task Checkpoints").forEach { name ->
+                    FilterChip(selected = tab == name, onClick = { tab = name; shown = 50 }, label = { Text(if (name == "Agent Activity") "Feed" else "Checkpoints") })
+                }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (message.isNotEmpty()) Text(message.takeLast(10000), style = MaterialTheme.typography.bodySmall)
@@ -102,16 +119,24 @@ fun DeviceHub() {
                 "Artifact Vault", "Task Checkpoints", "Agent Activity" -> {
                     if (tab == "Task Checkpoints") Text("Pause/resume applies to terminal, git and build jobs. File checkpoints cover worker writes/deletes/renames only; restoring overwrites later edits. Interrupted processes are not replayed automatically.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(search, { search = it }, label = { Text("Search") }, modifier = Modifier.fillMaxWidth())
+                    FilterChip(selected = filters, onClick = { filters = !filters }, label = { Text("Project & agent filters") })
+                    if (filters) {
                     OutlinedTextField(project, { project = it }, label = { Text("Project ID filter") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(agent, { agent = it }, label = { Text("Agent filter") }, modifier = Modifier.fillMaxWidth())
+                    }
                     OutlinedButton(onClick = { oldest = !oldest }) { Text(if (oldest) "Sort: oldest first" else "Sort: newest first") }
                     val key = when (tab) { "Artifact Vault" -> "artifacts"; "Task Checkpoints" -> "tasks"; else -> "activity" }
                     val all = remember(revision, key) { ledger.rows(key) }
                     if (key == "artifacts") Text("${all.size} artifacts · ${usage.first} bytes stored · ${usage.second} bytes in rollback snapshots")
                     val rows = all.filter { it.toString().contains(search, true) && it.optString("agent").contains(agent, true) && it.optString("project").contains(project, true) }.let { if (oldest) it.reversed() else it }
-                    if (rows.isEmpty()) Text("No matching entries")
+                    if (rows.isEmpty()) com.jarves.mh.ui.HarnessEmptyState(
+                        icon = androidx.compose.material.icons.Icons.Default.History,
+                        explanation = "No entries match your filters yet.", action = "Clear filters",
+                        onAction = { search = ""; project = ""; agent = "" },
+                    )
                     rows.take(shown).forEach { row ->
-                        HorizontalDivider()
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (key == "artifacts") row.optString("name") else "${row.optString("operation")} · ${row.optString("status")}")
                         Text("${row.optString("agent")} · ${row.optString("project")}\n${DateFormat.getDateTimeInstance().format(Date(row.optLong("time")))}", style = MaterialTheme.typography.bodySmall)
                         if (key == "artifacts") {
@@ -135,7 +160,7 @@ fun DeviceHub() {
                                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
                                     context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); "Opened artifact"
                                 } }) { Text("Open") }
-                                OutlinedButton(onClick = { confirm = "Permanently delete ${row.optString("name")}?" to { work { withContext(Dispatchers.IO) { ledger.deleteArtifact(id) }; "Artifact deleted" } } }) { Text("Delete") }
+                                OutlinedButton(onClick = { confirm = "Permanently delete ${row.optString("name")}?" to { work { if (snackbar.showSnackbar("Delete artifact?", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) "Deletion cancelled" else { withContext(Dispatchers.IO) { ledger.deleteArtifact(id) }; "Artifact deleted" } } } }) { Text("Delete") }
                             }
                         } else {
                             Text("Updated: ${DateFormat.getDateTimeInstance().format(Date(row.optLong("updated", row.optLong("time"))))}", style = MaterialTheme.typography.bodySmall)
@@ -158,6 +183,8 @@ fun DeviceHub() {
                                 row.optJSONObject("result")?.let { Text(it.toString(2).takeLast(8192), style = MaterialTheme.typography.bodySmall) }
                                 if (row.optString("status") == "interrupted") Text("Interrupted work is never replayed automatically. Restore a file checkpoint if available, then dispatch a new job from Capabilities.")
                             }
+                        }
+                        }
                         }
                     }
                     if (rows.size > shown) OutlinedButton(onClick = { shown += 50 }) { Text("Show more") }

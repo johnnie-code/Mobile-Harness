@@ -1,6 +1,9 @@
 package com.jarves.mh.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -16,13 +19,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Composable fun ConnectionsContent() {
+@Composable fun ConnectionsContent(automationOnly: Boolean = false, snackbarHostState: SnackbarHostState? = null) {
     val context = LocalContext.current
     val store = remember { ConnectionStore(File(context.filesDir, "connections.json")) }
     val records = remember { WorkspaceRecords.at(context.filesDir) }
     var agentMessage by remember { mutableStateOf("") }
     val vault = remember { ApiKeyVault(context) }
-    var section by remember { mutableStateOf("Connections") }
+    var section by remember { mutableStateOf(if (automationOnly) "Skills / agents" else "Connections") }
     var expandedId by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     val loaded = remember(revision) { runCatching { store.list() } }
@@ -37,23 +40,39 @@ import java.io.File
     var arguments by remember { mutableStateOf("{}") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val snackbar = snackbarHostState ?: remember { SnackbarHostState() }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val apiState by LocalApiService.state.collectAsState()
-    fun run(block: suspend () -> String) { busy=true; scope.launch {
+    fun run(block: suspend () -> String) { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); busy=true; scope.launch {
         try { message=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { if(it is IntegrationFailure) it.message.orEmpty() else "Operation failed (${it.javaClass.simpleName}); check endpoint and credentials." } } }
         finally { busy=false; revision++ }
+        scope.launch { snackbar.showSnackbar(message.take(180)) }
     } }
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("Connections", style=MaterialTheme.typography.titleMedium)
-        Text("Credentials use Android Keystore. Tests send real requests and may incur provider charges. Secrets are excluded from integration exports.")
-        listOf("Connections","Marketplace","Router / API","Skills / agents","Memory","Scheduled jobs","Browser","Search").chunked(2).forEach { pair -> Row {pair.forEach { name ->
-            TextButton(enabled=!busy,onClick={section=name},modifier=Modifier.weight(1f)) {Text(if(section==name) "[$name]" else name)}
-        }} }
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(if (automationOnly) "Automation" else "Connections", style=MaterialTheme.typography.titleLarge)
+        Text(if (automationOnly) "Tools and routines for your workspace." else "Manage providers, services and your phone worker.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val sections = if (automationOnly) listOf("Skills / agents", "Memory", "Scheduled jobs", "Browser", "Search") else listOf("Connections", "Marketplace", "Router / API", "PocketForge")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            sections.forEach { name ->
+                FilterChip(selected = section == name, enabled = !busy, onClick = { section = name }, label = { Text(name) })
+            }
+        }
+        if (section == "PocketForge") PocketForgeSettingsContent()
         if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
         if(section=="Marketplace") {
         Text("Integration marketplace: built-in adapters. Add installs a configured adapter into Connections. External executable plugins and channel inbound subscriptions are not supported.")
-        ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
-            TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
-        } } }
+        ConnectionCatalog.templates.forEach { c ->
+            Card(onClick = { if (!busy) editing = c.copy(id=java.util.UUID.randomUUID().toString()) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.Hub, null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, style = MaterialTheme.typography.titleMedium)
+                        Text(c.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Add", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         }
         if(section=="Router / API") {
         Text("Phone provider API: $apiState")
@@ -91,7 +110,8 @@ import java.io.File
             "Browser" -> BrowserContent()
             "Search" -> SearchContent()
         }
-        if(section=="Connections" && rows.isEmpty()) Text("No connections yet. Install an adapter from Marketplace.")
+        if(section=="Connections" && rows.isEmpty()) HarnessEmptyState(Icons.Default.Hub,
+            "Connect a service to get started.", "Browse marketplace", { section = "Marketplace" })
         if(section=="Connections") rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
             TextButton(onClick={expandedId=if(expandedId==c.id) "" else c.id}) {Text(c.name, style=MaterialTheme.typography.titleSmall)}
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
@@ -143,8 +163,14 @@ import java.io.File
                     try { val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result.take(1000))); result }
                     catch(e: Exception) {store.save(c.copy(status=if(e is IntegrationFailure) e.message.orEmpty() else "Test failed (${e.javaClass.simpleName}); check endpoint, resource and credentials")); throw e}
                 }}) { Text("Test") }
-                TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.save(c.copy(enabled=false,status="Disconnected")); "Credential removed" }}) { Text("Disconnect") }
-                TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.remove(c.id); "Removed" }}) { Text("Remove") }
+                TextButton(enabled=!busy,onClick={scope.launch {
+                    if (snackbar.showSnackbar("Disconnect ${c.name}?", actionLabel = "Undo", duration = SnackbarDuration.Short) != SnackbarResult.ActionPerformed)
+                        run { vault.remove(c.credentialId); store.save(c.copy(enabled=false,status="Disconnected")); "Credential removed" }
+                }}) { Text("Disconnect") }
+                TextButton(enabled=!busy,onClick={scope.launch {
+                    if (snackbar.showSnackbar("Remove ${c.name}?", actionLabel = "Undo", duration = SnackbarDuration.Short) != SnackbarResult.ActionPerformed)
+                        run { vault.remove(c.credentialId); store.remove(c.id); "Removed" }
+                }}) { Text("Remove") }
             }
         } } }
     }

@@ -1,0 +1,81 @@
+package com.jarves.mh.connections
+
+import android.app.*
+import android.content.Intent
+import android.os.IBinder
+import com.jarves.mh.data.ApiKeyVault
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
+import java.net.*
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+
+object ApiAuth {
+    fun accepts(header: String?, secret: String?): Boolean = !secret.isNullOrBlank() && header!=null &&
+        MessageDigest.isEqual(header.toByteArray(), "Bearer $secret".toByteArray())
+}
+/** Explicit user-started loopback API, bounded requests and one generation at a time. */
+class LocalApiService: Service() {
+    private var socket: ServerSocket?=null
+    private val executor=Executors.newSingleThreadExecutor()
+    override fun onBind(intent: Intent?): IBinder?=null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if(socket!=null) return START_NOT_STICKY
+        try {
+            val manager=getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel("local-api","Local API",NotificationManager.IMPORTANCE_LOW))
+            startForeground(906,Notification.Builder(this,"local-api").setContentTitle("Mobile Harness local API")
+                .setContentText("Listening on loopback port 8765; stop in Connections")
+                .setSmallIcon(android.R.drawable.stat_notify_sync).build())
+            val server=ServerSocket().apply { reuseAddress=true; bind(InetSocketAddress("127.0.0.1",8765),4) }
+            socket=server; state.value="Listening at http://127.0.0.1:8765/v1"
+            Thread({
+                while(!server.isClosed) {
+                    try { val client=server.accept(); client.soTimeout=15000
+                        // No unbounded queued clients while a provider is slow.
+                        if(active.compareAndSet(false,true)) executor.execute { try { handle(client) } finally { active.set(false) } }
+                        else client.use { respond(it,503,JSONObject().put("error","Busy; retry later")) }
+                    } catch(e: Exception) { if(!server.isClosed) state.value="Listener error; stop and restart" }
+                }
+            },"local-provider-api").start()
+        } catch(e: Exception) { state.value="Could not start API (${e.javaClass.simpleName}); check port and notification permission"; stopSelf() }
+        return START_NOT_STICKY
+    }
+    private fun handle(client: Socket) = client.use { s ->
+        try {
+            val input=s.getInputStream()
+            fun line(): String { val out=StringBuilder(); while(true) { val b=input.read(); check(b>=0); if(b==10) return out.toString().trimEnd('\r'); check(out.length<8192); out.append(b.toChar()) } }
+            val request=line().split(' '); require(request.size==3)
+            val headers=mutableMapOf<String,String>(); var total=0
+            while(true) { val l=line(); total+=l.length; require(total<16384); if(l.isEmpty()) break
+                val split=l.indexOf(':'); require(split>0); val name=l.substring(0,split).lowercase(); require(!headers.containsKey(name)); headers[name]=l.substring(split+1).trim()
+            }
+            val vault=ApiKeyVault(this)
+            if(!ApiAuth.accepts(headers["authorization"],vault.get("local-api:token"))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+            if(request[0]=="GET" && request[1]=="/v1/models") {
+                respond(s,200,JSONObject().put("object","list").put("data",JSONArray().put(JSONObject().put("id","phone-router").put("object","model")))); return@use
+            }
+            if(request[0]!="POST" || request[1]!="/v1/chat/completions") { respond(s,404,JSONObject().put("error","Route not found")); return@use }
+            require(headers["transfer-encoding"]==null)
+            val length=headers["content-length"]?.toIntOrNull() ?: error("Length required"); require(length in 1..65536)
+            val bytes=input.readNBytes(length); require(bytes.size==length)
+            val body=JSONObject(String(bytes,Charsets.UTF_8)); require(!body.optBoolean("stream")) { "Streaming unsupported" }
+            require(body.optString("model","phone-router")=="phone-router")
+            val messages=body.getJSONArray("messages"); require(messages.length() in 1..100)
+            val prompt=(0 until messages.length()).joinToString("\n") { i -> val m=messages.getJSONObject(i); "${m.getString("role")}: ${m.getString("content")}" }
+            val result=RoutedGateway(ConnectionStore(File(filesDir,"connections.json")),ProviderGateway(IntegrationClient(vault))).complete(prompt)
+            respond(s,200,JSONObject().put("id","chatcmpl-${java.util.UUID.randomUUID()}").put("object","chat.completion")
+                .put("created",System.currentTimeMillis()/1000).put("model","phone-router").put("routing_explanation",result.second)
+                .put("choices",JSONArray().put(JSONObject().put("index",0).put("finish_reason","stop").put("message",JSONObject().put("role","assistant").put("content",result.first)))))
+        } catch(e: Exception) { runCatching { respond(s,400,JSONObject().put("error","Request failed (${e.javaClass.simpleName}). Only non-streaming text messages and model phone-router are supported; check configured providers.")) } }
+    }
+    private fun respond(s: Socket,code: Int,body: JSONObject) {
+        val bytes=body.toString().toByteArray(Charsets.UTF_8)
+        s.getOutputStream().write("HTTP/1.1 $code Response\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray()+bytes)
+    }
+    override fun onDestroy() { socket?.close(); executor.shutdownNow(); state.value="Stopped"; super.onDestroy() }
+    companion object { val state=MutableStateFlow("Stopped"); private val active=java.util.concurrent.atomic.AtomicBoolean() }
+}

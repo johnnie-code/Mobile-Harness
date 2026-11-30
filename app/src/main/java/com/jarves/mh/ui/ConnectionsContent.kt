@@ -29,6 +29,7 @@ import java.io.File
     var arguments by remember { mutableStateOf("{}") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val apiState by LocalApiService.state.collectAsState()
     fun run(block: suspend () -> String) { busy=true; scope.launch {
         try { message=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { "Operation failed (${it.javaClass.simpleName}); check endpoint and credentials." } } }
         finally { busy=false; revision++ }
@@ -39,6 +40,23 @@ import java.io.File
         ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
             TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
         } } }
+        Text("Phone provider API: $apiState")
+        Text("Loopback only; model phone-router. Text responses only; no streaming/tools. API stops when explicitly stopped or the OS terminates the service.")
+        Row {
+            TextButton(onClick={runCatching {
+                if(!vault.contains("local-api:token")) vault.put("local-api:token",java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString())
+                androidx.core.content.ContextCompat.startForegroundService(context,android.content.Intent(context,LocalApiService::class.java))
+            }.onFailure { message="Service start failed; check notification permission" }}) { Text("Start API") }
+            TextButton(onClick={context.stopService(android.content.Intent(context,LocalApiService::class.java))}) { Text("Stop API") }
+            TextButton(onClick={
+                val key=vault.get("local-api:token")
+                if(key==null) message="Start API to generate a key" else {
+                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Phone provider","Base URL: http://127.0.0.1:8765/v1\nKey: $key"))
+                    message="Base URL and key copied to system clipboard"
+                }
+            }) { Text("Copy URL + key") }
+        }
         Text("Model router: preferences use model-name heuristics, not live price/capability data. Failed providers fall back in ranked order.")
         Row { listOf("balanced","speed","cost","complexity").forEach { g -> TextButton(onClick={goal=g; routingPrefs.edit().putString("goal",g).apply()}) { Text(if(goal==g) "[$g]" else g) } } }
         OutlinedTextField(prompt,{prompt=it},label={Text("Task for model router")})

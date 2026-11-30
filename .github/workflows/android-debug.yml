@@ -62,9 +62,9 @@ jobs:
           unzip -o /tmp/mh-keystore.zip -d "$HOME/.android"
           rm -f /tmp/mh-keystore.zip
           test -f "$HOME/.android/debug.keystore"
-          FP="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ' ')"
+          FP="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'a-f' 'A-F')"
           echo "keystore SHA256: $FP"
-          test "$FP" = "$(echo "$EXPECTED_CERT_SHA256" | tr -d ' ')" || { echo "refusing to build: keystore does not match the installed app's signer"; exit 1; }
+          test "$FP" = "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')" || { echo "refusing to build: keystore does not match the installed app's signer"; exit 1; }
 
       - name: Fetch the runtime bundle the build embeds
         run: |
@@ -85,17 +85,19 @@ jobs:
           APK="$(ls app/build/outputs/apk/online/debug/*.apk | head -n 1)"
           stat -c '%n %s bytes' "$APK"
           unzip -l "$APK" | tail -n 1 || true
+          echo "largest entries:"
+          unzip -l "$APK" | sort -k1,1nr | head -n 8 || true
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)"
-          # apksigner's exit status is not the gate here; the certificate comparison is.
           "$APKSIGNER" verify --print-certs "$APK" > /tmp/apk-certs.txt 2>&1 || true
           cat /tmp/apk-certs.txt
-          EXPECTED="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')"
-          if grep -qi "$EXPECTED" /tmp/apk-certs.txt; then
-            echo "signed by the pf5-pf11 debug key: installs over the installed app"
-          else
+          ACTUAL="$(sed -n 's/.*SHA-256 digest: //p' /tmp/apk-certs.txt | head -n 1 | tr -d ':' | tr 'a-f' 'A-F')"
+          EXPECTED="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')"
+          echo "apk signer sha256: $ACTUAL"
+          echo "expected        : $EXPECTED"
+          test "$ACTUAL" = "$EXPECTED" || {
             echo "::error::APK is not signed by the installed app's key; it will not update in place"
-            exit 1
-          fi
+            exit 1; }
+          echo "signed by the pf5-pf11 debug key: installs over the installed app"
 
       - name: Upload APK
         if: always()

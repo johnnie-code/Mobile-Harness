@@ -27,6 +27,7 @@ import java.util.UUID
     var prompt by remember { mutableStateOf("") }
     var recipe by remember { mutableStateOf("[]") }
     var task by remember { mutableStateOf("") }
+    var subtasks by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf("") }
     fun run(block: () -> String) { busy=true; scope.launch { try { output=withContext(Dispatchers.IO) { runCatching(block).getOrElse { "Failed (${it.javaClass.simpleName}); verify recipe, connections and provider configuration." } } } finally { revision++; busy=false } } }
     val skills=remember(revision) { records.rows("skills") }
@@ -54,6 +55,15 @@ import java.util.UUID
             TextButton(enabled=!busy,onClick={run {records.remove("skills",skill.getString("id")); "Skill removed"}}) {Text("Remove")}
         }
     }
+    Text("Multi-agent analysis",style=MaterialTheme.typography.titleMedium)
+    Text("Two or three independent provider subtasks run in parallel, followed by model review. Requires two enabled provider connections. Native project writers are never run concurrently.")
+    OutlinedTextField(subtasks,{subtasks=it},label={Text("One subtask per line (2–3)")})
+    TextButton(enabled=!busy && subtasks.lines().count { it.isNotBlank() } in 2..3,onClick={busy=true; scope.launch {
+        try { output=AgentOrchestrator(store,http,records).run(subtasks.lines().filter { it.isNotBlank() }) }
+        catch(e: Exception) { output="Orchestration failed (${e.javaClass.simpleName}); check configured providers" }
+        finally {busy=false; revision++}
+    }}) {Text("Run parallel analysis and review")}
+    remember(revision) { records.rows("orchestration") }.takeLast(5).forEach { Text("${it.optString("status")}: ${it.optString("text").take(2000)}") }
     if(busy) LinearProgressIndicator()
     if(output.isNotBlank()) Text(output.take(16000))
 }

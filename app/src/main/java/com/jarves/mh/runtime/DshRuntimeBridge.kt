@@ -117,6 +117,7 @@ class DshRuntimeBridge(
             } else {
                 baseRoute
             }
+            com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"deepseek",installed.rootfs)
             writeDshSettings(installed.rootfs, route, provider)
             val environment = linkedMapOf(
                 "DSH_HOME" to DSH_HOME_GUEST_PATH,
@@ -125,10 +126,11 @@ class DshRuntimeBridge(
                 "DSH_PERMISSION_MODE" to "danger-full-access",
                 route.keyEnv to secret,
             )
+            environment.putAll(com.jarves.mh.capabilities.AgentToolAccess.environment(context,"deepseek"))
             if (route.keyEnv != FALLBACK_KEY_ENV) environment.remove(FALLBACK_KEY_ENV)
 
             val guestWorkspacePath = "/workspace/$projectSlug"
-            val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
+            val contextPrompt = com.jarves.mh.capabilities.AgentToolAccess.prompt(context,"deepseek") + buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
             val command = listOf("/usr/local/bin/dsh", "--profile", "sdk")
             Log.d("DshBridge", "Route: ${route.name}, Model: ${provider.model}")
             val process = installer.process(

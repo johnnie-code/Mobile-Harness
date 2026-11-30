@@ -202,6 +202,7 @@ class BackupManager(
             val merged = JSONArray()
             projects(currentPrefs).forEach { merged.put(it) }
             val usedIds = projects(currentPrefs).mapTo(mutableSetOf()) { it.optString("id") }
+            val restoredCodeIds = mutableMapOf<String,String>()
             var added = 0
             projects(restoredPrefs).forEach { project ->
                 val oldId = project.optString("id")
@@ -209,6 +210,7 @@ class BackupManager(
                 val copy = oldId in usedIds
                 val newId = if (copy) UUID.randomUUID().toString() else oldId
                 usedIds += newId
+                restoredCodeIds[oldId] = newId
                 val entry = JSONObject(project.toString()).put("id", newId)
                 if (copy) {
                     entry.put("name", project.optString("name") + restoredNameSuffix)
@@ -219,6 +221,7 @@ class BackupManager(
                 added++
             }
 
+            com.jarves.mh.nex.NexStore.at(filesDir).mergeBackup(File(staging, "$FILES_PREFIX/nex/workspace.json"), restoredCodeIds)
             val finalPrefs = if (includeSettings) restoredPrefs else currentPrefs
             if (includeSettings) {
                 // Keep agent sessions of the projects that were already on this phone.
@@ -370,7 +373,7 @@ class BackupManager(
         private const val COPY_BUFFER_BYTES = 64 * 1024
 
         /** App-private folders holding the user's work. */
-        val DATA_DIRS = listOf("workspaces", "chats", "terminal-history", "android-builds")
+        val DATA_DIRS = listOf("workspaces", "chats", "terminal-history", "android-builds", "nex")
 
         /** Temporary agent/login sandboxes under workspaces/ that are recreated on demand. */
         private val SCRATCH_WORKSPACES = setOf("github-auth", "antigravity-auth", "antigravity-models")

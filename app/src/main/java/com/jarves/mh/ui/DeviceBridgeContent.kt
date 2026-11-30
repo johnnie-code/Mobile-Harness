@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
 import com.jarves.mh.pocketforge.PhoneProjectHost
 import org.json.JSONObject
+import com.jarves.mh.capabilities.capability
 
 @Composable fun DeviceBridgeContent(c: Connection,http: IntegrationClient,busy: Boolean,run: (suspend () -> String) -> Unit) {
     val context=LocalContext.current
@@ -28,7 +29,7 @@ import org.json.JSONObject
         model.executePhoneProject(JSONObject().put("operation","terminal").put("projectId",project.id).put("command",cmd).put("timeoutMs",60000)).toString()
     }}
     TextButton(enabled=!busy && c.enabled,onClick={native("adb devices -l")}) {Text("List reachable adb devices")}
-    TextButton(enabled=!busy && c.enabled && target.isNotBlank(),onClick={native("adb -s ${quote(target)} shell ${quote(command)}")}) {Text("Run adb shell command")}
-    TextButton(enabled=!busy && c.enabled && target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"),onClick={native("ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- ${quote(target)} ${quote(command)}")}) {Text("Run SSH command")}
+    TextButton(enabled=!busy && c.enabled && target.isNotBlank(),onClick={run { val p=model.state.value.activeProject ?: error("Open a native project"); capability(context,"device.adb",JSONObject().put("projectId",p.id).put("target",target).put("command",command)).toString() }}) {Text("Run adb shell command")}
+    TextButton(enabled=!busy && c.enabled && target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"),onClick={run { val p=model.state.value.activeProject ?: error("Open a native project"); capability(context,"device.ssh",JSONObject().put("projectId",p.id).put("target",target).put("command",command)).toString() }}) {Text("Run SSH command")}
     TextButton(enabled=!busy && c.enabled && target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"),onClick={native("ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- ${quote(target)} 'printf bridge-ok'")}) {Text("Test SSH connection")}
 }

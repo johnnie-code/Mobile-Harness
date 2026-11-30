@@ -31,7 +31,7 @@ import java.util.UUID
     var orchestrationProject by remember { mutableStateOf("") }
     var subtasks by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf("") }
-    fun run(block: () -> String) { busy=true; scope.launch { try { output=withContext(Dispatchers.IO) { runCatching(block).getOrElse { "Failed (${it.javaClass.simpleName}); verify recipe, connections and provider configuration." } } } finally { revision++; busy=false } } }
+    fun run(block: suspend () -> String) { busy=true; scope.launch { try { output=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { "Failed (${it.javaClass.simpleName}); verify recipe, connections and provider configuration." } } } finally { revision++; busy=false } } }
     val skills=remember(revision) { records.rows("skills") }
     Text("Skills library", style=MaterialTheme.typography.titleMedium)
     Text("Reusable prompts and MCP tool recipes. Review recipes before execution; tools may change remote data. Script execution is unavailable in this build.")
@@ -53,7 +53,7 @@ import java.util.UUID
         Text(skill.optString("title"))
         Row {
             TextButton(enabled=!busy,onClick={editing=skill.getString("id"); title=skill.optString("title"); prompt=skill.optString("prompt"); recipe=skill.optJSONArray("tools")?.toString() ?: "[]"}) {Text("Edit")}
-            TextButton(enabled=!busy && task.isNotBlank(),onClick={run { Skills.execute(skill,task,store,http) }}) {Text("Execute")}
+            TextButton(enabled=!busy && task.isNotBlank(),onClick={run { com.jarves.mh.capabilities.capability(context,"skills.run",JSONObject().put("id",skill.getString("id")).put("task",task)).toString() }}) {Text("Execute")}
             TextButton(enabled=!busy,onClick={run {records.remove("skills",skill.getString("id")); "Skill removed"}}) {Text("Remove")}
         }
     }

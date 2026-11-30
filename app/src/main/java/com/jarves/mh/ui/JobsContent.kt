@@ -5,9 +5,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
 import java.util.UUID
+import com.jarves.mh.capabilities.capability
+import kotlinx.coroutines.*
+import org.json.JSONObject
 
 @Composable fun JobsContent() {
     val context=LocalContext.current
+    val scope=rememberCoroutineScope()
     val nativeModel=remember { com.jarves.mh.pocketforge.PhoneProjectHost.get(context.applicationContext as android.app.Application) }
     val native by nativeModel.state.collectAsState()
     val records=remember { WorkspaceRecords.at(context.filesDir) }
@@ -26,13 +30,15 @@ import java.util.UUID
     OutlinedTextField(prompt,{prompt=it},label={Text("Task prompt")})
     OutlinedTextField(delay,{delay=it},label={Text("Initial delay minutes")})
     OutlinedTextField(repeat,{repeat=it},label={Text("Repeat minutes; 0 = once")})
-    TextButton(enabled=prompt.isNotBlank(),onClick={message=runCatching {
-        AgentJobs.schedule(context,JobSpec(UUID.randomUUID().toString(),prompt,delay.toLong(),repeat.toLong(),project,operation)); revision++; "Scheduled"
-    }.getOrElse {"Invalid schedule or scheduling failed; repeat must be 0 or at least 15 minutes"}}) {Text("Schedule")}
+    TextButton(enabled=prompt.isNotBlank(),onClick={scope.launch { message=runCatching {
+        val p=JSONObject().put("prompt",prompt).put("delayMinutes",delay.toLong()).put("repeatMinutes",repeat.toLong()).put("operation",operation)
+        if(project.isNotBlank()) p.put("projectId",project)
+        capability(context,"jobs.create",p); revision++; "Scheduled"
+    }.getOrElse {it.message ?: "Invalid schedule"} }}) {Text("Schedule")}
     TextButton(onClick={revision++}) {Text("Refresh history")}
     remember(revision) { records.rows("jobs") }.takeLast(20).forEach { job ->
         Text("${job.optString("prompt")} · ${job.optString("status")}")
-        TextButton(onClick={message=runCatching {AgentJobs.cancel(context,job.getString("id")); revision++; "Cancelled future work"}.getOrElse {"Cancel failed"}}) {Text("Cancel job")}
+        TextButton(onClick={scope.launch { message=runCatching {capability(context,"jobs.cancel",JSONObject().put("id",job.getString("id"))); revision++; "Cancelled future work"}.getOrElse {it.message ?: "Cancel failed"} }}) {Text("Cancel job")}
     }
     remember(revision) { records.rows("job-history") }.takeLast(10).forEach { Text("${it.optLong("time")} · ${it.optString("status")}\n${it.optString("output").take(2000)}") }
     Text(message)

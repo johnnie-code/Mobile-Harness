@@ -10,8 +10,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.jarves.mh.connections.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalContext
+import com.jarves.mh.capabilities.capability
 
 @Composable fun BrowserContent() {
+    val context=LocalContext.current
     var opened by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("{\"operation\":\"navigate\",\"url\":\"https://example.com\"}") }
     var output by remember { mutableStateOf("") }
@@ -32,7 +35,7 @@ import org.json.JSONObject
             BrowserController.attach(this)
         } },onRelease={BrowserController.detach(it);it.destroy()})
         OutlinedTextField(command,{command=it},label={Text("Browser action JSON")})
-        TextButton(enabled=!busy,onClick={busy=true; scope.launch {try {output=withContext(Dispatchers.IO) {BrowserController.execute(JSONObject(command))}} catch(e: Exception) {output="Browser command failed (${e.javaClass.simpleName}); check page and selector"} finally {busy=false}}}) {Text("Execute browser action")}
+        TextButton(enabled=!busy,onClick={busy=true; scope.launch {try {output=withContext(Dispatchers.IO) {JSONObject(command).let { p -> val op=p.getString("operation");p.remove("operation");capability(context,"browser.${if(op=="type") "fill" else op}",p).toString() }}} catch(e: Exception) {output="Browser command failed (${e.javaClass.simpleName}); check page and selector"} finally {busy=false}}}) {Text("Execute browser action")}
         Text(output.take(16000))
     }
 }

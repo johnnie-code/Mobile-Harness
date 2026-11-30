@@ -6,11 +6,15 @@ import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
 import com.jarves.mh.pocketforge.PhoneProjectHost
 import android.app.Application
+import com.jarves.mh.capabilities.capability
+import kotlinx.coroutines.*
+import org.json.JSONObject
 
 @Composable fun MemoryContent() {
     val context=LocalContext.current
     val model=remember { PhoneProjectHost.get(context.applicationContext as Application) }
     val native by model.state.collectAsState()
+    val scope=rememberCoroutineScope()
     val records=remember { WorkspaceRecords.at(context.filesDir) }
     val memory=remember { ProjectMemory(records) }
     val project=native.activeProject?.id
@@ -24,11 +28,11 @@ import android.app.Application
     if(project!=null) {
         ProjectMemory.categories.forEach { c -> TextButton(onClick={category=c}) { Text(if(category==c) "[$c]" else c) } }
         OutlinedTextField(text,{text=it},label={Text("New $category memory")})
-        TextButton(enabled=text.isNotBlank(),onClick={message=runCatching {memory.write(project,category,text); revision++; text=""; "Memory saved"}.getOrElse {"Could not save memory"}}) {Text("Save memory")}
+        TextButton(enabled=text.isNotBlank(),onClick={scope.launch { message=runCatching {capability(context,"memory.write",JSONObject().put("projectId",project).put("category",category).put("text",text)); revision++; text=""; "Memory saved"}.getOrElse {it.message ?: "Could not save memory"} }}) {Text("Save memory")}
         OutlinedTextField(query,{query=it},label={Text("Search this project's memory")})
         remember(project,query,revision) { memory.search(project,query) }.takeLast(30).forEach { row ->
             Text("${row.optString("category")}: ${row.optString("text")}")
-            TextButton(onClick={message=runCatching {records.remove("memory",row.getString("id")); revision++; "Memory deleted"}.getOrElse {"Delete failed"}}) {Text("Delete memory")}
+            TextButton(onClick={scope.launch { message=runCatching {capability(context,"memory.delete",JSONObject().put("projectId",project).put("id",row.getString("id"))); revision++; "Memory deleted"}.getOrElse {it.message ?: "Delete failed"} }}) {Text("Delete memory")}
         }
         Text(message)
     }

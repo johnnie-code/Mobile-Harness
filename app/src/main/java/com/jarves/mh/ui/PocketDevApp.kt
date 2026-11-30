@@ -287,8 +287,8 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVector) {
     PROJECTS(R.string.tab_projects, Icons.Default.Folder),
     AGENT(R.string.tab_agent, Icons.Default.SmartToy),
+    NEX(R.string.nav_nex, Icons.Default.AutoAwesome),
     ACTIVITY(R.string.nav_activity, Icons.Default.History),
-    VAULT(R.string.nav_vault, Icons.Default.Storage),
     SETTINGS(R.string.tab_settings, Icons.Default.Settings),
 }
 private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVector) {
@@ -2530,7 +2530,7 @@ private fun RootScreenHost(
             }, label = "Primary destination") { destination ->
             when (destination) {
                 RootScreen.ACTIVITY -> DeviceDestination("Activity", "Agent Activity")
-                RootScreen.VAULT -> DeviceDestination("Vault", "Artifact Vault")
+                RootScreen.NEX -> NexScreen()
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,

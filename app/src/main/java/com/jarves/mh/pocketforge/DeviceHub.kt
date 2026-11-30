@@ -90,11 +90,11 @@ fun DeviceHub(destination: String = "Capabilities", snackbarHostState: SnackbarH
             }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (destination == "Capabilities") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Accept new jobs", Modifier.weight(1f))
-                Switch(checked = remember(revision) { ledger.accepting() }, onCheckedChange = { value -> work { withContext(Dispatchers.IO) { ledger.accepting(value) }; if (value) "Accepting jobs when worker is started" else "New claims paused; active job continues" } })
+                Switch(checked = remember(revision) { ledger.accepting() }, onCheckedChange = { value -> work { withContext(Dispatchers.IO) { com.jarves.mh.capabilities.capability(context,"worker.acceptJobs",JSONObject().put("enabled",value)) }; if (value) "Accepting jobs when worker is started" else "New claims paused; active job continues" } })
             }
             if (destination == "Agent Activity") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Agent Activity", "Task Checkpoints").forEach { name ->
-                    FilterChip(selected = tab == name, onClick = { tab = name; shown = 50 }, label = { Text(if (name == "Agent Activity") "Feed" else "Checkpoints") })
+                listOf("Agent Activity", "Task Checkpoints", "Artifact Vault").forEach { name ->
+                    FilterChip(selected = tab == name, onClick = { tab = name; shown = 50 }, label = { Text(when(name) { "Agent Activity" -> "Feed"; "Task Checkpoints" -> "Checkpoints"; else -> "Vault" }) })
                 }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -171,13 +171,13 @@ fun DeviceHub(destination: String = "Capabilities", snackbarHostState: SnackbarH
                                 val active = running && currentTask == taskKey
                                 if (active) {
                                     if (row.optString("operation") in setOf("terminal", "git", "build")) OutlinedButton(onClick = { work {
-                                        withContext(Dispatchers.IO) { ledger.control(taskKey, if (row.optString("status") in setOf("paused", "pause requested")) "run" else "pause") }; "Task control saved"
+                                        withContext(Dispatchers.IO) { com.jarves.mh.capabilities.capability(context,if(row.optString("status") in setOf("paused", "pause requested")) "checkpoints.resume" else "checkpoints.pause",JSONObject().put("key",taskKey).put("projectId",row.getString("project"))) }; "Task control saved"
                                     } }) { Text(if (row.optString("status") in setOf("paused", "pause requested")) "Resume" else "Pause") }
-                                    OutlinedButton(onClick = { work { withContext(Dispatchers.IO) { ledger.control(taskKey, "cancel") }; "Cancellation requested; waiting for native termination" } }) { Text("Cancel") }
+                                    OutlinedButton(onClick = { work { withContext(Dispatchers.IO) { com.jarves.mh.capabilities.capability(context,"checkpoints.cancel",JSONObject().put("key",taskKey).put("projectId",row.getString("project"))) }; "Cancellation requested; waiting for native termination" } }) { Text("Cancel") }
                                 }
                                 if (row.has("snapshot") && !active) OutlinedButton(onClick = {
                                     confirm = "Restore the saved before-image? This overwrites later edits at: ${row.optJSONArray("snapshotPaths")?.let { paths -> (0 until paths.length()).joinToString { paths.getJSONObject(it).getString("path") } }}. Stop the worker first." to { work {
-                                        model.phoneRollback(ledger, taskKey, row.getString("project")); "File checkpoint restored"
+                                        com.jarves.mh.capabilities.capability(context,"checkpoints.restore",JSONObject().put("key",taskKey).put("projectId",row.getString("project"))); "File checkpoint restored"
                                     } }
                                 }, enabled = !running && !busy) { Text("Restore file checkpoint") }
                                 row.optJSONObject("result")?.let { Text(it.toString(2).takeLast(8192), style = MaterialTheme.typography.bodySmall) }

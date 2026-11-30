@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+'use strict';
+const http = require('node:http');
+const fail = (code, message) => { console.log(JSON.stringify({ok:false,error:{code,message}})); process.exitCode=1; };
+const args=process.argv.slice(2);
+let method, params;
+if(args.length===1 && args[0]==='tools') {method='tools/list';params={};}
+else if(args.length>=2 && args.length<=3 && args[0]==='call') {
+  method='tools/call';
+  try {params={name:args[1],arguments:JSON.parse(args[2] || '{}')}; if(!params.arguments || Array.isArray(params.arguments) || typeof params.arguments!=='object') throw Error();}
+  catch {fail('INVALID_INPUT','Usage: mh call <name> \'{"key":"value"}\''); return;}
+} else {fail('INVALID_INPUT','Usage: mh tools | mh call <name> \'<json>\''); return;}
+const token=process.env.MH_TOOLS_TOKEN;
+if(!token) {fail('UNAUTHORIZED','App tools are not enabled for this session');return;}
+const body=JSON.stringify({jsonrpc:'2.0',id:1,method,params});
+const req=http.request({hostname:'127.0.0.1',port:8765,path:'/mcp',method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},res=>{
+  let data='';
+  res.setEncoding('utf8');
+  res.on('data',chunk=>{data+=chunk;if(data.length>8388608) req.destroy(Error('Response too large'));});
+  res.on('end',()=>{
+    try {
+      if(res.statusCode!==200) {fail(res.statusCode===401?'UNAUTHORIZED':'TRANSPORT_ERROR','App tools HTTP '+res.statusCode);return;}
+      const rpc=JSON.parse(data);
+      if(rpc.error) {console.log(JSON.stringify({ok:false,error:rpc.error}));process.exitCode=1;return;}
+      if(method==='tools/list') {console.log(JSON.stringify({ok:true,result:rpc.result.tools}));return;}
+      const result=JSON.parse(rpc.result.content[0].text);
+      console.log(JSON.stringify(result));if(!result.ok) process.exitCode=1;
+    } catch {fail('PROTOCOL_ERROR','Invalid response from app tools');}
+  });
+});
+req.setTimeout(300000,()=>req.destroy(Error('Timed out')));
+req.on('error',()=>fail('TRANSPORT_ERROR','App tools unavailable; start the listener in Settings > Connections'));
+req.end(body);

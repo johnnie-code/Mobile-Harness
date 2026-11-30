@@ -1,0 +1,74 @@
+package com.jarves.mh.capabilities
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Capability(val name: String, val description: String, val schema: JSONObject, val execute: suspend (JSONObject) -> Any)
+class CapabilityRegistry {
+    private val operations = linkedMapOf<String,Capability>()
+    fun register(op: Capability) { require(!operations.containsKey(op.name)); operations[op.name] = op }
+    fun tools(): JSONArray = JSONArray(operations.values.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
+    suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
+        val op = operations[name] ?: throw NoSuchElementException("Unknown capability: $name")
+        validate(params, op.schema)
+        JSONObject().put("ok",true).put("result",op.execute(JSONObject(params.toString())))
+    } catch(e: kotlinx.coroutines.CancellationException) { throw e }
+      catch(e: Exception) { JSONObject().put("ok",false).put("error",JSONObject().put("code",when(e) {
+        is com.jarves.mh.pocketforge.WorkerFailure -> e.code
+        is NoSuchElementException -> "NOT_FOUND"; is IllegalArgumentException, is org.json.JSONException -> "INVALID_INPUT"; else -> "EXECUTION_FAILED"
+    }).put("message", e.message?.take(300) ?: e.javaClass.simpleName)) }
+    companion object {
+        fun schema(vararg fields: Pair<String,String>): JSONObject {
+            val properties = JSONObject(); val required = JSONArray()
+            fields.forEach { (key,type) -> val optional = key.endsWith("?"); val name=key.removeSuffix("?")
+                properties.put(name, JSONObject().put("type",type)); if(!optional) required.put(name)
+            }
+            return JSONObject().put("type","object").put("properties",properties).put("required",required).put("additionalProperties",false)
+        }
+        fun validate(params: JSONObject, schema: JSONObject) {
+            require(params.toString().length <= 131072) { "Arguments exceed 128 KiB" }
+            val required = schema.getJSONArray("required")
+            for(i in 0 until required.length()) require(params.has(required.getString(i))) { "Missing ${required.getString(i)}" }
+            val properties = schema.getJSONObject("properties")
+            params.keys().forEach { key ->
+                require(properties.has(key)) { "Unknown parameter: $key" }
+                val value=params.get(key)
+                require(when(properties.getJSONObject(key).getString("type")) {
+                    "string" -> value is String && value.isNotBlank() && value.length <= 65536
+                    "boolean" -> value is Boolean
+                    "integer" -> value is Number && value.toDouble() == value.toLong().toDouble()
+                    "object" -> value is JSONObject
+                    "array" -> value is JSONArray
+                    else -> false
+                }) { "Invalid parameter: $key" }
+            }
+        }
+    }
+}
+
+/** Transport-independent JSON-RPC handler; authentication is checked before parsing a request. */
+class McpEndpoint(private val registry: CapabilityRegistry, private val secret: () -> String?) {
+    suspend fun handle(auth: String?, body: String): Pair<Int,JSONObject> {
+        val token=secret()
+        if(token.isNullOrBlank() || auth==null || !java.security.MessageDigest.isEqual(auth.toByteArray(), "Bearer $token".toByteArray()))
+            return 401 to JSONObject().put("error","Unauthorized")
+        var id: Any = JSONObject.NULL
+        return try {
+            require(body.length<=131072)
+            val request=JSONObject(body); id=request.opt("id") ?: JSONObject.NULL
+            require(request.optString("jsonrpc")=="2.0")
+            val result: Any = when(request.getString("method")) {
+                "initialize" -> JSONObject().put("protocolVersion","2024-11-05").put("capabilities",JSONObject().put("tools",JSONObject())).put("serverInfo",JSONObject().put("name","Mobile Harness").put("version","pf11"))
+                "notifications/initialized", "ping" -> JSONObject()
+                "tools/list" -> JSONObject().put("tools",registry.tools())
+                "tools/call" -> {
+                    val p=request.getJSONObject("params")
+                    val output=registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())
+                    JSONObject().put("isError",!output.getBoolean("ok")).put("content",JSONArray().put(JSONObject().put("type","text").put("text",output.toString())))
+                }
+                else -> return 200 to JSONObject().put("jsonrpc","2.0").put("id",id).put("error",JSONObject().put("code",-32601).put("message","Method not found"))
+            }
+            200 to JSONObject().put("jsonrpc","2.0").put("id",id).put("result",result)
+        } catch(e: Exception) { 200 to JSONObject().put("jsonrpc","2.0").put("id",id).put("error",JSONObject().put("code",-32602).put("message","Invalid request or parameters")) }
+    }
+}

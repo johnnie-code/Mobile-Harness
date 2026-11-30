@@ -28,18 +28,15 @@ import kotlinx.coroutines.*
     OutlinedTextField(query,{query=it},label={Text("Search words")})
     OutlinedTextField(type,{type=it},label={Text("Type filter; blank = all")})
     OutlinedTextField(project,{project=it},label={Text("Project ID filter; blank = all")})
-    TextButton(enabled=!busy,onClick={busy=true;scope.launch { try { documents=withContext(Dispatchers.IO) {
-        val docs=mutableListOf<SearchDocument>(); val prefs=AppPreferences(context)
-        prefs.loadProjects().forEach { p ->
-            docs+=SearchDocument(p.id,"projects",p.id,p.name,p.description)
-            prefs.loadProjectChats(p.id).forEach { chat -> prefs.loadMessages(p.id,chat.id).forEach { m -> docs+=SearchDocument(m.id,"chats",p.id,chat.title,m.text,chat.id) } }
-        }
-        val ledger=DeviceLedger.at(context.filesDir)
-        listOf("tasks","activity","artifacts").forEach { key -> ledger.rows(key).forEachIndexed { i,row -> docs+=SearchDocument(row.optString("id",row.optString("key",i.toString())),key,row.optString("project"),row.optString("name",row.optString("operation")),row.toString(),row.optString("id")) } }
-        val records=WorkspaceRecords.at(context.filesDir)
-        listOf("memory","messages","skills","jobs","job-history","deliveries","orchestration").forEach { key -> records.rows(key).forEach { row -> docs+=SearchDocument(row.getString("id"),key,row.optString("project"),row.optString("title",key),row.toString()) } }
-        docs
-    };message="Indexed ${documents.size} local records" } catch(e: Exception) {message="Indexing failed (${e.javaClass.simpleName})"} finally {busy=false} }}) {Text("Refresh index")}
+    TextButton(enabled=!busy && query.isNotBlank(),onClick={busy=true;scope.launch { try {
+        documents=withContext(Dispatchers.IO) {
+            val p=org.json.JSONObject().put("query",query)
+            if(project.isNotBlank()) p.put("projectId",project)
+            val result=com.jarves.mh.capabilities.capability(context,"search.universal",p) as org.json.JSONArray
+            (0 until result.length()).map { i -> val row=result.getJSONObject(i); SearchDocument(row.getString("id"),row.getString("type"),row.optString("project"),row.getString("title"),row.getString("text"),row.optString("target")) }
+        };message="Found ${documents.size} matching local records"
+    } catch(e: Exception) {message=e.message ?: "Search failed"} finally {busy=false} }}) {Text("Search local work")}
+
     Text(message)
     SessionSearch.find(documents,query,type,project).forEach { doc ->
         TextButton(onClick={selected=doc}) {Text("${doc.type}: ${doc.title} · ${doc.text.take(100)}")}

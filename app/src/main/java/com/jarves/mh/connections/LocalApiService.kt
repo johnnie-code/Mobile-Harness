@@ -55,6 +55,20 @@ class LocalApiService: Service() {
                 val split=l.indexOf(':'); require(split>0); val name=l.substring(0,split).lowercase(); require(!headers.containsKey(name)); headers[name]=l.substring(split+1).trim()
             }
             val vault=ApiKeyVault(this)
+            if(request[1]=="/mcp") {
+                if(!getSharedPreferences("capability-tools",0).getBoolean("enabled",false)) { respond(s,404,JSONObject().put("error","Tools disabled")); return@use }
+                if(!ApiAuth.accepts(headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+                require(request[0]=="POST" && headers["transfer-encoding"]==null)
+                val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..131072)
+                val bytes=input.readBounded(count); require(bytes.size==count)
+                val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN) }
+                val output=kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { endpoint.handle(headers["authorization"],String(bytes,Charsets.UTF_8)) }
+                if(JSONObject(String(bytes,Charsets.UTF_8)).optString("method")=="notifications/initialized") {
+                    s.getOutputStream().write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                } else respond(s,output.first,output.second)
+                return@use
+            }
+
             val store=ConnectionStore(File(filesDir,"connections.json"))
             val hook=WebhookRouter.match(request[1],store.list())
             if(hook!=null && request[0]=="POST") {

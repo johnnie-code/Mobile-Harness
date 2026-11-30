@@ -57,6 +57,7 @@ import java.io.File
                 FilterChip(selected = section == name, enabled = !busy, onClick = { section = name }, label = { Text(name) })
             }
         }
+        if (!automationOnly && section == "Connections") AgentToolsContent()
         if (section == "PocketForge") PocketForgeSettingsContent()
         if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
         if(section=="Marketplace") {
@@ -121,7 +122,7 @@ import java.io.File
             if(c.kind in setOf("telegram","slack","discord","whatsapp")) {
                 Text("Outbound messages only. Test sends a real connection-test message. Slack/Discord: paste full incoming webhook URL into encrypted token field. Telegram: resource = chat ID. WhatsApp: resource = phone-id:recipient; business messaging window/template restrictions apply. No inbound subscriptions or automatic job notifications in this build.")
                 OutlinedTextField(channelMessage,{channelMessage=it},label={Text("Message to channel")})
-                TextButton(enabled=!busy && c.enabled && channelMessage.isNotBlank(),onClick={run {ChannelGateway.send(c,vault,channelMessage)}}) {Text("Send channel message")}
+                TextButton(enabled=!busy && c.enabled && channelMessage.isNotBlank(),onClick={run {com.jarves.mh.capabilities.capability(context,"channels.send",org.json.JSONObject().put("connectionId",c.id).put("text",channelMessage)).toString()}}) {Text("Send channel message")}
             }
             if(c.kind=="device") DeviceBridgeContent(c,IntegrationClient(vault),busy,::run)
             if(c.kind in setOf("vercel","render","supabase","cloud")) CloudConnectionContent(c,IntegrationClient(vault),busy,::run)
@@ -160,7 +161,7 @@ import java.io.File
             }
             Row {
                 TextButton(enabled=!busy && c.enabled,onClick={run {
-                    try { val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result.take(1000))); result }
+                    try { val result=com.jarves.mh.capabilities.capability(context,"connections.test",org.json.JSONObject().put("connectionId",c.id)).toString(); store.save(c.copy(status=result.take(1000))); result }
                     catch(e: Exception) {store.save(c.copy(status=if(e is IntegrationFailure) e.message.orEmpty() else "Test failed (${e.javaClass.simpleName}); check endpoint, resource and credentials")); throw e}
                 }}) { Text("Test") }
                 TextButton(enabled=!busy,onClick={scope.launch {

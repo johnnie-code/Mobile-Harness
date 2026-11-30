@@ -255,7 +255,7 @@ class PocketforgeWorkerService : Service() {
             .put("selectedAgent", model.state.value.agentKind.stableId)
             .put("installedAgents", JSONObject(model.state.value.installedAgentVersions.mapKeys { it.key.stableId }))
             .put("busy", model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
-            .put("operations", org.json.JSONArray(listOf("list", "create", "open", "files.list", "files.read", "files.write", "files.delete", "files.rename", "terminal", "git", "build", "preview.start", "preview.status", "preview.request", "preview.stop", "agent.start", "agent.status", "agent.stop")))
+            .put("operations", org.json.JSONArray(listOf("capability.list", "capability.invoke", "list", "create", "open", "files.list", "files.read", "files.write", "files.delete", "files.rename", "terminal", "git", "build", "preview.start", "preview.status", "preview.request", "preview.stop", "agent.start", "agent.status", "agent.stop")))
             .put("limits", JSONObject().put("concurrency", 1).put("timeoutMs", 600000).put("fileBytes", 262144)
                 .put("outputTailChars", 65536).put("vaultFileBytes", 268435456).put("rollbackBytes", 8388608).put("rollbackProjectBytes", 33554432).put("rollbackTotalBytes", 67108864))
             .put("pause", "Before execution or running terminal/git/build process groups; lease renewed while paused")

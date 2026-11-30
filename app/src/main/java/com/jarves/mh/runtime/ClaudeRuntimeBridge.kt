@@ -122,6 +122,7 @@ class ClaudeRuntimeBridge(
             return@withContext sessionId
         }
 
+        var appToolConfig: File? = null
         var formatGateway: LocalFormatGateway? = null
         var openRouterGateway: OpenRouterRoutingGateway? = null
         runCatching {
@@ -162,10 +163,12 @@ class ClaudeRuntimeBridge(
 
             // Build a context-aware prompt that includes conversation history
             val guestWorkspacePath = "/workspace/$projectSlug"
+            appToolConfig = com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"claude",installed.rootfs)
             val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
 
             val command = buildList {
                 add(launch.executable)
+                addAll(com.jarves.mh.capabilities.AgentToolAccess.claudeArgs(appToolConfig))
                 // Do not use --bare here: Claude Code bare mode ignores CLAUDE_CODE_OAUTH_TOKEN,
                 // which is how setup-token authenticates Claude subscriptions.
                 add("-p")
@@ -184,7 +187,7 @@ class ClaudeRuntimeBridge(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                launch.environment,
+                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude"),
                 command,
                 guestWorkspacePath = guestWorkspacePath,
             )
@@ -278,6 +281,7 @@ class ClaudeRuntimeBridge(
                 )
             }
         }
+        appToolConfig?.delete()
         formatGateway?.close()
         openRouterGateway?.close()
         activeProcess = null

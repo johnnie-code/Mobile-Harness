@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
 import com.jarves.mh.pocketforge.*
 import org.json.JSONObject
+import com.jarves.mh.capabilities.capability
 
 @Composable fun GitConnectionContent(c: Connection,http: IntegrationClient,busy: Boolean,run: (suspend () -> String) -> Unit) {
     val context=LocalContext.current
@@ -17,8 +18,8 @@ import org.json.JSONObject
     var target by remember(c.id) {mutableStateOf("dev")}
     var commit by remember(c.id) {mutableStateOf("")}
     OutlinedTextField(repo,{repo=it},label={Text("Repository: owner/name (GitLab path or numeric ID)")})
-    TextButton(enabled=!busy && c.enabled,onClick={run {http.request(c,GitIntegration.listPath(c.kind)).toString()}}) {Text("List repositories (first page)")}
-    TextButton(enabled=!busy && c.enabled && repo.isNotBlank(),onClick={run {http.request(c,GitIntegration.branches(c,repo)).toString()}}) {Text("List branches")}
+    TextButton(enabled=!busy && c.enabled,onClick={run {capability(context,"git.repos",JSONObject().put("connectionId",c.id)).toString()}}) {Text("List repositories (first page)")}
+    TextButton(enabled=!busy && c.enabled && repo.isNotBlank(),onClick={run {capability(context,"git.branches",JSONObject().put("connectionId",c.id).put("repo",repo)).toString()}}) {Text("List branches")}
     TextButton(enabled=!busy && c.enabled && repo.isNotBlank(),onClick={run {http.request(c,GitIntegration.reviews(c,repo)).toString()}}) {Text("View pull / merge requests")}
     OutlinedTextField(title,{title=it},label={Text("New pull request title")})
     OutlinedTextField(source,{source=it},label={Text("Source branch")})
@@ -28,11 +29,10 @@ import org.json.JSONObject
     OutlinedTextField(commit,{commit=it},label={Text("Commit message (staged changes)")})
     TextButton(enabled=!busy && c.enabled && commit.isNotBlank(),onClick={run {
         val project=model.state.value.activeProject ?: error("Open a project first")
-        val quoted="'"+commit.replace("'","'\\''")+"'"
-        model.executePhoneProject(JSONObject().put("operation","git").put("projectId",project.id).put("command","git commit -m $quoted")).toString()
+        capability(context,"git.commit",JSONObject().put("projectId",project.id).put("message",commit)).toString()
     }}) {Text("Commit staged project changes")}
     TextButton(enabled=!busy && c.enabled,onClick={run {
         val project=model.state.value.activeProject ?: error("Open a project first")
-        model.executePhoneProject(JSONObject().put("operation","git").put("projectId",project.id).put("command","git push")).toString()
+        capability(context,"git.push",JSONObject().put("projectId",project.id)).toString()
     }}) {Text("Push current project branch")}
 }

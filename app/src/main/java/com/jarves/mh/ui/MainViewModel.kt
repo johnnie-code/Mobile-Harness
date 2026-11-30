@@ -3259,6 +3259,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .put("slug", p.slug).put("rootPath", p.rootPath)
         fun idle() { if (phoneBusy()) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
         val operation = required("operation")
+        if (operation == "capability.list") return@withContext JSONObject().put("tools",com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).tools())
+        if (operation == "capability.invoke") return@withContext withContext(Dispatchers.IO) {
+            com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).invoke(required("name"), payload.optJSONObject("arguments") ?: JSONObject())
+        }
         if (operation == "list") return@withContext JSONObject()
             .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
             .put("activeProjectId", _state.value.activeProject?.id ?: JSONObject.NULL)

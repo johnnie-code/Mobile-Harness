@@ -26,10 +26,11 @@ class IntegrationClient(private val vault: ApiKeyVault) {
             check(bytes.size<=2*1024*1024) { "Response too large" }
             val text=String(bytes,Charsets.UTF_8)
             val key=vault.get(c.credentialId)
-            return if(bytes.isEmpty()) JSONObject() else JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))
+            return if(bytes.isEmpty()) JSONObject() else (if(text.trimStart().startsWith("[")) JSONObject().put("data",org.json.JSONArray(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))) else JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")))
         } finally { connection.disconnect() }
     }
     fun test(c: Connection): String {
+        if(c.kind in setOf("github","gitlab","bitbucket")) { request(c,GitIntegration.listPath(c.kind)); return "Authenticated repository list request succeeded" }
         if(c.kind in setOf("openai","anthropic","agent")) return ProviderGateway(this).test(c)
         if(c.kind=="mcp") return "Discovered tools: " + McpClient(this).tools(c).toString()
         request(c); return "HTTP request succeeded; application protocol not tested"

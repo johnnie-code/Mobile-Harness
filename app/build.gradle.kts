@@ -25,6 +25,25 @@ val hasUploadSigning = listOf(
     uploadKeyAlias,
     uploadKeyPassword,
 ).all { !it.isNullOrBlank() }
+
+// Debug builds normally fall back to the ambient ~/.android/debug.keystore, and AGP quietly
+// generates a throwaway key when that file is absent. CI needs a stable identity instead: the
+// key that signed the builds already installed on the user's phone, so an APK from CI updates
+// the app in place. All four variables must be set together; a partial set is a build error
+// rather than a silently different signer.
+val debugStorePath = providers.environmentVariable("MH_DEBUG_STORE_FILE").orNull
+val debugStorePassword = providers.environmentVariable("MH_DEBUG_STORE_PASSWORD").orNull
+val debugKeyAlias = providers.environmentVariable("MH_DEBUG_KEY_ALIAS").orNull
+val debugKeyPassword = providers.environmentVariable("MH_DEBUG_KEY_PASSWORD").orNull
+val debugSigningValues = listOf(debugStorePath, debugStorePassword, debugKeyAlias, debugKeyPassword)
+val hasDebugSigning = debugSigningValues.all { !it.isNullOrBlank() }
+if (!hasDebugSigning && debugSigningValues.any { !it.isNullOrBlank() }) {
+    error(
+        "Debug signing is partially configured. Set all of MH_DEBUG_STORE_FILE, " +
+            "MH_DEBUG_STORE_PASSWORD, MH_DEBUG_KEY_ALIAS and MH_DEBUG_KEY_PASSWORD, or none.",
+    )
+}
+
 val runtimeReleaseBaseUrl =
     "https://github.com/techjarves/Mobile-Harness/releases/download/runtime-2026.09.4"
 val appUpdateManifestUrl =
@@ -72,6 +91,14 @@ android {
                 // developer certificate". Keep both; the key is unchanged.
                 enableV1Signing = true
                 enableV2Signing = true
+            }
+        }
+        if (hasDebugSigning) {
+            create("debugKeystore") {
+                storeFile = rootProject.file(checkNotNull(debugStorePath))
+                storePassword = checkNotNull(debugStorePassword)
+                keyAlias = checkNotNull(debugKeyAlias)
+                keyPassword = checkNotNull(debugKeyPassword)
             }
         }
     }
@@ -127,6 +154,10 @@ android {
 
     buildTypes {
         debug {
+            // Only overrides AGP's default debug keystore when the variables are present.
+            if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugKeystore")
+            }
             buildConfigField(
                 "String",
                 "TEST_OPENROUTER_API_KEY",

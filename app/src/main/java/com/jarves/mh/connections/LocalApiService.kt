@@ -20,6 +20,7 @@ object ApiAuth {
 /** Explicit user-started loopback API, bounded requests and one generation at a time. */
 class LocalApiService: Service() {
     private var socket: ServerSocket?=null
+    @Volatile private var activeClient: Socket?=null
     private val executor=Executors.newSingleThreadExecutor()
     override fun onBind(intent: Intent?): IBinder?=null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -36,7 +37,7 @@ class LocalApiService: Service() {
                 while(!server.isClosed) {
                     try { val client=server.accept(); client.soTimeout=15000
                         // No unbounded queued clients while a provider is slow.
-                        if(active.compareAndSet(false,true)) executor.execute { try { handle(client) } finally { active.set(false) } }
+                        if(active.compareAndSet(false,true)) executor.execute { try { activeClient=client; handle(client) } finally { activeClient=null; active.set(false) } }
                         else client.use { respond(it,503,JSONObject().put("error","Busy; retry later")) }
                     } catch(e: Exception) { if(!server.isClosed) state.value="Listener error; stop and restart" }
                 }
@@ -83,7 +84,7 @@ class LocalApiService: Service() {
             require(body.optString("model","phone-router")=="phone-router")
             val messages=body.getJSONArray("messages"); require(messages.length() in 1..100)
             val prompt=(0 until messages.length()).joinToString("\n") { i -> val m=messages.getJSONObject(i); "${m.getString("role")}: ${m.getString("content")}" }
-            val result=RoutedGateway(ConnectionStore(File(filesDir,"connections.json")),ProviderGateway(IntegrationClient(vault))).complete(prompt)
+            val result=RoutedGateway(ConnectionStore(File(filesDir,"connections.json")),ProviderGateway(IntegrationClient(vault))).complete(prompt,RoutingPreference(getSharedPreferences("model-routing",0).getString("goal","balanced") ?: "balanced"))
             respond(s,200,JSONObject().put("id","chatcmpl-${java.util.UUID.randomUUID()}").put("object","chat.completion")
                 .put("created",System.currentTimeMillis()/1000).put("model","phone-router").put("routing_explanation",result.second)
                 .put("choices",JSONArray().put(JSONObject().put("index",0).put("finish_reason","stop").put("message",JSONObject().put("role","assistant").put("content",result.first)))))
@@ -93,6 +94,6 @@ class LocalApiService: Service() {
         val bytes=body.toString().toByteArray(Charsets.UTF_8)
         s.getOutputStream().write("HTTP/1.1 $code Response\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray()+bytes)
     }
-    override fun onDestroy() { socket?.close(); executor.shutdownNow(); state.value="Stopped"; super.onDestroy() }
+    override fun onDestroy() { activeClient?.close(); socket?.close(); executor.shutdownNow(); state.value="Stopped"; super.onDestroy() }
     companion object { val state=MutableStateFlow("Stopped"); private val active=java.util.concurrent.atomic.AtomicBoolean() }
 }

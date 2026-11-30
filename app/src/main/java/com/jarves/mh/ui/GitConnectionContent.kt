@@ -26,12 +26,12 @@ import org.json.JSONObject
     TextButton(enabled=!busy && c.enabled && title.isNotBlank() && source.isNotBlank() && repo.isNotBlank(),onClick={run {GitIntegration.create(c,repo,title,source,target,http).toString()}}) {Text("Create pull / merge request")}
     Text("Native project Git uses the existing runtime and its Git authentication. The API token above is not inserted in shell commands. Stage files and configure remote authentication in the project terminal first.")
     OutlinedTextField(commit,{commit=it},label={Text("Commit message (staged changes)")})
-    TextButton(enabled=!busy && commit.isNotBlank(),onClick={run {
+    TextButton(enabled=!busy && c.enabled && commit.isNotBlank(),onClick={run {
         val project=model.state.value.activeProject ?: error("Open a project first")
         val quoted="'"+commit.replace("'","'\\''")+"'"
         model.executePhoneProject(JSONObject().put("operation","git").put("projectId",project.id).put("command","git commit -m $quoted")).toString()
     }}) {Text("Commit staged project changes")}
-    TextButton(enabled=!busy,onClick={run {
+    TextButton(enabled=!busy && c.enabled,onClick={run {
         val project=model.state.value.activeProject ?: error("Open a project first")
         model.executePhoneProject(JSONObject().put("operation","git").put("projectId",project.id).put("command","git push")).toString()
     }}) {Text("Push current project branch")}

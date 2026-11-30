@@ -1,7 +1,8 @@
 name: Android debug APK
 
 # Builds an installable online debug APK on every push and pull request, so a change can be
-# tried on a device without a local Android SDK. Nothing is published: the APK is an artifact.
+# tried on a device without a local Android SDK. The APK is signed with the same debug key the
+# pf5-pf11 builds used, so it updates the installed app in place instead of demanding an uninstall.
 
 on:
   push:
@@ -20,6 +21,8 @@ env:
   AGY_BUNDLE: pocketdev-agy-arm64-2026.09.1.tar.zst
   AGY_SHA256: a659ab9188956fc4721ca86fb21b5118e0e489f47a5e02ae6b4f2fb423659d78
   RUNTIME_RELEASE: https://github.com/techjarves/Mobile-Harness/releases/download/runtime-2026.09.4
+  KEYSTORE_URL: https://base44.app/api/apps/6b0ad0b6d3b20a7730648f2a/files/mp/public/6b0ad0b6d3b20a7730648f2a/7f214783e14f77b173d5f5a27411632b_mobile-harness-debug-keystore.zip
+  EXPECTED_CERT_SHA256: 47:37:1F:C4:3F:EA:F1:43:9E:9D:8B:D9:8F:04:22:E5:A2:D2:2C:8D:A5:08:D3:9A:26:C3:F8:F6:B2:C8:B2:8A
 
 jobs:
   build:
@@ -50,6 +53,19 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
+      - name: Install the update-signing debug keystore
+        run: |
+          # AGP signs debug builds with ~/.android/debug.keystore and silently generates a new
+          # key if the file is absent, which produces an APK that cannot update an installed app.
+          mkdir -p "$HOME/.android"
+          curl -fsSL --retry 3 --retry-delay 5 -o /tmp/mh-keystore.zip "$KEYSTORE_URL"
+          unzip -o /tmp/mh-keystore.zip -d "$HOME/.android"
+          rm -f /tmp/mh-keystore.zip
+          test -f "$HOME/.android/debug.keystore"
+          FP="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sed -n 's/.*SHA256: //p' | tr -d ' ')"
+          echo "keystore SHA256: $FP"
+          test "$FP" = "$(echo "$EXPECTED_CERT_SHA256" | tr -d ' ')" || { echo "refusing to build: keystore does not match the installed app's signer"; exit 1; }
+
       - name: Fetch the runtime bundle the build embeds
         run: |
           # prepareBundledAgentAssets syncs this file into the APK; it is a release asset,
@@ -63,6 +79,16 @@ jobs:
 
       - name: Assemble the online debug APK
         run: ./gradlew assembleOnlineDebug --no-daemon --stacktrace
+
+      - name: Verify the APK signer and report its size
+        run: |
+          APK="$(ls app/build/outputs/apk/online/debug/*.apk | head -n 1)"
+          stat -c '%n %s bytes' "$APK"
+          unzip -l "$APK" | tail -n 1
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/apk-certs.txt
+          grep -qi "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')" /tmp/apk-certs.txt || {
+            echo "APK is not signed by the key that signed pf11; it will not update in place"; exit 1; }
 
       - name: Upload APK
         if: always()

@@ -22,6 +22,9 @@ import java.io.File
     val rows = remember(revision) { runCatching { store.list() }.getOrDefault(emptyList()) }
     var editing by remember { mutableStateOf<Connection?>(null) }
     var message by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf("") }
+    val routingPrefs = remember { context.getSharedPreferences("model-routing",0) }
+    var goal by remember { mutableStateOf(routingPrefs.getString("goal","balanced")!!) }
     var tool by remember { mutableStateOf("") }
     var arguments by remember { mutableStateOf("{}") }
     var busy by remember { mutableStateOf(false) }
@@ -36,6 +39,13 @@ import java.io.File
         ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
             TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
         } } }
+        Text("Model router: preferences use model-name heuristics, not live price/capability data. Failed providers fall back in ranked order.")
+        Row { listOf("balanced","speed","cost","complexity").forEach { g -> TextButton(onClick={goal=g; routingPrefs.edit().putString("goal",g).apply()}) { Text(if(goal==g) "[$g]" else g) } } }
+        OutlinedTextField(prompt,{prompt=it},label={Text("Task for model router")})
+        TextButton(enabled=!busy && prompt.isNotBlank(),onClick={run {
+            val result=RoutedGateway(store,ProviderGateway(IntegrationClient(vault))).complete(prompt,RoutingPreference(goal))
+            result.second+"\n\n"+result.first
+        }}) { Text("Run with fallback") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message.take(12000))
         rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {

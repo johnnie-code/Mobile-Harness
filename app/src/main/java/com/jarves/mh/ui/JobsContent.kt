@@ -9,18 +9,22 @@ import java.util.UUID
 @Composable fun JobsContent() {
     val context=LocalContext.current
     val records=remember { WorkspaceRecords.at(context.filesDir) }
+    var operation by remember { mutableStateOf("provider") }
+    var project by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var delay by remember { mutableStateOf("0") }
     var repeat by remember { mutableStateOf("0") }
     var revision by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     Text("Scheduled agent jobs",style=MaterialTheme.typography.titleMedium)
-    Text("Durable WorkManager provider tasks. Timing is approximate under Android battery restrictions. Recurrence minimum 15 minutes; 0 runs once. Native shell/build jobs are not yet supported. Allow notifications in Android settings for completion alerts.")
+    Text("Durable WorkManager provider tasks. Timing is approximate under Android battery restrictions. Recurrence minimum 15 minutes; 0 runs once. Native terminal/build operations use registered project IDs and serialize execution; stop the PocketForge worker first. Commands timeout after 5 minutes. Allow notifications in Android settings for completion alerts.")
+    OutlinedTextField(operation,{operation=it},label={Text("Operation: provider, terminal or build")})
+    OutlinedTextField(project,{project=it},label={Text("Registered project ID for terminal/build")})
     OutlinedTextField(prompt,{prompt=it},label={Text("Task prompt")})
     OutlinedTextField(delay,{delay=it},label={Text("Initial delay minutes")})
     OutlinedTextField(repeat,{repeat=it},label={Text("Repeat minutes; 0 = once")})
     TextButton(enabled=prompt.isNotBlank(),onClick={message=runCatching {
-        AgentJobs.schedule(context,JobSpec(UUID.randomUUID().toString(),prompt,delay.toLong(),repeat.toLong())); revision++; "Scheduled"
+        AgentJobs.schedule(context,JobSpec(UUID.randomUUID().toString(),prompt,delay.toLong(),repeat.toLong(),project,operation)); revision++; "Scheduled"
     }.getOrElse {"Invalid schedule or scheduling failed; repeat must be 0 or at least 15 minutes"}}) {Text("Schedule")}
     TextButton(onClick={revision++}) {Text("Refresh history")}
     remember(revision) { records.rows("jobs") }.takeLast(20).forEach { job ->

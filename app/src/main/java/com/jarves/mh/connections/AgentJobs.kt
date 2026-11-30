@@ -11,10 +11,10 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-data class JobSpec(val id: String, val prompt: String, val delayMinutes: Long, val repeatMinutes: Long) {
-    init { require(prompt.isNotBlank()); require(delayMinutes>=0); require(repeatMinutes==0L || repeatMinutes>=15) }
-    fun json()=JSONObject().put("id",id).put("prompt",prompt).put("delay",delayMinutes).put("repeat",repeatMinutes)
-    companion object { fun parse(j: JSONObject)=JobSpec(j.getString("id"),j.getString("prompt"),j.getLong("delay"),j.getLong("repeat")) }
+data class JobSpec(val id: String, val prompt: String, val delayMinutes: Long, val repeatMinutes: Long, val project: String="", val operation: String="provider") {
+    init { require(operation in setOf("provider","terminal","build")); require(operation=="provider" || project.isNotBlank()); require(prompt.isNotBlank()); require(delayMinutes>=0); require(repeatMinutes==0L || repeatMinutes>=15) }
+    fun json()=JSONObject().put("id",id).put("prompt",prompt).put("delay",delayMinutes).put("repeat",repeatMinutes).put("project",project).put("operation",operation)
+    companion object { fun parse(j: JSONObject)=JobSpec(j.getString("id"),j.getString("prompt"),j.getLong("delay"),j.getLong("repeat"),j.optString("project"),j.optString("operation","provider")) }
 }
 object AgentJobs {
     fun schedule(context: Context, job: JobSpec) {
@@ -42,11 +42,14 @@ class AgentJobWorker(context: Context,params: WorkerParameters): CoroutineWorker
         val history=JSONObject().put("id",UUID.randomUUID().toString()).put("job",id).put("time",System.currentTimeMillis()).put("status","running")
         records.put("job-history",history)
         try {
-            val result=RoutedGateway(ConnectionStore(File(applicationContext.filesDir,"connections.json")),ProviderGateway(IntegrationClient(ApiKeyVault(applicationContext)))).complete(row.getString("prompt"))
-            records.put("job-history",history.put("status","succeeded").put("output",result.first.take(16000)))
+            val native=row.optString("operation","provider")!="provider"
+            val output=if(native) ProjectOperations.execute(applicationContext as android.app.Application,row.getString("project"),row.getString("operation"),row.getString("prompt")) else RoutedGateway(ConnectionStore(File(applicationContext.filesDir,"connections.json")),ProviderGateway(IntegrationClient(ApiKeyVault(applicationContext)))).complete(row.getString("prompt")).first
+            records.put("job-history",history.put("status","succeeded").put("output",output.take(16000)))
             records.put("jobs",row.put("status",if(row.optLong("repeat")==0L) "completed" else "scheduled"))
             notify("Scheduled task completed")
             Result.success()
+        } catch(e: kotlinx.coroutines.CancellationException) {
+            records.put("job-history",history.put("status","interrupted")); throw e
         } catch(e: Exception) {
             records.put("job-history",history.put("status","failed").put("error",e.javaClass.simpleName))
             records.put("jobs",row.put("status",if(row.optLong("repeat")==0L) "failed" else "scheduled"))

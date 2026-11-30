@@ -30,7 +30,7 @@ After: direct primary destination, clear explanatory header, artifact usage, sea
 ## Settings
 Before: a long mixture of appearance, backup, tools, connections, PocketForge and runtime accordions.
 
-After: six horizontally scrollable category chips: Agents, Connections, Device & Worker, Automation, Appearance, About. Agents leads to the existing Agents destination. Connections contains providers, Marketplace, Router/API and PocketForge connection/session details. Device & Worker owns worker start/stop, capability/dispatch controls, runtime, diagnostics, development stacks and backup. Automation owns Skills/agents, Memory, Scheduled jobs, Browser and Search. Appearance owns theme and language. About owns app version, update channel and reliability/help information. Backup deep linking selects the correct category before expanding its section.
+After: six horizontally scrollable category chips: Agents, Connections, Device & Worker, Automation, Appearance, About. Agents leads to the existing Agents destination. Connections contains providers, Marketplace, Router/API and PocketForge connection/session details. Device & Worker owns worker start/stop, capability/dispatch controls, runtime, diagnostics, development stacks and backup. Automation owns Skills/agents, Memory, Scheduled jobs, Browser and Search. Appearance owns theme and language. About owns app version, update channel and app information. Reliability help stays with runtime controls. Backup deep linking selects the correct category before expanding its section.
 
 ## Connections / Marketplace
 Before: a two-column set of text buttons with literal brackets marking selection; Marketplace was a grid of text buttons.

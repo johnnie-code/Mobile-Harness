@@ -386,4 +386,7 @@
     <string name="tab_pocketforge">Pocketforge</string>
     <string name="agent_title_pocketforge">PocketForge</string>
     <string name="agent_subtitle_pocketforge">Server orchestration with tools on this phone</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_nex">NEX</string>
 </resources>

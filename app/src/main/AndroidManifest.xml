@@ -33,6 +33,14 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".nex.NexCaptureActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".nex.NexCaptureWidget" android:exported="false" android:label="NEX capture">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nex_capture_widget" />
+        </receiver>
+        <service android:name=".connections.LocalApiService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started loopback model API" />
+        </service>
         <service android:name=".pocketforge.PocketforgeWorkerService" android:exported="false"
             android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

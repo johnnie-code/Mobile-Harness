@@ -50,8 +50,6 @@ data class PocketforgeSession(
 @Composable
 fun PocketForgeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val workerStatus by PocketforgeWorkerService.workerStatus.collectAsState()
-    val workerRunning by PocketforgeWorkerService.isRunning.collectAsState()
     val settings = remember { PocketforgeSettings(context) }
     val scope = rememberCoroutineScope()
 
@@ -92,16 +90,6 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Phone project worker", style = MaterialTheme.typography.titleMedium)
-        Text("Uses the saved admin/unscoped PocketForge token. Jobs can change native projects and run commands on this phone.")
-        Text(workerStatus)
-        Button(onClick = {
-            val intent = android.content.Intent(context, PocketforgeWorkerService::class.java)
-            if (workerRunning) context.stopService(intent)
-            else androidx.core.content.ContextCompat.startForegroundService(context, intent)
-        }, enabled = workerRunning || hasToken) {
-            Text(if (workerRunning) "Stop phone worker" else "Start phone worker")
-        }
         Text("Pocketforge", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Remote coding sessions: the phone asks, a Pocketforge container runs the commands " +

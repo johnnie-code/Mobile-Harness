@@ -84,7 +84,7 @@ class ApiKeyVault(context: Context) {
         val providers = all.filter { it.endsWith(".pool") }.map { it.removeSuffix(".pool") } +
             all.filter { it.endsWith(".value") && ".pool." !in it }.map { it.removeSuffix(".value") }
         val result = JSONObject()
-        providers.distinct().forEach { providerId ->
+        providers.distinct().filterNot { it.startsWith("connection:") || it.startsWith("local-api:") || it.startsWith("hook:") }.forEach { providerId ->
             val keys = JSONArray()
             credentials(providerId).forEach { credential ->
                 keys.put(
@@ -124,12 +124,10 @@ class ApiKeyVault(context: Context) {
     }
 
     private fun putEncrypted(storageId: String, secret: String) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(cleanSecret(secret).toByteArray(Charsets.UTF_8))
+        val envelope = VaultCipher.encrypt(getOrCreateKey(), cleanSecret(secret))
         preferences.edit()
-            .putString("$storageId.iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("$storageId.value", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("$storageId.iv", Base64.encodeToString(envelope.iv, Base64.NO_WRAP))
+            .putString("$storageId.value", Base64.encodeToString(envelope.ciphertext, Base64.NO_WRAP))
             .apply()
     }
 
@@ -155,10 +153,8 @@ class ApiKeyVault(context: Context) {
     private fun getEncrypted(storageId: String): String? = runCatching {
         val iv = Base64.decode(preferences.getString("$storageId.iv", null), Base64.NO_WRAP)
         val encrypted = Base64.decode(preferences.getString("$storageId.value", null), Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-        // Also clean on read so keys saved before this fix (e.g. a token wrapped across lines) still work.
-        cleanSecret(cipher.doFinal(encrypted).toString(Charsets.UTF_8))
+        // Also clean keys saved by older versions.
+        cleanSecret(VaultCipher.decrypt(getOrCreateKey(), VaultCipher.Envelope(iv, encrypted)))
     }.getOrNull()
 
     /**

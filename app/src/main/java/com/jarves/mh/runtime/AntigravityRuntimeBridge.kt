@@ -344,12 +344,13 @@ class AntigravityRuntimeBridge(
             val workspace = checkpoints.ensureWorkspace(projectId)
             checkpoints.createCheckpoint(projectId, workspace)
             val before = checkpoints.snapshot(workspace)
+            com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"antigravity",installed.rootfs)
             val command = antigravityCommand(model(), effort(), conversationId(projectId))
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                emptyMap(),
+                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity"),
                 command,
                 guestWorkspacePath = "/workspace/$projectSlug",
                 emulateHardLinks = false,
@@ -358,7 +359,7 @@ class AntigravityRuntimeBridge(
             if (userStopRequested) process.destroy()
             val request = JSONObject()
                 .put("event", "user")
-                .put("message", JSONObject().put("content", antigravityWorkspacePrompt(projectSlug, prompt)))
+                .put("message", JSONObject().put("content", com.jarves.mh.capabilities.AgentToolAccess.prompt(context,"antigravity") + antigravityWorkspacePrompt(projectSlug, prompt)))
                 .toString() + "\n"
             process.outputStream.write(request.toByteArray())
             process.outputStream.flush()

@@ -1,0 +1,31 @@
+148 JVM tests, 0 failures, 0 errors, 0 skipped.
+
+com.jarves.mh.pocketforge.NativeSessionClientTest: 2 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.RuntimeCompatibilityTest: 5 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.OpenRouterRoutingGatewayTest: 2 tests, 0 failures, 0 errors
+com.jarves.mh.ui.DeveloperDiagnosticsTest: 1 tests, 0 failures, 0 errors
+com.jarves.mh.network.LocalNetworkTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.AntigravityBridgeTest: 23 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.WorkerSafetyTest: 5 tests, 0 failures, 0 errors
+com.jarves.mh.model.QuickChatIdentityTest: 2 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.DshHeadlessParserTest: 6 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.DshSdkProtocolParserTest: 11 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.AndroidDevelopmentWorkflowTest: 6 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.NativePreviewDetachTest: 1 tests, 0 failures, 0 errors
+com.jarves.mh.network.ProviderApiClientTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.backup.BackupManagerTest: 7 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.WorkerPreviewTest: 1 tests, 0 failures, 0 errors
+com.jarves.mh.ConnectionsTest: 11 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.LocalFormatGatewayTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.WorkerPayloadTest: 4 tests, 0 failures, 0 errors
+com.jarves.mh.network.ModelResponseParserTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.WorkerClientTest: 2 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.AgentProviderPresetTest: 8 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.PreviewProcessStoreTest: 1 tests, 0 failures, 0 errors
+com.jarves.mh.LocaleHelperTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.RuntimeLaunchConfigBuilderTest: 8 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.ProviderRuntimeErrorDetectorTest: 3 tests, 0 failures, 0 errors
+com.jarves.mh.pocketforge.DeviceLedgerTest: 9 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.DshRouteMapperTest: 5 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.MemoryBoundsTest: 5 tests, 0 failures, 0 errors
+com.jarves.mh.runtime.RootfsRepairTest: 5 tests, 0 failures, 0 errors

@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,15 +112,15 @@ import com.jarves.mh.R
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.ui.theme.AppLanguage
 import com.jarves.mh.ui.theme.AppThemeMode
-import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
 
-private enum class SettingsSection { APPEARANCE, LANGUAGE, TOOLS, RUNTIME, POCKETFORGE, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
+private enum class SettingsSection { CONNECTIONS, APPEARANCE, LANGUAGE, TOOLS, RUNTIME, POCKETFORGE, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
+    onOpenAgents: () -> Unit = {},
     onSaveProvider: (ProviderProfile, String) -> Unit,
     onDiscoverModels: suspend (ProviderProfile, String) -> ModelDiscoveryResult,
     onValidateProvider: suspend (ProviderProfile, String, List<DiscoveredModel>) -> ConnectionValidation,
@@ -151,9 +155,12 @@ fun SettingsScreen(
     openBackup: Boolean = false,
 ) {
     val context = LocalContext.current
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    var group by rememberSaveable { mutableStateOf("Connections") }
     var expanded by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     LaunchedEffect(openBackup) {
         if (openBackup) {
+            group = "Device & Worker"
             expanded = SettingsSection.BACKUP
             onBackupOpened()
         }
@@ -186,6 +193,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 modifier = Modifier.padding(top = 8.dp),
@@ -230,6 +238,40 @@ fun SettingsScreen(
         ) {
 
             item {
+                Text("Your workspace, your way", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Agents", "Connections", "Device & Worker", "Automation", "Appearance", "About").forEach { name ->
+                        FilterChip(selected = group == name, onClick = { group = name }, label = { Text(name) })
+                    }
+                }
+            }
+            if (group == "Agents") item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Choose and configure native agents from the Agents tab.", style = MaterialTheme.typography.bodyLarge)
+                    Button(onClick = onOpenAgents) { Text("Open Agents") }
+                }
+            }
+            if (group == "Device & Worker") item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val running by com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.collectAsState()
+                    val workerStatus by com.jarves.mh.pocketforge.PocketforgeWorkerService.workerStatus.collectAsState()
+                    Text("Phone worker", style = MaterialTheme.typography.titleLarge)
+                    Text(workerStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = {
+                        val intent = Intent(context, com.jarves.mh.pocketforge.PocketforgeWorkerService::class.java)
+                        if (running) context.stopService(intent)
+                        else androidx.core.content.ContextCompat.startForegroundService(context, intent)
+                    }, enabled = running || com.jarves.mh.pocketforge.PocketforgeSettings(context).hasToken()) {
+                        Text(if (running) "Stop phone worker" else "Start phone worker")
+                    }
+                    Text("Worker credentials are managed under Connections → PocketForge.", style = MaterialTheme.typography.bodySmall)
+                    com.jarves.mh.pocketforge.DeviceHub(snackbarHostState = snackbar)
+                }
+            }
+            if (group == "Automation") item { ConnectionsContent(automationOnly = true, snackbarHostState = snackbar) }
+            if (group == "About") item { Text("Mobile Harness · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleLarge) }
+            if (group == "Appearance") item {
                 SettingsAccordion(
                     title = stringResource(R.string.settings_appearance),
                     subtitle = when (state.themeMode) {
@@ -249,7 +291,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (group == "Device & Worker") item {
                 SettingsAccordion(
                     title = stringResource(R.string.backup_title),
                     subtitle = stringResource(R.string.backup_subtitle),
@@ -268,7 +310,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (group == "Device & Worker") item {
                 SettingsAccordion(
                     title = stringResource(R.string.diagnostics_title),
                     subtitle = stringResource(R.string.diagnostics_subtitle),
@@ -289,7 +331,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (group == "Appearance") item {
                 val currentLang = AppLanguage.fromCode(state.languageCode)
                 val langSubtitle = if (currentLang == AppLanguage.SYSTEM) {
                     stringResource(R.string.language_system_default)
@@ -342,7 +384,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
+            if (group == "Device & Worker") item {
                 val installedCount = state.installedDevStacks.count { it != DevStack.WEB }
                 SettingsAccordion(
                     title = stringResource(R.string.settings_tools),
@@ -364,7 +406,7 @@ fun SettingsScreen(
                             }
                             when {
                                 removing -> Text(stringResource(R.string.tools_removing), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                installing -> Text("${(state.devStackProgress * 100).toInt()}%", color = PocketOrange, fontWeight = FontWeight.Bold)
+                                installing -> Text("${(state.devStackProgress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 installed && stack == DevStack.WEB -> Text(stringResource(R.string.tools_included), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 installed -> TextButton(
                                     onClick = { stackPendingRemoval = stack },
@@ -378,7 +420,7 @@ fun SettingsScreen(
                             LinearProgressIndicator(
                                 progress = { state.devStackProgress.coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth().height(7.dp),
-                                color = PocketOrange,
+                                color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             )
                             Spacer(Modifier.height(9.dp))
@@ -400,7 +442,7 @@ fun SettingsScreen(
                                                 Text(
                                                     stringResource(R.string.st_transfer_speed_eta, formatTransferSpeed(speed), formatTransferEta(downloaded, total, speed)),
                                                     fontSize = 11.sp,
-                                                    color = PocketOrange,
+                                                    color = MaterialTheme.colorScheme.primary,
                                                     fontFamily = FontFamily.Monospace,
                                                 )
                                             }
@@ -427,19 +469,11 @@ fun SettingsScreen(
                 }
             }
 
-            item {
-                SettingsAccordion(
-                    title = "PocketForge",
-                    subtitle = "Run this device as a PocketForge worker",
-                    icon = Icons.Default.Code,
-                    expanded = expanded == SettingsSection.POCKETFORGE,
-                    onClick = { toggle(SettingsSection.POCKETFORGE) },
-                ) {
-                    PocketForgeSettingsContent()
-                }
+            if (group == "Connections") item {
+                ConnectionsContent(snackbarHostState = snackbar)
             }
 
-            item {
+            if (group == "Device & Worker") item {
                 SettingsAccordion(
                     title = stringResource(R.string.settings_runtime),
                     subtitle = "Ubuntu 20.04 PRoot · ARM64",
@@ -504,22 +538,22 @@ fun SettingsScreen(
             }
 
             if (BuildConfig.DEBUG) {
-                item {
+                if (group == "About") item {
                     DebugUpdateChannelSection(
                         initialUrl = initialDebugUpdateManifestUrl,
                         onSave = onSetDebugUpdateManifestUrl,
                         onClear = onClearDebugUpdateManifestUrl,
                     )
-                }
+            }
             }
 
-            item {
+            if (group == "About") item {
                 Surface(
                     color = Color.Transparent,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Settings, null, Modifier.size(20.dp), tint = PocketOrange)
+                        Icon(Icons.Default.Settings, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Mobile Harness", fontWeight = FontWeight.SemiBold)
@@ -885,7 +919,7 @@ private fun ConnectionSettings(
                 when (state.apiPingStatus) {
                     ApiPingStatus.OK -> Color(0xFF58C9A3)
                     ApiPingStatus.FAILED -> MaterialTheme.colorScheme.error
-                    ApiPingStatus.PINGING -> PocketOrange
+                    ApiPingStatus.PINGING -> MaterialTheme.colorScheme.primary
                     ApiPingStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
                 }, CircleShape,
             ))
@@ -894,7 +928,7 @@ private fun ConnectionSettings(
                 Text(stringResource(R.string.provider_active_connection), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(state.provider.model.ifBlank { stringResource(R.string.st_not_configured) }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 state.activeApiKeyName?.let { name ->
-                    Text(stringResource(R.string.st_key_label, name), fontSize = 11.sp, color = PocketOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.st_key_label, name), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 state.apiPingMessage?.let {
                     Text(it, fontSize = 11.sp, color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -911,7 +945,7 @@ private fun ConnectionSettings(
         modifier = Modifier.fillMaxWidth().clickable { providerExpanded = !providerExpanded },
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, if (providerExpanded) PocketOrange else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (providerExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1002,7 +1036,7 @@ private fun ConnectionSettings(
                             Text(
                                 if (key.isActive) stringResource(R.string.st_active_now_switch) else stringResource(R.string.st_tap_to_make_active),
                                 fontSize = 11.sp,
-                                color = if (key.isActive) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (key.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         SelectionDot(key.isActive)
@@ -1070,10 +1104,10 @@ private fun ConnectionSettings(
 @Composable
 private fun SelectionDot(selected: Boolean) {
     Box(
-        Modifier.size(20.dp).border(if (selected) 2.dp else 1.dp, if (selected) PocketOrange else MaterialTheme.colorScheme.outline, CircleShape),
+        Modifier.size(20.dp).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Box(Modifier.size(9.dp).background(PocketOrange, CircleShape))
+        if (selected) Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
     }
 }
 
@@ -1082,11 +1116,11 @@ private fun ModernThemeChoice(title: String, icon: ImageVector, selected: Boolea
     Surface(
         modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) PocketOrange.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) PocketOrange else MaterialTheme.colorScheme.outlineVariant),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, title, Modifier.size(20.dp), tint = if (selected) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, title, Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(5.dp))
             Text(title, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         }

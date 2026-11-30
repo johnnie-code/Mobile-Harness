@@ -1,0 +1,31 @@
+com.jarves.mh.ConnectionsTest: tests=11 failures=0 errors=0 skipped=0
+com.jarves.mh.LocaleHelperTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.backup.BackupManagerTest: tests=7 failures=0 errors=0 skipped=0
+com.jarves.mh.model.QuickChatIdentityTest: tests=2 failures=0 errors=0 skipped=0
+com.jarves.mh.network.LocalNetworkTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.network.ModelResponseParserTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.network.ProviderApiClientTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.DeviceLedgerTest: tests=9 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.NativePreviewDetachTest: tests=1 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.NativeSessionClientTest: tests=2 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.PreviewProcessStoreTest: tests=1 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.WorkerClientTest: tests=2 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.WorkerPayloadTest: tests=4 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.WorkerPreviewTest: tests=1 failures=0 errors=0 skipped=0
+com.jarves.mh.pocketforge.WorkerSafetyTest: tests=5 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.AgentProviderPresetTest: tests=8 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.AndroidDevelopmentWorkflowTest: tests=6 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.AntigravityBridgeTest: tests=23 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.DshHeadlessParserTest: tests=6 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.DshRouteMapperTest: tests=5 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.DshSdkProtocolParserTest: tests=11 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.LocalFormatGatewayTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.MemoryBoundsTest: tests=5 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.OpenRouterRoutingGatewayTest: tests=2 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.ProviderRuntimeErrorDetectorTest: tests=3 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.RootfsRepairTest: tests=5 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.RuntimeCompatibilityTest: tests=5 failures=0 errors=0 skipped=0
+com.jarves.mh.runtime.RuntimeLaunchConfigBuilderTest: tests=8 failures=0 errors=0 skipped=0
+com.jarves.mh.ui.DeveloperDiagnosticsTest: tests=1 failures=0 errors=0 skipped=0
+
+Total: 148 tests; 0 failures; 0 errors; 0 skipped

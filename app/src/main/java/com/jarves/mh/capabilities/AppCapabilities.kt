@@ -110,7 +110,9 @@ object AppCapabilities {
         } }
         op("channels.send","Send a message through configured channel", "connectionId" to "string", "text" to "string") { ChannelGateway.send(connection(it),vault,it.getString("text")) }
         op("worker.capabilities","List this phone's available tools") { r.tools() }
-        op("worker.acceptJobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }
+        op("worker.accept_jobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }
+        // Keep pf11 callers working without advertising a name rejected by pf12 transports.
+        r.registerAlias("worker.acceptJobs", "worker.accept_jobs")
         return r
     }
     private fun quote(s: String)="'"+s.replace("'","'\\''")+"'"

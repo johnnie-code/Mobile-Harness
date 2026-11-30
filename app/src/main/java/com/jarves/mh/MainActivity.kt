@@ -31,6 +31,10 @@ class MainActivity : ComponentActivity() {
     // Apply the in-app language to the Activity itself, not only to the Compose tree:
     // dialogs, dropdown menus and popups get their own window whose context is the Activity.
     override fun attachBaseContext(newBase: Context) {
+        if (com.jarves.mh.diagnostics.CrashReport(newBase.filesDir).hasPending()) {
+            super.attachBaseContext(newBase)
+            return
+        }
         appliedLanguageCode = AppStrings.languageCode(newBase)
         super.attachBaseContext(AppStrings.context(newBase))
     }
@@ -38,6 +42,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.jarves.mh.diagnostics.CrashReport(filesDir).hasPending()) {
+            startActivity(android.content.Intent(this, com.jarves.mh.diagnostics.CrashActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         setContent {
             val vm = mainViewModel

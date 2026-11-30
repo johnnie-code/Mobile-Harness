@@ -6,16 +6,23 @@ import org.json.JSONObject
 data class Capability(val name: String, val description: String, val schema: JSONObject, val execute: suspend (JSONObject) -> Any)
 class CapabilityRegistry {
     private val operations = linkedMapOf<String,Capability>()
-    fun contains(name: String): Boolean = operations.containsKey(name)
+    private val aliases = mutableMapOf<String, String>()
+    fun contains(name: String): Boolean = operations.containsKey(aliases[name] ?: name)
+    /** Legacy invocation names are accepted but never advertised as transport tools. */
+    fun registerAlias(alias: String, target: String) {
+        require(Regex("^[A-Za-z0-9._-]{1,128}$").matches(alias))
+        require(operations.containsKey(target) && !operations.containsKey(alias) && !aliases.containsKey(alias))
+        aliases[alias] = target
+    }
     fun register(op: Capability) {
         require(Regex("^[a-z0-9._-]{1,128}$").matches(op.name)) { "Invalid capability name: ${op.name}" }
         require(op.schema.optString("type") == "object") { "Capability params must be a JSON-schema object" }
-        require(!operations.containsKey(op.name))
+        require(!operations.containsKey(op.name) && !aliases.containsKey(op.name))
         operations[op.name] = op
     }
     fun tools(): JSONArray = JSONArray(operations.values.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
     suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
-        val op = operations[name] ?: throw NoSuchElementException("Unknown capability: $name")
+        val op = operations[aliases[name] ?: name] ?: throw NoSuchElementException("Unknown capability: $name")
         validate(params, op.schema)
         JSONObject().put("ok",true).put("result",op.execute(JSONObject(params.toString())))
     } catch(e: kotlinx.coroutines.CancellationException) { throw e }

@@ -22,6 +22,17 @@ class CapabilityRegistryTest {
             assertEquals("INVALID_INPUT",r.invoke("nex.tasks.save",JSONObject().put("data",JSONObject().put("title","Bad task").put("projectId","missing"))).getJSONObject("error").getString("code"))
         } finally {file.delete()}
     }
+    @Test fun legacyAliasesInvokeCanonicalToolsWithoutAdvertisingInvalidNames() = runBlocking {
+        val r = registry()
+        r.registerAlias("legacyEcho", "echo")
+        assertTrue(r.contains("legacyEcho"))
+        assertEquals("hi", r.invoke("legacyEcho", JSONObject().put("text", "hi")).getJSONObject("result").getString("echo"))
+        assertFalse(r.tools().toString().contains("legacyEcho"))
+        assertTrue(runCatching { r.registerAlias("bad alias", "echo") }.isFailure)
+        assertTrue(runCatching { r.registerAlias("missing", "absent") }.isFailure)
+        assertTrue(runCatching { r.registerAlias("echo", "echo") }.isFailure)
+        assertTrue(runCatching { r.registerAlias("legacyEcho", "echo") }.isFailure)
+    }
     @Test fun validatesAndDispatchesWithoutExecutingBadInput() = runBlocking {
         val r=registry()
         assertEquals("hello",r.invoke("echo",JSONObject().put("text","hello")).getJSONObject("result").getString("echo"))

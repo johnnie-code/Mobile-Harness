@@ -94,6 +94,6 @@ class LocalApiService: Service() {
         val bytes=body.toString().toByteArray(Charsets.UTF_8)
         s.getOutputStream().write("HTTP/1.1 $code Response\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray()+bytes)
     }
-    override fun onDestroy() { activeClient?.close(); socket?.close(); executor.shutdownNow(); state.value="Stopped"; super.onDestroy() }
+    override fun onDestroy() { runCatching { activeClient?.close() }; runCatching { socket?.close() }; executor.shutdownNow(); if(socket!=null) state.value="Stopped"; super.onDestroy() }
     companion object { val state=MutableStateFlow("Stopped"); private val active=java.util.concurrent.atomic.AtomicBoolean() }
 }

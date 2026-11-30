@@ -26,8 +26,9 @@ env:
   EXPECTED_CERT_SHA256: 47:37:1F:C4:3F:EA:F1:43:9E:9D:8B:D9:8F:04:22:E5:A2:D2:2C:8D:A5:08:D3:9A:26:C3:F8:F6:B2:C8:B2:8A
   # Consumed by app/build.gradle.kts; all four or none. The key is a debug key whose store and
   # key password is the published "android", so there is nothing to gain from storing it as a
-  # secret, and a missing secret would silently break the build.
-  MH_DEBUG_STORE_FILE: ${{ runner.temp }}/debug.keystore
+  # secret, and a missing secret would silently break the build. MH_DEBUG_STORE_FILE cannot be
+  # declared here: the `runner` context does not exist in workflow-level env and using it makes
+  # the whole workflow invalid. The keystore step exports it from $RUNNER_TEMP instead.
   MH_DEBUG_STORE_PASSWORD: android
   MH_DEBUG_KEY_ALIAS: androiddebugkey
   MH_DEBUG_KEY_PASSWORD: android
@@ -64,11 +65,14 @@ jobs:
       - name: Install the update-signing debug keystore
         run: |
           # Kept in the runner temp dir, never inside the checkout, so it cannot be committed.
+          # The path is exported here because only step-level env can read the runner context.
+          STORE="$RUNNER_TEMP/debug.keystore"
+          echo "MH_DEBUG_STORE_FILE=$STORE" >> "$GITHUB_ENV"
           curl -fsSL --retry 3 --retry-delay 5 -o /tmp/mh-keystore.zip "$KEYSTORE_URL"
-          unzip -o /tmp/mh-keystore.zip -d "$(dirname "$MH_DEBUG_STORE_FILE")"
+          unzip -o /tmp/mh-keystore.zip -d "$(dirname "$STORE")"
           rm -f /tmp/mh-keystore.zip
-          test -f "$MH_DEBUG_STORE_FILE"
-          FP="$(keytool -list -v -keystore "$MH_DEBUG_STORE_FILE" -storepass "$MH_DEBUG_STORE_PASSWORD" -alias "$MH_DEBUG_KEY_ALIAS" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'a-f' 'A-F')"
+          test -f "$STORE"
+          FP="$(keytool -list -v -keystore "$STORE" -storepass "$MH_DEBUG_STORE_PASSWORD" -alias "$MH_DEBUG_KEY_ALIAS" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'a-f' 'A-F')"
           echo "keystore SHA256: $FP"
           test "$FP" = "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')" || { echo "refusing to build: keystore does not match the installed app's signer"; exit 1; }
 

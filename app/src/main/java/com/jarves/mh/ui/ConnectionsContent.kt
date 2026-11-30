@@ -17,6 +17,8 @@ import java.io.File
 @Composable fun ConnectionsContent() {
     val context = LocalContext.current
     val store = remember { ConnectionStore(File(context.filesDir, "connections.json")) }
+    val records = remember { WorkspaceRecords.at(context.filesDir) }
+    var agentMessage by remember { mutableStateOf("") }
     val vault = remember { ApiKeyVault(context) }
     var revision by remember { mutableIntStateOf(0) }
     val rows = remember(revision) { runCatching { store.list() }.getOrDefault(emptyList()) }
@@ -70,6 +72,16 @@ import java.io.File
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(c.kind=="agent") {
+                Text("OpenAI-compatible agent endpoints only. Vendor-specific Claude/OpenClaw/Hermes/Comma protocols require an adapter; unsolicited inbound messages are not supported.")
+                records.rows("messages").filter { it.optString("connection")==c.id }.takeLast(10).forEach { Text(it.optString("prompt")+"\n"+it.optString("reply")) }
+                OutlinedTextField(agentMessage,{agentMessage=it},label={Text("Message to agent")})
+                TextButton(enabled=!busy && c.enabled && agentMessage.isNotBlank(),onClick={val sent=agentMessage; run {
+                    val reply=ProviderGateway(IntegrationClient(vault)).complete(c,org.json.JSONArray().put(org.json.JSONObject().put("role","user").put("content",sent)))
+                    records.put("messages",org.json.JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("connection",c.id).put("prompt",sent).put("reply",reply).put("time",System.currentTimeMillis()))
+                    "Reply received and saved"
+                }}) { Text("Send and receive") }
+            }
             if(c.kind in setOf("openai","anthropic")) {
                 TextButton(enabled=!busy && c.enabled,onClick={run { ProviderGateway(IntegrationClient(vault)).models(c).joinToString("\n").ifBlank { "Provider returned no model IDs; configure one manually." } }}) { Text("List models") }
             }

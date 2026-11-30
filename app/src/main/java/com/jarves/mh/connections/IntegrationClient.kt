@@ -24,11 +24,13 @@ class IntegrationClient(private val vault: ApiKeyVault) {
             check(code in 200..299) { "HTTP $code (response omitted to protect credentials)" }
             val bytes=connection.inputStream.use { it.readNBytes(2*1024*1024+1) }
             check(bytes.size<=2*1024*1024) { "Response too large" }
-            return if(bytes.isEmpty()) JSONObject() else JSONObject(String(bytes,Charsets.UTF_8))
+            val text=String(bytes,Charsets.UTF_8)
+            val key=vault.get(c.credentialId)
+            return if(bytes.isEmpty()) JSONObject() else JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))
         } finally { connection.disconnect() }
     }
     fun test(c: Connection): String {
-        if(c.kind in setOf("openai","anthropic")) return ProviderGateway(this).test(c)
+        if(c.kind in setOf("openai","anthropic","agent")) return ProviderGateway(this).test(c)
         if(c.kind=="mcp") return "Discovered tools: " + McpClient(this).tools(c).toString()
         request(c); return "HTTP request succeeded; application protocol not tested"
     }

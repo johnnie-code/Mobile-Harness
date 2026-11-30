@@ -46,6 +46,7 @@ object ConnectionCatalog {
         Connection(name="Gemini", kind="openai", endpoint="https://generativelanguage.googleapis.com/v1beta/openai", model="gemini-2.5-flash"),
         Connection(name="OpenRouter", kind="openai", endpoint="https://openrouter.ai/api/v1", model="openai/gpt-4.1-mini"),
         Connection(name="Custom provider", kind="openai", endpoint="https://example.com/v1"),
+        Connection(name="Compatible agent", kind="agent", endpoint="https://example.com/v1", model="agent"),
         Connection(name="MCP HTTP", kind="mcp", endpoint="https://example.com/mcp"),
     )
 }

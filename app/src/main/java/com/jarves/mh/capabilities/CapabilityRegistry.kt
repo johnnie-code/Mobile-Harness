@@ -6,7 +6,13 @@ import org.json.JSONObject
 data class Capability(val name: String, val description: String, val schema: JSONObject, val execute: suspend (JSONObject) -> Any)
 class CapabilityRegistry {
     private val operations = linkedMapOf<String,Capability>()
-    fun register(op: Capability) { require(!operations.containsKey(op.name)); operations[op.name] = op }
+    fun contains(name: String): Boolean = operations.containsKey(name)
+    fun register(op: Capability) {
+        require(Regex("^[a-z0-9._-]{1,128}$").matches(op.name)) { "Invalid capability name: ${op.name}" }
+        require(op.schema.optString("type") == "object") { "Capability params must be a JSON-schema object" }
+        require(!operations.containsKey(op.name))
+        operations[op.name] = op
+    }
     fun tools(): JSONArray = JSONArray(operations.values.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
     suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
         val op = operations[name] ?: throw NoSuchElementException("Unknown capability: $name")

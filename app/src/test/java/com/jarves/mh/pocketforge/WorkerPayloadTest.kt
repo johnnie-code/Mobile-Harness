@@ -15,11 +15,10 @@ class WorkerPayloadTest {
             catch (error: WorkerFailure) { assertEquals("PROJECT_NOT_FOUND", error.code) }
         }
     }
-    @Test fun rejectsCwdCredentialsUnknownOperationsAndBadTypes() {
+    @Test fun rejectsCwdCredentialsAndBadTypes() {
         val invalid = listOf(
             """{"operation":"terminal","projectId":"native-id","command":"pwd","cwd":"/workspace/other"}""",
             """{"operation":"agent.start","projectId":"native-id","prompt":"hello","token":"secret"}""",
-            """{"operation":"scan"}""",
             """{"operation":"build","projectId":"native-id"}""",
             """{"operation":"terminal","projectId":"native-id","command":"pwd","timeoutMs":"1000"}""",
             """{"operation":"preview.start","projectId":"native-id","command":"npm start","port":80}""",

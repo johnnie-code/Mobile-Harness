@@ -51,24 +51,28 @@ internal class WorkerJournal(private val directory: File) {
 }
 
 internal fun validateWorkerPayload(payload: org.json.JSONObject) {
+    val operations = setOf("capability.list", "capability.invoke", "list", "create", "open", "files.list", "files.read", "files.write", "files.delete", "files.rename", "terminal", "build", "git",
+        "preview.start", "preview.status", "preview.stop", "preview.request", "agent.start", "agent.status", "agent.stop")
+    val operation = payload.optString("operation")
+    if (operation !in operations) throw WorkerFailure("UNSUPPORTED", "Unsupported operation: $operation")
     if (payload.toString().toByteArray().size > 1200000) throw WorkerFailure("INVALID_INPUT", "Serialized payload exceeds 1.2 MB")
     val fields = setOf("operation", "projectId", "name", "path", "destination", "content", "command", "timeoutMs", "port", "prompt", "agent", "arguments")
     if (payload.keys().asSequence().any { it !in fields })
         throw WorkerFailure("INVALID_INPUT", "Unknown payload field; cwd and credentials are not accepted")
-    val operations = setOf("capability.list", "capability.invoke", "list", "create", "open", "files.list", "files.read", "files.write", "files.delete", "files.rename", "terminal", "build", "git",
-        "preview.start", "preview.status", "preview.stop", "preview.request", "agent.start", "agent.status", "agent.stop")
+
     for (field in fields - setOf("timeoutMs", "port", "arguments")) {
         if (payload.has(field) && payload.opt(field) !is String) throw WorkerFailure("INVALID_INPUT", "$field must be a string")
     }
     fun required(key: String) {
         if (payload.optString(key).isBlank()) throw WorkerFailure("INVALID_INPUT", "$key is required")
     }
-    val operation = payload.optString("operation")
-    if (operation !in operations) throw WorkerFailure("INVALID_INPUT", "Unsupported operation: $operation")
     if (operation == "capability.invoke") {
         required("name")
         if(payload.has("arguments") && payload.opt("arguments") !is org.json.JSONObject) throw WorkerFailure("INVALID_INPUT","arguments must be an object")
+        capabilityTimeout(payload)
         val args=payload.optJSONObject("arguments")
+        if ((args ?: org.json.JSONObject()).toString().toByteArray(Charsets.UTF_8).size > 65536)
+            throw WorkerFailure("INVALID_INPUT", "Capability arguments exceed 64 KiB")
         if(payload.optString("projectId").isNotBlank() && args?.has("projectId")==true && args.optString("projectId")!=payload.getString("projectId"))
             throw WorkerFailure("INVALID_INPUT","Capability projectId differs from job projectId")
     }
@@ -79,7 +83,7 @@ internal fun validateWorkerPayload(payload: org.json.JSONObject) {
     if (operation == "files.rename") required("destination")
     if (operation == "files.write" && !payload.has("content")) throw WorkerFailure("INVALID_INPUT", "content is required")
     if (operation == "agent.start") required("prompt")
-    for ((field, range) in listOf("timeoutMs" to 100L..600000L, "port" to 1024L..65535L)) {
+    for ((field, range) in listOf("timeoutMs" to (if (operation == "capability.invoke") 1000L..3600000L else 100L..600000L), "port" to 1024L..65535L)) {
         if (payload.has(field)) {
             val value = payload.opt(field)
             if (value !is Number || value.toDouble() != value.toLong().toDouble() || value.toLong() !in range)

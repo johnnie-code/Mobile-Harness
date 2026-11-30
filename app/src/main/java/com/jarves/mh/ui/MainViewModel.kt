@@ -3259,9 +3259,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .put("slug", p.slug).put("rootPath", p.rootPath)
         fun idle() { if (phoneBusy()) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
         val operation = required("operation")
-        if (operation == "capability.list") return@withContext JSONObject().put("tools",com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).tools())
-        if (operation == "capability.invoke") return@withContext withContext(Dispatchers.IO) {
-            com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).invoke(required("name"), payload.optJSONObject("arguments") ?: JSONObject())
+        // Reject unsupported operations before requiring a project or touching native state.
+        com.jarves.mh.pocketforge.validateWorkerPayload(payload)
+        if (operation == "capability.list" || operation == "capability.invoke") return@withContext withContext(Dispatchers.IO) {
+            val capabilities = com.jarves.mh.pocketforge.WorkerCapabilities {
+                com.jarves.mh.capabilities.AppCapabilities.get(getApplication())
+            }
+            if (operation == "capability.list") capabilities.list() else capabilities.invoke(payload)
         }
         if (operation == "list") return@withContext JSONObject()
             .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
@@ -3461,7 +3465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "agent.status" -> result.put("running", _state.value.activeProject?.id == id && _state.value.isRunning)
                 .put("agent", _state.value.agentKind.stableId).put("output", _state.value.messages.lastOrNull()?.text.orEmpty().takeLast(65536))
             "agent.stop" -> { if (_state.value.activeProject?.id == id) stopTask(); result.put("running", false) }
-            else -> invalid("Unsupported operation: $operation")
+            else -> throw com.jarves.mh.pocketforge.WorkerFailure("UNSUPPORTED", "Unsupported operation: $operation")
         }
     }
 

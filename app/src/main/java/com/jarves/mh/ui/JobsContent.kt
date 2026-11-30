@@ -8,6 +8,8 @@ import java.util.UUID
 
 @Composable fun JobsContent() {
     val context=LocalContext.current
+    val nativeModel=remember { com.jarves.mh.pocketforge.PhoneProjectHost.get(context.applicationContext as android.app.Application) }
+    val native by nativeModel.state.collectAsState()
     val records=remember { WorkspaceRecords.at(context.filesDir) }
     var operation by remember { mutableStateOf("provider") }
     var project by remember { mutableStateOf("") }
@@ -19,6 +21,7 @@ import java.util.UUID
     Text("Scheduled agent jobs",style=MaterialTheme.typography.titleMedium)
     Text("Durable WorkManager provider tasks. Timing is approximate under Android battery restrictions. Recurrence minimum 15 minutes; 0 runs once. Native terminal/build operations use registered project IDs and serialize execution; stop the PocketForge worker first. Commands timeout after 5 minutes. Allow notifications in Android settings for completion alerts.")
     OutlinedTextField(operation,{operation=it},label={Text("Operation: provider, terminal or build")})
+    native.projects.forEach { p -> TextButton(onClick={project=p.id}) {Text("Use ${p.name}: ${p.id}")} }
     OutlinedTextField(project,{project=it},label={Text("Registered project ID for terminal/build")})
     OutlinedTextField(prompt,{prompt=it},label={Text("Task prompt")})
     OutlinedTextField(delay,{delay=it},label={Text("Initial delay minutes")})

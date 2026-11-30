@@ -97,6 +97,7 @@ import java.io.File
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
             if(expandedId==c.id) {
+            Text("Connection ID for skill recipes: ${c.id}")
             if(c.kind in setOf("telegram","slack","discord","whatsapp")) {
                 Text("Outbound messages only. Test sends a real connection-test message. Slack/Discord: paste full incoming webhook URL into encrypted token field. Telegram: resource = chat ID. WhatsApp: resource = phone-id:recipient; business messaging window/template restrictions apply. No inbound subscriptions or automatic job notifications in this build.")
                 OutlinedTextField(channelMessage,{channelMessage=it},label={Text("Message to channel")})

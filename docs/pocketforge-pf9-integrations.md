@@ -1,6 +1,6 @@
 # PF9 integration scope and device acceptance
 
-Version 15 / 1.0.14-pf9. Open **Settings → Connections**. Its sections are Connections, Marketplace, Router / API, Skills / agents, Memory, Scheduled jobs, Browser and Search. Install a built-in adapter in Marketplace, configure it, then expand its connection name for operations. Saving does not assert a successful connection; Test performs an actual request. Channel tests send an actual notification. Tests can incur provider charges.
+Version 15 / 1.0.14-pf9. Open **Settings → Connections**. Its sections are Connections, Marketplace, Router / API, Skills / agents, Memory, Scheduled jobs, Browser and Search. Install a built-in adapter in Marketplace, configure it, then expand its connection name for operations. Disconnect removes the local credential; vendor-side token revocation must be done at the vendor. Connection IDs for skill recipes are shown in expanded rows, and Scheduled jobs can select a registered project. Saving does not assert a successful connection; Test performs an actual request. Channel tests send an actual notification. Tests can incur provider charges.
 
 This is a collection of working subsets, **not a claim that all 17 requested features are complete**. No live provider/account credentials or Android device were available during implementation. JVM network tests use local HTTP fixtures; those do not establish interoperability with a live vendor account.
 

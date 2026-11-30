@@ -25,7 +25,7 @@ import org.json.JSONObject
             settings.javaScriptEnabled=true; settings.allowFileAccess=false; settings.allowContentAccess=false
             settings.domStorageEnabled=true; settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient=object: WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView,request: WebResourceRequest): Boolean = runCatching {IntegrationClient.validateEndpoint(request.url.toString()); false}.getOrDefault(true)
+                override fun shouldOverrideUrlLoading(view: WebView,request: WebResourceRequest): Boolean = runCatching {BrowserController.validateUrl(request.url.toString()); false}.getOrDefault(true)
                 override fun onPageFinished(view: WebView,url: String) {output="Loaded $url"}
                 override fun onReceivedError(view: WebView, request: WebResourceRequest,error: WebResourceError) {if(request.isForMainFrame) output="Navigation failed: ${error.errorCode}"}
             }

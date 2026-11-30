@@ -1,0 +1,35 @@
+package com.jarves.mh.ui
+
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.jarves.mh.connections.*
+import com.jarves.mh.pocketforge.PhoneProjectHost
+import android.app.Application
+
+@Composable fun MemoryContent() {
+    val context=LocalContext.current
+    val model=remember { PhoneProjectHost.get(context.applicationContext as Application) }
+    val native by model.state.collectAsState()
+    val records=remember { WorkspaceRecords.at(context.filesDir) }
+    val memory=remember { ProjectMemory(records) }
+    val project=native.activeProject?.id
+    var text by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("lessons") }
+    var revision by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    Text("Project memory",style=MaterialTheme.typography.titleMedium)
+    Text("Project: ${native.activeProject?.name ?: "Open a native project first"}. Memories are injected into new native-agent requests; existing sessions keep their previous context. Do not store secrets here.")
+    if(project!=null) {
+        ProjectMemory.categories.forEach { c -> TextButton(onClick={category=c}) { Text(if(category==c) "[$c]" else c) } }
+        OutlinedTextField(text,{text=it},label={Text("New $category memory")})
+        TextButton(enabled=text.isNotBlank(),onClick={message=runCatching {memory.write(project,category,text); revision++; text=""; "Memory saved"}.getOrElse {"Could not save memory"}}) {Text("Save memory")}
+        OutlinedTextField(query,{query=it},label={Text("Search this project's memory")})
+        remember(project,query,revision) { memory.search(project,query) }.takeLast(30).forEach { row ->
+            Text("${row.optString("category")}: ${row.optString("text")}")
+            TextButton(onClick={message=runCatching {records.remove("memory",row.getString("id")); revision++; "Memory deleted"}.getOrElse {"Delete failed"}}) {Text("Delete memory")}
+        }
+        Text(message)
+    }
+}

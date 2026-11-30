@@ -5157,7 +5157,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeRuntimeRequest = RuntimeRetryRequest(
             runtime = activeRuntime(),
             project = project,
-            prompt = runtimePrompt,
+            prompt = com.jarves.mh.connections.ProjectMemory(
+                com.jarves.mh.connections.WorkspaceRecords.at(getApplication<Application>().filesDir)
+            ).context(project.id) + "\n\n" + runtimePrompt,
             history = history,
             provider = state.value.provider,
         )

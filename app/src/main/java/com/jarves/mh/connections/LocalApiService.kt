@@ -54,6 +54,16 @@ class LocalApiService: Service() {
                 val split=l.indexOf(':'); require(split>0); val name=l.substring(0,split).lowercase(); require(!headers.containsKey(name)); headers[name]=l.substring(split+1).trim()
             }
             val vault=ApiKeyVault(this)
+            val store=ConnectionStore(File(filesDir,"connections.json"))
+            val hook=WebhookRouter.match(request[1],store.list())
+            if(hook!=null && request[0]=="POST") {
+                if(!ApiAuth.accepts(headers["authorization"],vault.get(hook.credentialId))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+                require(headers["transfer-encoding"]==null)
+                val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..16000)
+                val data=input.readNBytes(count); require(data.size==count)
+                WebhookRouter.execute(hook,String(data,Charsets.UTF_8),WorkspaceRecords.at(filesDir),RoutedGateway(store,ProviderGateway(IntegrationClient(vault))))
+                respond(s,200,JSONObject().put("status","succeeded")); return@use
+            }
             if(!ApiAuth.accepts(headers["authorization"],vault.get("local-api:token"))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
             if(request[0]=="GET" && request[1]=="/v1/models") {
                 respond(s,200,JSONObject().put("object","list").put("data",JSONArray().put(JSONObject().put("id","phone-router").put("object","model")))); return@use

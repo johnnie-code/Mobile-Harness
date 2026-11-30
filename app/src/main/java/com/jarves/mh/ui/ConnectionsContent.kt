@@ -72,6 +72,15 @@ import java.io.File
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(c.kind=="webhook") {
+                Text("POST http://127.0.0.1:8765/hooks/${c.id} with Authorization: Bearer <saved token>. Start Phone API above. Model/resource field is the workflow prompt. Loopback only; retries are manual. Workflow is a routed model task, not a shell command.")
+                records.rows("deliveries").filter { it.optString("connection")==c.id }.takeLast(10).forEach { delivery ->
+                    Text("${delivery.optLong("time")}: ${delivery.optString("status")}")
+                    if(delivery.optString("status")=="failed") TextButton(enabled=!busy,onClick={run {
+                        WebhookRouter.execute(c,delivery.optString("payload"),records,RoutedGateway(store,ProviderGateway(IntegrationClient(vault)))); "Retried delivery"
+                    }}) { Text("Retry failed delivery") }
+                }
+            }
             if(c.kind=="agent") {
                 Text("OpenAI-compatible agent endpoints only. Vendor-specific Claude/OpenClaw/Hermes/Comma protocols require an adapter; unsolicited inbound messages are not supported.")
                 records.rows("messages").filter { it.optString("connection")==c.id }.takeLast(10).forEach { Text(it.optString("prompt")+"\n"+it.optString("reply")) }

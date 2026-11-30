@@ -22,6 +22,7 @@ object ChannelGateway {
             }
             else -> error("Unsupported channel")
         }
+        if(c.kind=="slack") check(reply.optString("text")=="ok") { "Slack did not acknowledge delivery" }
         check(!reply.has("ok") || reply.optBoolean("ok")) { "Channel rejected message" }
         return "Message accepted by ${c.name}; recipient delivery is not confirmed"
     }

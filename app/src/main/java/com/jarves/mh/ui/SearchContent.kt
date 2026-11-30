@@ -2,6 +2,9 @@ package com.jarves.mh.ui
 
 import android.app.Application
 import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
@@ -41,7 +44,7 @@ import kotlinx.coroutines.*
     SessionSearch.find(documents,query,type,project).forEach { doc ->
         TextButton(onClick={selected=doc}) {Text("${doc.type}: ${doc.title} · ${doc.text.take(100)}")}
     }
-    selected?.let { doc -> AlertDialog(onDismissRequest={selected=null},title={Text(doc.title)},text={Text(doc.text.take(12000))},confirmButton={TextButton(onClick={selected=null}) {Text("Close")}},dismissButton={
+    selected?.let { doc -> AlertDialog(onDismissRequest={selected=null},title={Text(doc.title)},text={Text(doc.text.take(12000),Modifier.verticalScroll(rememberScrollState()))},confirmButton={TextButton(onClick={selected=null}) {Text("Close")}},dismissButton={
         if(doc.project.isNotBlank()) TextButton(onClick={
             val p=model.state.value.projects.find {it.id==doc.project}
             if(p!=null) {model.openProject(p); if(doc.type=="chats") model.switchChat(doc.target); message="Opened project/chat; return to the project tab"} else message="Project no longer registered"

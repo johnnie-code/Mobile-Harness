@@ -1,6 +1,8 @@
 package com.jarves.mh.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -79,6 +81,7 @@ import java.io.File
             result.second+"\n\n"+result.first
         }}) { Text("Run with fallback") }
         }
+        TextButton(enabled=!busy,onClick={revision++}) {Text("Refresh connection state") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message.take(12000))
         when(section) {
@@ -151,7 +154,7 @@ import java.io.File
         var scopes by remember(initial) { mutableStateOf(initial.scopes) }
         var secret by remember(initial) { mutableStateOf("") }
         var error by remember(initial) { mutableStateOf("") }
-        AlertDialog(onDismissRequest={editing=null}, title={Text("Configure ${initial.kind}")}, text={Column {
+        AlertDialog(onDismissRequest={editing=null}, title={Text("Configure ${initial.kind}")}, text={Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(name,{name=it},label={Text("Name")})
             OutlinedTextField(endpoint,{endpoint=it},label={Text("HTTPS endpoint (loopback HTTP allowed)")})
             OutlinedTextField(model,{model=it},label={Text("Model / resource ID")})

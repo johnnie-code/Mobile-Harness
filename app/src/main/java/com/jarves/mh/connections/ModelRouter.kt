@@ -18,12 +18,12 @@ object ModelRouter {
 class RoutedGateway(private val store: ConnectionStore, private val gateway: ProviderGateway) {
     fun complete(prompt: String, preference: RoutingPreference=RoutingPreference(), context: String=""): Pair<String,String> {
         val attempts=mutableListOf<String>()
-        for(choice in ModelRouter.rank(store.list(),preference)) {
+        for(choice in ModelRouter.rank(store.list(),preference).take(3)) {
             val c=choice.connection
             val messages=JSONArray().put(JSONObject().put("role","user").put("content", listOf(context,prompt).filter { it.isNotBlank() }.joinToString("\n\n")))
             try { return gateway.complete(c,messages) to "${c.name} / ${c.model}: ${choice.reason}. Failed earlier: ${attempts.joinToString()}" }
             catch(e: Exception) { attempts += "${c.name} (${e.javaClass.simpleName})" }
         }
-        error("No provider succeeded. Attempts: ${attempts.joinToString().ifBlank { "no enabled model configured" }}")
+        error("No provider succeeded (at most 3 attempts). Attempts: ${attempts.joinToString().ifBlank { "no enabled model configured" }}")
     }
 }

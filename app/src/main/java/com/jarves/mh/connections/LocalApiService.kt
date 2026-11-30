@@ -65,6 +65,13 @@ class LocalApiService: Service() {
                 respond(s,200,JSONObject().put("status","succeeded")); return@use
             }
             if(!ApiAuth.accepts(headers["authorization"],vault.get("local-api:token"))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+            if(request[0]=="POST" && request[1]=="/v1/browser") {
+                require(headers["transfer-encoding"]==null)
+                val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..16000)
+                val bytes=input.readNBytes(count); require(bytes.size==count)
+                val output=BrowserController.execute(JSONObject(String(bytes,Charsets.UTF_8)))
+                respond(s,200,JSONObject().put("result",output)); return@use
+            }
             if(request[0]=="GET" && request[1]=="/v1/models") {
                 respond(s,200,JSONObject().put("object","list").put("data",JSONArray().put(JSONObject().put("id","phone-router").put("object","model")))); return@use
             }

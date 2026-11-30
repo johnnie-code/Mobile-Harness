@@ -71,6 +71,7 @@ import java.io.File
         AutomationContent()
         MemoryContent()
         JobsContent()
+        BrowserContent()
         rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")

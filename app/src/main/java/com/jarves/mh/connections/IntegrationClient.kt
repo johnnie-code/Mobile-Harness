@@ -28,20 +28,21 @@ class IntegrationClient(private val secret: (String) -> String?) {
             if(code !in 200..299) throw IntegrationFailure("HTTP $code. Check token scopes, endpoint, account quota and resource IDs. Response omitted to protect credentials.")
             responseHeaders?.invoke(connection)
             if(connection.contentType.orEmpty().startsWith("text/event-stream")) {
-                connection.inputStream.bufferedReader().use { reader ->
+                connection.inputStream.limitBytes(2*1024*1024).bufferedReader().use { reader ->
                     val data=StringBuilder(); var total=0
                     while(true) {
                         val line=reader.readLine() ?: break; total+=line.length
                         if(total>2*1024*1024) throw IntegrationFailure("SSE response too large")
                         if(line.isEmpty() && data.isNotEmpty()) {
-                            val event=JSONObject(data.toString()); data.clear()
+                            val key=secret(c.credentialId)
+                            val raw=data.toString(); val event=JSONObject(if(key.isNullOrBlank()) raw else raw.replace(key,"[redacted]")); data.clear()
                             if(event.has("result") || event.has("error")) return event
                         } else if(line.startsWith("data:")) { if(data.isNotEmpty()) data.append('\n'); data.append(line.removePrefix("data:").trimStart()) }
                     }
                 }
                 throw IntegrationFailure("SSE stream ended before an RPC response")
             }
-            val bytes=connection.inputStream.use { it.readNBytes(2*1024*1024+1) }
+            val bytes=connection.inputStream.use { it.readBounded(2*1024*1024+1) }
             check(bytes.size<=2*1024*1024) { "Response too large" }
             val text=String(bytes,Charsets.UTF_8)
             val key=secret(c.credentialId)

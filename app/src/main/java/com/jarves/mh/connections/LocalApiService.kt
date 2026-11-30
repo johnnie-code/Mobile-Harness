@@ -60,7 +60,7 @@ class LocalApiService: Service() {
                 if(!ApiAuth.accepts(headers["authorization"],vault.get(hook.credentialId))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
                 require(headers["transfer-encoding"]==null)
                 val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..16000)
-                val data=input.readNBytes(count); require(data.size==count)
+                val data=input.readBounded(count); require(data.size==count)
                 WebhookRouter.execute(hook,String(data,Charsets.UTF_8),WorkspaceRecords.at(filesDir),RoutedGateway(store,ProviderGateway(IntegrationClient(vault))))
                 respond(s,200,JSONObject().put("status","succeeded")); return@use
             }
@@ -68,7 +68,7 @@ class LocalApiService: Service() {
             if(request[0]=="POST" && request[1]=="/v1/browser") {
                 require(headers["transfer-encoding"]==null)
                 val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..16000)
-                val bytes=input.readNBytes(count); require(bytes.size==count)
+                val bytes=input.readBounded(count); require(bytes.size==count)
                 val output=BrowserController.execute(JSONObject(String(bytes,Charsets.UTF_8)))
                 respond(s,200,JSONObject().put("result",output)); return@use
             }
@@ -78,7 +78,7 @@ class LocalApiService: Service() {
             if(request[0]!="POST" || request[1]!="/v1/chat/completions") { respond(s,404,JSONObject().put("error","Route not found")); return@use }
             require(headers["transfer-encoding"]==null)
             val length=headers["content-length"]?.toIntOrNull() ?: error("Length required"); require(length in 1..65536)
-            val bytes=input.readNBytes(length); require(bytes.size==length)
+            val bytes=input.readBounded(length); require(bytes.size==length)
             val body=JSONObject(String(bytes,Charsets.UTF_8)); require(!body.optBoolean("stream")) { "Streaming unsupported" }
             require(body.optString("model","phone-router")=="phone-router")
             val messages=body.getJSONArray("messages"); require(messages.length() in 1..100)

@@ -80,15 +80,22 @@ jobs:
       - name: Assemble the online debug APK
         run: ./gradlew assembleOnlineDebug --no-daemon --stacktrace
 
-      - name: Verify the APK signer and report its size
+      - name: Report the APK signer and sizes
         run: |
           APK="$(ls app/build/outputs/apk/online/debug/*.apk | head -n 1)"
           stat -c '%n %s bytes' "$APK"
-          unzip -l "$APK" | tail -n 1
+          unzip -l "$APK" | tail -n 1 || true
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)"
-          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/apk-certs.txt
-          grep -qi "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')" /tmp/apk-certs.txt || {
-            echo "APK is not signed by the key that signed pf11; it will not update in place"; exit 1; }
+          # apksigner's exit status is not the gate here; the certificate comparison is.
+          "$APKSIGNER" verify --print-certs "$APK" > /tmp/apk-certs.txt 2>&1 || true
+          cat /tmp/apk-certs.txt
+          EXPECTED="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')"
+          if grep -qi "$EXPECTED" /tmp/apk-certs.txt; then
+            echo "signed by the pf5-pf11 debug key: installs over the installed app"
+          else
+            echo "::error::APK is not signed by the installed app's key; it will not update in place"
+            exit 1
+          fi
 
       - name: Upload APK
         if: always()

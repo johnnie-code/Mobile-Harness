@@ -3,10 +3,11 @@ package com.jarves.mh.connections
 import com.jarves.mh.data.ApiKeyVault
 import org.json.JSONObject
 object ChannelGateway {
-    fun send(c: Connection,vault: ApiKeyVault,text: String): String {
+    fun send(c: Connection,vault: ApiKeyVault,text: String): String = send(c,{id -> vault.get(id)},text)
+    fun send(c: Connection,credential: (String) -> String?,text: String): String {
         require(text.isNotBlank())
-        val secret=vault.get(c.credentialId) ?: error("Save channel credential")
-        val http=IntegrationClient(vault)
+        val secret=credential(c.credentialId) ?: error("Save channel credential")
+        val http=IntegrationClient(credential)
         val reply=when(c.kind) {
             "telegram" -> { require(c.model.isNotBlank()); http.request(c,"/bot$secret/sendMessage","POST",JSONObject().put("chat_id",c.model).put("text",text),false) }
             "slack", "discord" -> {

@@ -20,8 +20,11 @@ import java.io.File
     val records = remember { WorkspaceRecords.at(context.filesDir) }
     var agentMessage by remember { mutableStateOf("") }
     val vault = remember { ApiKeyVault(context) }
+    var section by remember { mutableStateOf("Connections") }
+    var expandedId by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
-    val rows = remember(revision) { runCatching { store.list() }.getOrDefault(emptyList()) }
+    val loaded = remember(revision) { runCatching { store.list() } }
+    val rows = loaded.getOrDefault(emptyList())
     var editing by remember { mutableStateOf<Connection?>(null) }
     var message by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
@@ -34,16 +37,23 @@ import java.io.File
     val scope = rememberCoroutineScope()
     val apiState by LocalApiService.state.collectAsState()
     fun run(block: suspend () -> String) { busy=true; scope.launch {
-        try { message=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { "Operation failed (${it.javaClass.simpleName}); check endpoint and credentials." } } }
+        try { message=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { if(it is IntegrationFailure) it.message.orEmpty() else "Operation failed (${it.javaClass.simpleName}); check endpoint and credentials." } } }
         finally { busy=false; revision++ }
     } }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Text("Connections", style=MaterialTheme.typography.titleMedium)
         Text("Credentials use Android Keystore. Tests send real requests and may incur provider charges. Secrets are excluded from integration exports.")
+        listOf("Connections","Marketplace","Router / API","Skills / agents","Memory","Scheduled jobs","Browser","Search").chunked(2).forEach { pair -> Row {pair.forEach { name ->
+            TextButton(enabled=!busy,onClick={section=name},modifier=Modifier.weight(1f)) {Text(if(section==name) "[$name]" else name)}
+        }} }
+        if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
+        if(section=="Marketplace") {
         Text("Integration marketplace: built-in adapters. Add installs a configured adapter into Connections. External executable plugins and channel inbound subscriptions are not supported.")
         ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
             TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
         } } }
+        }
+        if(section=="Router / API") {
         Text("Phone provider API: $apiState")
         Text("Loopback only; model phone-router. Text responses only; no streaming/tools. API stops when explicitly stopped or the OS terminates the service.")
         Row {
@@ -68,17 +78,22 @@ import java.io.File
             val result=RoutedGateway(store,ProviderGateway(IntegrationClient(vault))).complete(prompt,RoutingPreference(goal))
             result.second+"\n\n"+result.first
         }}) { Text("Run with fallback") }
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message.take(12000))
-        AutomationContent()
-        MemoryContent()
-        JobsContent()
-        BrowserContent()
-        SearchContent()
-        rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-            Text(c.name, style=MaterialTheme.typography.titleSmall)
+        when(section) {
+            "Skills / agents" -> AutomationContent()
+            "Memory" -> MemoryContent()
+            "Scheduled jobs" -> JobsContent()
+            "Browser" -> BrowserContent()
+            "Search" -> SearchContent()
+        }
+        if(section=="Connections" && rows.isEmpty()) Text("No connections yet. Install an adapter from Marketplace.")
+        if(section=="Connections") rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+            TextButton(onClick={expandedId=if(expandedId==c.id) "" else c.id}) {Text(c.name, style=MaterialTheme.typography.titleSmall)}
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(expandedId==c.id) {
             if(c.kind in setOf("telegram","slack","discord","whatsapp")) {
                 Text("Outbound messages only. Test sends a real connection-test message. Slack/Discord: paste full incoming webhook URL into encrypted token field. Telegram: resource = chat ID. WhatsApp: resource = phone-id:recipient; business messaging window/template restrictions apply. No inbound subscriptions or automatic job notifications in this build.")
                 OutlinedTextField(channelMessage,{channelMessage=it},label={Text("Message to channel")})
@@ -110,7 +125,7 @@ import java.io.File
                 TextButton(enabled=!busy && c.enabled,onClick={run { ProviderGateway(IntegrationClient(vault)).models(c).joinToString("\n").ifBlank { "Provider returned no model IDs; configure one manually." } }}) { Text("List models") }
             }
             if(c.kind=="mcp") {
-                Text("Stateless MCP HTTP only. SSE, stdio and session-ID servers are not supported in this build.")
+                Text("Streamable MCP HTTP with JSON/SSE responses and session IDs. Command/stdio and legacy SSE GET transports are not supported in this build.")
                 OutlinedTextField(tool,{tool=it},label={Text("Tool name")})
                 OutlinedTextField(arguments,{arguments=it},label={Text("JSON arguments")})
                 TextButton(enabled=!busy && c.enabled && tool.isNotBlank(),onClick={run {
@@ -118,9 +133,11 @@ import java.io.File
                     McpClient(IntegrationClient(vault)).call(c,"tools/call",org.json.JSONObject().put("name",tool).put("arguments",org.json.JSONObject(arguments))).toString()
                 }}) { Text("Call tool (may change remote data)") }
             }
+            }
             Row {
                 TextButton(enabled=!busy && c.enabled,onClick={run {
-                    val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result)); result
+                    try { val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result.take(1000))); result }
+                    catch(e: Exception) {store.save(c.copy(status=if(e is IntegrationFailure) e.message.orEmpty() else "Test failed (${e.javaClass.simpleName}); check endpoint, resource and credentials")); throw e}
                 }}) { Text("Test") }
                 TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.save(c.copy(enabled=false,status="Disconnected")); "Credential removed" }}) { Text("Disconnect") }
                 TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.remove(c.id); "Removed" }}) { Text("Remove") }
@@ -147,7 +164,7 @@ import java.io.File
                 require(name.isNotBlank())
                 if(secret.isNotBlank()) vault.put(initial.credentialId,secret)
                 store.save(initial.copy(name=name.trim(),endpoint=endpoint.trim().trimEnd('/'),model=model.trim(),scopes=scopes,status="Not tested"))
-            }.onSuccess { editing=null; revision++ }.onFailure { error="Enter a name and valid HTTPS endpoint without credentials or query parameters." }
+            }.onSuccess { editing=null; section="Connections"; expandedId=initial.id; revision++ }.onFailure { error="Enter a name and valid HTTPS endpoint without credentials or query parameters." }
         }) {Text("Save")}}, dismissButton={TextButton(onClick={editing=null}) {Text("Cancel")}})
     }
 }

@@ -5157,9 +5157,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeRuntimeRequest = RuntimeRetryRequest(
             runtime = activeRuntime(),
             project = project,
-            prompt = com.jarves.mh.connections.ProjectMemory(
+            prompt = runCatching { com.jarves.mh.connections.ProjectMemory(
                 com.jarves.mh.connections.WorkspaceRecords.at(getApplication<Application>().filesDir)
-            ).context(project.id) + "\n\n" + runtimePrompt,
+            ).context(project.id) }.getOrDefault("Project memory could not be loaded; continue using the project files.") + "\n\n" + runtimePrompt,
             history = history,
             provider = state.value.provider,
         )

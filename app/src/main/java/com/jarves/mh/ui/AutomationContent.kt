@@ -1,0 +1,59 @@
+package com.jarves.mh.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.jarves.mh.connections.*
+import com.jarves.mh.data.ApiKeyVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.File
+import java.util.UUID
+
+@Composable fun AutomationContent() {
+    val context=LocalContext.current
+    val records=remember { WorkspaceRecords.at(context.filesDir) }
+    val store=remember { ConnectionStore(File(context.filesDir,"connections.json")) }
+    val http=remember { IntegrationClient(ApiKeyVault(context)) }
+    val scope=rememberCoroutineScope()
+    var revision by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var output by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf("") }
+    var recipe by remember { mutableStateOf("[]") }
+    var task by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf("") }
+    fun run(block: () -> String) { busy=true; scope.launch { try { output=withContext(Dispatchers.IO) { runCatching(block).getOrElse { "Failed (${it.javaClass.simpleName}); verify recipe, connections and provider configuration." } } } finally { revision++; busy=false } } }
+    val skills=remember(revision) { records.rows("skills") }
+    Text("Skills library", style=MaterialTheme.typography.titleMedium)
+    Text("Reusable prompts and MCP tool recipes. Review recipes before execution; tools may change remote data. Script execution is unavailable in this build.")
+    OutlinedTextField(title,{title=it},label={Text("Skill name")})
+    OutlinedTextField(prompt,{prompt=it},label={Text("Prompt")})
+    OutlinedTextField(recipe,{recipe=it},label={Text("Tools JSON: [{connection, tool, arguments}]")})
+    TextButton(enabled=!busy && title.isNotBlank() && prompt.isNotBlank(),onClick={run {
+        records.put("skills",JSONObject().put("id",editing.ifBlank { UUID.randomUUID().toString() }).put("title",title).put("prompt",prompt).put("tools",JSONArray(recipe)))
+        "Skill saved"
+    }}) { Text("Save skill") }
+    TextButton(enabled=!busy,onClick={run {
+        records.put("skills",JSONObject().put("id","builtin-review").put("title","Review architecture and conventions").put("prompt","Review the supplied task for architecture risks, conventions and test gaps. Give actionable findings.").put("tools",JSONArray()))
+        "Review skill installed"
+    }}) { Text("Install review skill") }
+    OutlinedTextField(task,{task=it},label={Text("Task for skill")})
+    val suggested=Skills.suggest(task,skills)
+    if(suggested!=null) Text("Suggested skill: ${suggested.optString("title")}")
+    skills.forEach { skill ->
+        Text(skill.optString("title"))
+        Row {
+            TextButton(enabled=!busy,onClick={editing=skill.getString("id"); title=skill.optString("title"); prompt=skill.optString("prompt"); recipe=skill.optJSONArray("tools")?.toString() ?: "[]"}) {Text("Edit")}
+            TextButton(enabled=!busy && task.isNotBlank(),onClick={run { Skills.execute(skill,task,store,http) }}) {Text("Execute")}
+            TextButton(enabled=!busy,onClick={run {records.remove("skills",skill.getString("id")); "Skill removed"}}) {Text("Remove")}
+        }
+    }
+    if(busy) LinearProgressIndicator()
+    if(output.isNotBlank()) Text(output.take(16000))
+}

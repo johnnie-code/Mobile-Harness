@@ -1,0 +1,75 @@
+package com.jarves.mh.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.jarves.mh.connections.*
+import com.jarves.mh.data.ApiKeyVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable fun ConnectionsContent() {
+    val context = LocalContext.current
+    val store = remember { ConnectionStore(File(context.filesDir, "connections.json")) }
+    val vault = remember { ApiKeyVault(context) }
+    var revision by remember { mutableIntStateOf(0) }
+    val rows = remember(revision) { runCatching { store.list() }.getOrDefault(emptyList()) }
+    var editing by remember { mutableStateOf<Connection?>(null) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun run(block: suspend () -> String) { busy=true; scope.launch {
+        try { message=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { "Operation failed (${it.javaClass.simpleName}); check endpoint and credentials." } } }
+        finally { busy=false; revision++ }
+    } }
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text("Connections", style=MaterialTheme.typography.titleMedium)
+        Text("Credentials use Android Keystore. Tests send real requests and may incur provider charges. Secrets are excluded from integration exports.")
+        ConnectionCatalog.templates.chunked(2).forEach { pair -> Row { pair.forEach { c ->
+            TextButton(enabled=!busy, onClick={ editing=c.copy(id=java.util.UUID.randomUUID().toString()) }, modifier=Modifier.weight(1f)) { Text("Add ${c.name}") }
+        } } }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message.take(12000))
+        rows.forEach { c -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+            Text(c.name, style=MaterialTheme.typography.titleSmall)
+            Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
+            Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            Row {
+                TextButton(enabled=!busy && c.enabled,onClick={run {
+                    val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result)); result
+                }}) { Text("Test") }
+                TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.save(c.copy(enabled=false,status="Disconnected")); "Credential removed" }}) { Text("Disconnect") }
+                TextButton(enabled=!busy,onClick={run { vault.remove(c.credentialId); store.remove(c.id); "Removed" }}) { Text("Remove") }
+            }
+        } } }
+    }
+    editing?.let { initial ->
+        var name by remember(initial) { mutableStateOf(initial.name) }
+        var endpoint by remember(initial) { mutableStateOf(initial.endpoint) }
+        var model by remember(initial) { mutableStateOf(initial.model) }
+        var scopes by remember(initial) { mutableStateOf(initial.scopes) }
+        var secret by remember(initial) { mutableStateOf("") }
+        var error by remember(initial) { mutableStateOf("") }
+        AlertDialog(onDismissRequest={editing=null}, title={Text("Configure ${initial.kind}")}, text={Column {
+            OutlinedTextField(name,{name=it},label={Text("Name")})
+            OutlinedTextField(endpoint,{endpoint=it},label={Text("HTTPS endpoint (loopback HTTP allowed)")})
+            OutlinedTextField(model,{model=it},label={Text("Model / resource ID")})
+            OutlinedTextField(scopes,{scopes=it},label={Text("Granted scopes (documentation)")})
+            OutlinedTextField(secret,{secret=it},label={Text("Token; blank keeps saved credential")},visualTransformation=PasswordVisualTransformation())
+            Text(error)
+        }}, confirmButton={TextButton(onClick={
+            runCatching {
+                IntegrationClient.validateEndpoint(endpoint)
+                require(name.isNotBlank())
+                if(secret.isNotBlank()) vault.put(initial.credentialId,secret)
+                store.save(initial.copy(name=name.trim(),endpoint=endpoint.trim().trimEnd('/'),model=model.trim(),scopes=scopes,status="Not tested"))
+            }.onSuccess { editing=null; revision++ }.onFailure { error="Enter a name and valid HTTPS endpoint without credentials or query parameters." }
+        }) {Text("Save")}}, dismissButton={TextButton(onClick={editing=null}) {Text("Cancel")}})
+    }
+}

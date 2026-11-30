@@ -111,7 +111,7 @@ import com.jarves.mh.ui.theme.AppThemeMode
 import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
 
-private enum class SettingsSection { APPEARANCE, LANGUAGE, TOOLS, RUNTIME, POCKETFORGE, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
+private enum class SettingsSection { CONNECTIONS, APPEARANCE, LANGUAGE, TOOLS, RUNTIME, POCKETFORGE, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -424,6 +424,13 @@ fun SettingsScreen(
                         }
                         if (index != DevStack.entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
+                }
+            }
+
+            item {
+                SettingsAccordion(title = "Connections", subtitle = "Providers and integrations", icon = Icons.Default.Code,
+                    expanded = expanded == SettingsSection.CONNECTIONS, onClick = { toggle(SettingsSection.CONNECTIONS) }) {
+                    ConnectionsContent()
                 }
             }
 

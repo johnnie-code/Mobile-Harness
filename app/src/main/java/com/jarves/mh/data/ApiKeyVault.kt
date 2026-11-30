@@ -84,7 +84,7 @@ class ApiKeyVault(context: Context) {
         val providers = all.filter { it.endsWith(".pool") }.map { it.removeSuffix(".pool") } +
             all.filter { it.endsWith(".value") && ".pool." !in it }.map { it.removeSuffix(".value") }
         val result = JSONObject()
-        providers.distinct().forEach { providerId ->
+        providers.distinct().filterNot { it.startsWith("connection:") || it.startsWith("local-api:") || it.startsWith("hook:") }.forEach { providerId ->
             val keys = JSONArray()
             credentials(providerId).forEach { credential ->
                 keys.put(

@@ -27,7 +27,10 @@ class IntegrationClient(private val vault: ApiKeyVault) {
             return if(bytes.isEmpty()) JSONObject() else JSONObject(String(bytes,Charsets.UTF_8))
         } finally { connection.disconnect() }
     }
-    fun test(c: Connection): String { request(c); return "HTTP request succeeded; application protocol not tested" }
+    fun test(c: Connection): String {
+        if(c.kind=="mcp") return "Discovered tools: " + McpClient(this).tools(c).toString()
+        request(c); return "HTTP request succeeded; application protocol not tested"
+    }
     companion object {
         fun validateEndpoint(endpoint: String) {
             val u=URI(endpoint.trim())

@@ -22,6 +22,8 @@ import java.io.File
     val rows = remember(revision) { runCatching { store.list() }.getOrDefault(emptyList()) }
     var editing by remember { mutableStateOf<Connection?>(null) }
     var message by remember { mutableStateOf("") }
+    var tool by remember { mutableStateOf("") }
+    var arguments by remember { mutableStateOf("{}") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun run(block: suspend () -> String) { busy=true; scope.launch {
@@ -40,6 +42,15 @@ import java.io.File
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(c.kind=="mcp") {
+                Text("Stateless MCP HTTP only. SSE, stdio and session-ID servers are not supported in this build.")
+                OutlinedTextField(tool,{tool=it},label={Text("Tool name")})
+                OutlinedTextField(arguments,{arguments=it},label={Text("JSON arguments")})
+                TextButton(enabled=!busy && c.enabled && tool.isNotBlank(),onClick={run {
+                    McpClient(IntegrationClient(vault)).tools(c)
+                    McpClient(IntegrationClient(vault)).call(c,"tools/call",org.json.JSONObject().put("name",tool).put("arguments",org.json.JSONObject(arguments))).toString()
+                }}) { Text("Call tool (may change remote data)") }
+            }
             Row {
                 TextButton(enabled=!busy && c.enabled,onClick={run {
                     val result=IntegrationClient(vault).test(c); store.save(c.copy(status=result)); result

@@ -28,6 +28,7 @@ class IntegrationClient(private val vault: ApiKeyVault) {
         } finally { connection.disconnect() }
     }
     fun test(c: Connection): String {
+        if(c.kind in setOf("openai","anthropic")) return ProviderGateway(this).test(c)
         if(c.kind=="mcp") return "Discovered tools: " + McpClient(this).tools(c).toString()
         request(c); return "HTTP request succeeded; application protocol not tested"
     }

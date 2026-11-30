@@ -77,6 +77,7 @@ import java.io.File
             Text(c.name, style=MaterialTheme.typography.titleSmall)
             Text("${c.kind} · ${c.endpoint}\nScopes: ${c.scopes.ifBlank { "Provider-defined; verify token permissions" }}\n${c.status}")
             Row { Switch(c.enabled, enabled=!busy, onCheckedChange={ run { store.save(c.copy(enabled=it)); "Connection updated" } }); TextButton(enabled=!busy,onClick={editing=c}) { Text("Configure / reconnect") } }
+            if(c.kind in setOf("vercel","render","supabase","cloud")) CloudConnectionContent(c,IntegrationClient(vault),busy,::run)
             if(c.kind in setOf("github","gitlab","bitbucket")) GitConnectionContent(c,IntegrationClient(vault),busy,::run)
             if(c.kind=="webhook") {
                 Text("POST http://127.0.0.1:8765/hooks/${c.id} with Authorization: Bearer <saved token>. Start Phone API above. Model/resource field is the workflow prompt. Loopback only; retries are manual. Workflow is a routed model task, not a shell command.")

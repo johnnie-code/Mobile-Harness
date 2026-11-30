@@ -30,6 +30,7 @@ class IntegrationClient(private val vault: ApiKeyVault) {
         } finally { connection.disconnect() }
     }
     fun test(c: Connection): String {
+        if(c.kind in setOf("vercel","render","supabase","cloud")) { request(c,CloudIntegration.projects(c.kind)); return "Authenticated project-list request succeeded" }
         if(c.kind in setOf("github","gitlab","bitbucket")) { request(c,GitIntegration.listPath(c.kind)); return "Authenticated repository list request succeeded" }
         if(c.kind in setOf("openai","anthropic","agent")) return ProviderGateway(this).test(c)
         if(c.kind=="mcp") return "Discovered tools: " + McpClient(this).tools(c).toString()

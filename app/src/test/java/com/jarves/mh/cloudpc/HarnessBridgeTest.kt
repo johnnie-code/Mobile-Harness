@@ -30,7 +30,9 @@ class HarnessBridgeTest {
         assertEquals("2025-06-18",sent.last().getJSONObject("msg").getJSONObject("result").getString("protocolVersion"))
         b.receive(frame(call("tools/list"))); yield()
         assertEquals(100,sent.last().getJSONObject("msg").getJSONObject("result").getJSONArray("tools").length())
-        b.receive(frame(call("tools/call",JSONObject("""{"name":"tool.99","arguments":{},"_meta":{"progressToken":"p"}}""")))); yield()
+        sent.clear()
+        b.receive(frame(call("tools/call",JSONObject("""{"name":"tool.99","arguments":{},"_meta":{"progressToken":"p"}}"""))))
+        withTimeout(1000) { while(sent.none { it.optJSONObject("msg")?.has("id")==true }) yield() }
         assertFalse(sent.last().getJSONObject("msg").getJSONObject("result").getBoolean("isError"))
         assertEquals(2,sent.count {it.optJSONObject("msg")?.optString("method")=="notifications/progress"})
     }
@@ -59,6 +61,25 @@ class HarnessBridgeTest {
         val b=HarnessBridge(CapabilityRegistry(),this,{sent.add(it);true},{_,_->},{},{c,_->code=c})
         b.receive("é".repeat(524289)); assertEquals(1009,code)
         b.receive("""{"v":2,"type":"other"}"""); assertFalse(sent.last().getBoolean("fatal"))
+    }
+    @Test fun concurrencyLimitReturnsBusyAndReleasesRequests()=runBlocking {
+        val gate=CompletableDeferred<Unit>(); val r=CapabilityRegistry()
+        r.register(Capability("slow","test",CapabilityRegistry.schema(),execute={gate.await(); "ok"}))
+        val sent=mutableListOf<JSONObject>(); val b=HarnessBridge(r,this,{sent.add(it);true},{_,_->},{})
+        repeat(33) { id -> b.receive(frame(call("tools/call",JSONObject().put("name","slow")).put("id",id))) }
+        assertEquals(-32002,sent.single().getJSONObject("msg").getJSONObject("error").getInt("code"))
+        assertEquals(32,sent.single().getJSONObject("msg").getInt("id"))
+        gate.complete(Unit)
+        withTimeout(1000) { while(sent.count { it.getJSONObject("msg").has("result") }<32) yield() }
+    }
+    @Test fun knownToolFailureIsResultRatherThanTransportError()=runBlocking {
+        val r=CapabilityRegistry()
+        r.register(Capability("fails","test",CapabilityRegistry.schema(),execute={error("tool failed")}))
+        val sent=mutableListOf<JSONObject>(); val b=HarnessBridge(r,this,{sent.add(it);true},{_,_->},{})
+        b.receive(frame(call("tools/call",JSONObject().put("name","fails"))))
+        withTimeout(1000) { while(sent.none {it.getJSONObject("msg").has("result")}) yield() }
+        val msg=sent.last().getJSONObject("msg")
+        assertFalse(msg.has("error")); assertTrue(msg.getJSONObject("result").getBoolean("isError"))
     }
     @Test fun eventDedupIsPerSession() {
         val events=HarnessEvents()

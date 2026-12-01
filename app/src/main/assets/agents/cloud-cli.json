@@ -119,8 +119,8 @@
       "login_args": [],
       "tty": true,
       "desktop": true,
-      "state": "available",
-      "reason": "Keyless free models; optional provider keys inside the machine. Upstream in maintenance mode since 2026-11-18. Native installer avoids npm Bun dependency.",
+      "state": "unverified",
+      "reason": "Identity is kept unverified for the in-app harness catalog. Existing upstream install metadata is retained for review; no install or session launch is offered until verified.",
       "verified_at": "2026-12-01",
       "sources": [
         "https://github.com/Overbrilliant/ob-1/blob/main/README.md",

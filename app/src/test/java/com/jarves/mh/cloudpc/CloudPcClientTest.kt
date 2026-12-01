@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Base64
 import okhttp3.*
 import okhttp3.mockwebserver.*
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.*
@@ -61,6 +62,29 @@ class CloudPcClientTest {
                 socket.send(JSONObject().put("type","detach")); socket.close()
             }
         }
+    }
+    @Test fun automaticReconnectUsesTheOriginalSessionId() = kotlinx.coroutines.runBlocking {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onOpen(ws: WebSocket,response: Response) { ws.close(1012,"machine gateway restarted") }
+        }))
+        server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onOpen(ws: WebSocket,response: Response) { ws.send("""{"type":"connected","width":1,"height":1}""") }
+        }))
+        val resumed=kotlinx.coroutines.CompletableDeferred<Unit>()
+        val task=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            maintainPcSession(client,"desktop","resume-id",{if(it.optString("type")=="connected") resumed.complete(Unit)},{},{},10)
+        }
+        try {
+            kotlinx.coroutines.withTimeout(10000) { resumed.await() }
+            assertEquals("/cloudpc/desktop?session=resume-id",server.takeRequest().path)
+            assertEquals("/cloudpc/desktop?session=resume-id",server.takeRequest().path)
+        } finally { task.cancel(); task.join() }
+    }
+    @Test fun eventsResumeAtCursorAndKeepSessionAuth() {
+        server.enqueue(MockResponse().setHeader("Content-Type","text/event-stream").setBody("id: transition-4\ndata: {\"state\":\"degraded\",\"last_error\":\"desktop offline\"}\n\n"))
+        var active=true
+        client.events("transition-3",{active}) { id,event -> assertEquals("transition-4",id); assertEquals("degraded",event.getString("state")); active=false }
+        val request=server.takeRequest(); assertEquals("/cloudpc/events?since=transition-3",request.path); assertEquals("Bearer test-session-token",request.getHeader("Authorization"))
     }
     @Test fun rejectsInvalidFramebufferBounds() {
         val f=PcFramebuffer(); f.apply(JSONObject("""{"type":"connected","width":1,"height":1}"""))

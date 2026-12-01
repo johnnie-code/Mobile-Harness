@@ -36,6 +36,13 @@ class DeviceLedger internal constructor(private val root: File) {
     @Synchronized fun rows(key: String): List<JSONObject> = array(key).let { a ->
         (0 until a.length()).map { JSONObject(a.getJSONObject(it).toString()) }.reversed()
     }
+    /** Non-secret reconnect identifiers share the existing versioned atomic ledger. */
+    @Synchronized fun saveCloudPcSession(row: JSONObject) {
+        require(row.keys().asSequence().all { it in setOf("id","desktop","terminal","identity","event","job") })
+        require(row.toString().length<=4096)
+        data.put("cloudpc",JSONArray().put(JSONObject(row.toString())))
+        persist()
+    }
     private fun task(key: String) = array("tasks").let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.getString("key") == key }
             ?: error("Task not found")

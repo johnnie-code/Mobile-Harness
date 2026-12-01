@@ -29,6 +29,7 @@ import org.json.JSONObject
 @Composable fun CloudPcScreen(model: CloudPcModel = viewModel()) {
     val state by model.state.collectAsState()
     var tab by remember { mutableStateOf("Control") }
+    var confirmAction by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -40,7 +41,7 @@ import org.json.JSONObject
         }
         when(tab) {
             "Control" -> {
-                Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={model.action(action)}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
+                Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={if(action=="start") model.action(action) else confirmAction=action}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
                 listOf("machine_id","runner_id","ready_at","last_heartbeat","uptime","disk_use","last_error").forEach { key -> Text("${key.replace('_',' ')}: ${state.status.opt(key) ?: "Unavailable"}") }
                 val ssh=state.status.optJSONObject("ssh")
                 Text("SSH: ${ssh?.optString("user") ?: "Unavailable"}@${ssh?.optString("host") ?: "Unavailable"}:${ssh?.optInt("port",22) ?: 22}")
@@ -52,6 +53,7 @@ import org.json.JSONObject
             "Agent" -> AgentPanel(model,state)
         }
     }
+    if(confirmAction.isNotBlank()) AlertDialog(onDismissRequest={confirmAction=""},title={Text("${confirmAction.replaceFirstChar { it.uppercase() }} Cloud PC?")},text={Text("Running work and unsaved changes may be interrupted.")},confirmButton={TextButton(onClick={model.action(confirmAction);confirmAction=""}) { Text("Confirm") }},dismissButton={TextButton(onClick={confirmAction=""}) { Text("Cancel") }})
     if(state.desktop) Dialog(onDismissRequest=model::exitDesktop,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         DesktopSurface(state,model::desktop,model::exitDesktop)
     }
@@ -60,7 +62,7 @@ import org.json.JSONObject
 @Composable fun CloudPcPlay(state: PcState,onPlay: ()->Unit) {
     Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text(state.status.optString("state","unknown"),style=MaterialTheme.typography.titleLarge)
+            SuggestionChip(onClick={},label={Text("● "+state.status.optString("state","unknown"))})
             Text(state.connection)
             Button(onClick=onPlay,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
         }
@@ -86,8 +88,8 @@ import org.json.JSONObject
                     Button(onClick=exit) { Text("Exit desktop") }
                     OutlinedButton(onClick={controls=!controls}) { Text(if(controls) "Hide controls" else "Controls") }
                 }
+                Text(state.desktopConnection,color=androidx.compose.ui.graphics.Color.White)
                 if(controls) {
-                    Text(state.desktopConnection,color=androidx.compose.ui.graphics.Color.White)
                     Row {
                         TextButton(onClick={desktopView?.keyboard()}) { Text("Keyboard") }
                         TextButton(onClick={desktopView?.resetZoom()}) { Text("Fit") }
@@ -113,11 +115,18 @@ import org.json.JSONObject
 class DesktopView(context: android.content.Context,private val send: (JSONObject)->Unit): View(context) {
     var frame: android.graphics.Bitmap?=null
     private var zoom=1f
+    private var offsetX=0f; private var offsetY=0f
     private var fit=1f; private var left=0f; private var top=0f
     private var dragging=false; private var multi=false
     private var lastX=0f; private var lastY=0f
     private val scale=ScaleGestureDetector(context,object: ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScale(detector: ScaleGestureDetector): Boolean { zoom=(zoom*detector.scaleFactor).coerceIn(1f,4f); invalidate(); return true }
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            val previous=zoom; zoom=(zoom*detector.scaleFactor).coerceIn(1f,4f)
+            val ratio=zoom/previous
+            offsetX=(detector.focusX-width/2)-(detector.focusX-width/2-offsetX)*ratio
+            offsetY=(detector.focusY-height/2)-(detector.focusY-height/2-offsetY)*ratio
+            invalidate(); return true
+        }
     })
     private fun point(x: Float,y: Float): Pair<Int,Int> {
         val b=frame ?: return 0 to 0
@@ -135,7 +144,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     init { isFocusable=true; isFocusableInTouchMode=true; contentDescription="Cloud PC live desktop" }
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
-        frame?.let { b -> fit=minOf(width.toFloat()/b.width,height.toFloat()/b.height); left=(width-b.width*fit*zoom)/2; top=(height-b.height*fit*zoom)/2
+        frame?.let { b -> fit=minOf(width.toFloat()/b.width,height.toFloat()/b.height); offsetX=offsetX.coerceIn(-((b.width*fit*zoom-width)/2).coerceAtLeast(0f),((b.width*fit*zoom-width)/2).coerceAtLeast(0f)); offsetY=offsetY.coerceIn(-((b.height*fit*zoom-height)/2).coerceAtLeast(0f),((b.height*fit*zoom-height)/2).coerceAtLeast(0f)); left=(width-b.width*fit*zoom)/2+offsetX; top=(height-b.height*fit*zoom)/2+offsetY
             canvas.save(); canvas.translate(left,top); canvas.scale(fit*zoom,fit*zoom); canvas.drawBitmap(b,0f,0f,null); canvas.restore()
         }
     }
@@ -152,7 +161,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
         if(event.actionMasked==MotionEvent.ACTION_UP || event.actionMasked==MotionEvent.ACTION_CANCEL) { if(dragging) pointer(event.x,event.y,0); dragging=false }
         return true
     }
-    fun resetZoom() { zoom=1f; invalidate() }
+    fun resetZoom() { zoom=1f; offsetX=0f; offsetY=0f; invalidate() }
     fun keyboard() { requestFocus(); (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this,InputMethodManager.SHOW_IMPLICIT) }
     override fun onCheckIsTextEditor()=true
     private fun key(k: Int) { send(JSONObject().put("type","key").put("key",k).put("down",true)); send(JSONObject().put("type","key").put("key",k).put("down",false)) }
@@ -162,7 +171,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
         return object: BaseInputConnection(this,false) {
             override fun commitText(text: CharSequence?,newCursorPosition: Int): Boolean { text?.toString()?.codePoints()?.forEach { key(if(it<=255) it else 0x01000000 or it) }; return true }
             override fun deleteSurroundingText(beforeLength: Int,afterLength: Int): Boolean { repeat(beforeLength.coerceAtMost(100)) { key(0xff08) }; return true }
-            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean { val k=when(event.keyCode) { android.view.KeyEvent.KEYCODE_ENTER->0xff0d; android.view.KeyEvent.KEYCODE_DEL->0xff08; android.view.KeyEvent.KEYCODE_TAB->0xff09; else->event.unicodeChar }; if(k!=0) send(JSONObject().put("type","key").put("key",k).put("down",event.action==android.view.KeyEvent.ACTION_DOWN)); return true }
+            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean { val k=when(event.keyCode) { android.view.KeyEvent.KEYCODE_ENTER->0xff0d; android.view.KeyEvent.KEYCODE_DEL->0xff08; android.view.KeyEvent.KEYCODE_TAB->0xff09; android.view.KeyEvent.KEYCODE_ESCAPE->0xff1b; android.view.KeyEvent.KEYCODE_DPAD_LEFT->0xff51; android.view.KeyEvent.KEYCODE_DPAD_UP->0xff52; android.view.KeyEvent.KEYCODE_DPAD_RIGHT->0xff53; android.view.KeyEvent.KEYCODE_DPAD_DOWN->0xff54; android.view.KeyEvent.KEYCODE_CTRL_LEFT->0xffe3; android.view.KeyEvent.KEYCODE_ALT_LEFT->0xffe9; else->event.unicodeChar }; if(k!=0) send(JSONObject().put("type","key").put("key",k).put("down",event.action==android.view.KeyEvent.ACTION_DOWN)); return true }
         }
     }
 }
@@ -183,6 +192,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     LaunchedEffect(Unit) { while(true) { model.refreshJobs(); delay(2500) } }
     OutlinedTextField(cmd,{cmd=it},label={Text("Command")},modifier=Modifier.fillMaxWidth())
     OutlinedTextField(cwd,{cwd=it},label={Text("Working directory (optional)")},modifier=Modifier.fillMaxWidth())
+    Text("Commands run asynchronously with a maximum runtime of 60 minutes.",style=MaterialTheme.typography.bodySmall)
     Button(enabled=cmd.isNotBlank(),onClick={model.submit(cmd,cwd)}) { Text("Run on Cloud PC") }
     var jobId by remember { mutableStateOf("") }
     OutlinedTextField(jobId,{jobId=it},label={Text("Follow job ID")},modifier=Modifier.fillMaxWidth())

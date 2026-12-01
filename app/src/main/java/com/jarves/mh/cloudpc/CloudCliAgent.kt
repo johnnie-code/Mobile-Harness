@@ -33,7 +33,7 @@ class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, priva
             for(i in 0 until chunks.length()) { val c=chunks.getJSONObject(i);(if(c.getString("stream")=="stdout") out else err).append(c.getString("data")) }
             check(out.length+err.length<=1048576) { "Cloud CLI job $id output exceeds 1 MiB; inspect Agent jobs" }
             if(page.getString("state") in setOf("completed","failed","cancelled")) {
-                check(page.getString("state")=="completed" && page.optInt("exit_code",-1)==0) { "Cloud CLI job $id ${page.getString("state")}: ${err.takeLast(500)}" }
+                check(page.getString("state")=="completed" && page.optInt("exit_code",-1)==0) { "Cloud CLI job $id ${page.getString("state")}: ${err.toString().let { it.take(400)+it.takeLast(400) }}" }
                 return@withContext out.toString()
             }
             delay(500)
@@ -72,7 +72,7 @@ else:
         # Reprovision from the persistent journal after a runner reset if needed.
         args=entry.get('login_args',[]) if action in ('login','pty_login') else entry.get('launch',[])
         command=[str(binary)]+args
-        if not shutil.which('tmux'): raise RuntimeError('tmux is required for persistent CLI sessions; install tmux on the Cloud PC')
+        if not shutil.which('tmux',path=env['PATH']): raise RuntimeError('tmux is required for persistent CLI sessions; install tmux on the Cloud PC')
         name='mh-cli-'+entry['id']+('-login' if action in ('login','pty_login') else '')
         exists=subprocess.run(['tmux','has-session','-t',name],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if exists:
@@ -90,7 +90,7 @@ else:
             sockets=sorted(pathlib.Path('/tmp/.X11-unix').glob('X*'))
             if len(sockets)!=1: raise RuntimeError('Cannot identify shared desktop DISPLAY; server must export DISPLAY for agent jobs')
             env['DISPLAY']=':'+sockets[0].name[1:]
-        terminal=next((shutil.which(n) for n in ['xterm','x-terminal-emulator'] if shutil.which(n)),None)
+        terminal=next((shutil.which(n,path=env['PATH']) for n in ['xterm','x-terminal-emulator'] if shutil.which(n,path=env['PATH'])),None)
         if not terminal: raise RuntimeError('Desktop terminal missing; install xterm on the Cloud PC')
         log=open(root/'desktop.log','ab',buffering=0)
         p=subprocess.Popen([terminal,'-e','tmux','attach-session','-t',name],env=env,cwd=str(workspace),stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)

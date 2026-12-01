@@ -13,22 +13,60 @@ import java.io.RandomAccessFile
 import java.util.UUID
 
 /** Only adapters with an ARM64 guest launch check belong in the phone list. */
-data class PhoneCli(val id: String, val name: String, val description: String, val npm: String, val binary: String, val loginLabel: String) {
-    val executable get() = if(id=="crush") "/opt/mh-agents/crush/bin/crush" else "/opt/mh-agents/$id/node_modules/.bin/$binary"
+data class PhoneCli(val id: String, val name: String, val description: String, val npm: String, val binary: String, val loginLabel: String, val requiresKey: Boolean = true) {
+    val executable get() = when(id) {
+        "crush" -> "/opt/mh-agents/crush/bin/crush"
+        "opencode" -> "/opt/mh-agents/opencode/node_modules/@opencode/cli-linux-arm64/bin/opencode"
+        "kilo" -> "/opt/mh-agents/kilo/node_modules/@kilocode/cli-linux-arm64/bin/kilo"
+        "kiro" -> "/opt/mh-agents/kiro/kirocli/bin/kiro-cli"
+        "free-code" -> "/opt/mh-agents/free-code/venv/bin/free-code"
+        "alphacode" -> "/opt/mh-agents/alphacode/alphacode"
+        else -> "/opt/mh-agents/$id/node_modules/.bin/$binary"
+    }
     fun command(prompt: String): List<String> = when(id) {
         "crush" -> listOf(executable,"run","--quiet",prompt)
         "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model","claude-sonnet-4-6","--",prompt)
         "copilot" -> listOf(executable,"--allow-all","--stream","on","--silent","-p",prompt)
         "miii" -> listOf(executable,"--provider","anthropic","--model","claude-sonnet-4-6","--permission-mode","bypass","-p",prompt)
+        "opencode" -> listOf(executable,"run","--standalone","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
+        "kilo" -> listOf(executable,"--print-logs","run","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
+        "clai" -> listOf(executable,"--mode","agent","--yes","--provider","anthropic","--model","claude-sonnet-4-6",prompt)
+        "kiro" -> listOf(executable,"chat","--no-interactive","--trust-all-tools",prompt)
+        "free-code" -> listOf(executable,"-y","-p",prompt)
+        "alphacode" -> listOf(executable,"run","--no-update","--provider","anthropic-api","--model","claude-sonnet-4-6",prompt)
         else -> error("Unsupported phone adapter: $id")
     }
-    fun environment(secret: String) = mapOf((if(id=="copilot") "GH_TOKEN" else "ANTHROPIC_API_KEY") to secret, "NO_COLOR" to "1", "TERM" to "dumb")
+    fun environment(secret: String): Map<String,String> {
+        val key=when(id) {"copilot"->"GH_TOKEN";"kiro"->"KIRO_API_KEY";else->"ANTHROPIC_API_KEY"}
+        return mapOf("USER" to "root","LOGNAME" to "root","NO_COLOR" to "1", "TERM" to "dumb",
+            "NODE_EXTRA_CA_CERTS" to "/etc/ssl/certs/ca-certificates.crt", "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt") +
+            if(requiresKey) mapOf(key to secret) else emptyMap()
+    }
+    fun installationCommand(): String {
+        fun archive(url: String,sha: String,path: String,tarArgs: String="") =
+            "mkdir -p $path && curl -fL --retry 3 $url -o /tmp/mh-$id.tgz && echo '$sha  /tmp/mh-$id.tgz' | sha256sum -c - && tar -xzf /tmp/mh-$id.tgz -C $path $tarArgs && rm /tmp/mh-$id.tgz"
+        val install=when(id) {
+            "crush" -> archive("https://github.com/charmbracelet/crush/releases/download/v0.104.0/crush_0.104.0_Linux_arm64.tar.gz","f89ae37cb2dd525692c324f8c6010ff19e1fd11eddf9a0228677e0270b5cdbc0","/opt/mh-agents/crush/bin","--strip-components=1 crush_0.104.0_Linux_arm64/crush")
+            "kiro" -> archive("https://prod.download.cli.kiro.dev/stable/3.8.0/kirocli-aarch64-linux-musl.tar.gz","e83e9e93b456f0e80cb7e7c0def7f6ef80bdb6687faa0fed0988577e6e90c353","/opt/mh-agents/kiro")
+            "alphacode" -> archive("https://github.com/dragonked2/alphacode/releases/download/v1.1.28/alphacode-linux-musl-aarch64.tar.gz","e7afe68dbf86d15a8b1335464cdba6b006f909968b7661ab1eeddd131c9456b1","/opt/mh-agents/alphacode")
+            "free-code" -> archive("https://github.com/astral-sh/uv/releases/download/0.9.11/uv-aarch64-unknown-linux-musl.tar.gz","26b33bb65714247dd865216e71c5528030c85c6de9ce06172152158ed7add70c","/opt/mh-agents/uv") +
+                " && /opt/mh-agents/uv/uv-aarch64-unknown-linux-musl/uv python install 3.12.12 --native-tls && /opt/mh-agents/uv/uv-aarch64-unknown-linux-musl/uv venv --python 3.12.12 /opt/mh-agents/free-code/venv && /opt/mh-agents/uv/uv-aarch64-unknown-linux-musl/uv pip install --native-tls --python /opt/mh-agents/free-code/venv/bin/python freeai-code==0.3.1"
+            else -> "CLAI_NO_BUN_AUTO_INSTALL=1 npm install --prefix /opt/mh-agents/$id --no-audit --no-fund $npm"
+        }
+        return "$install && $executable --version"
+    }
 }
 object PhoneClis {
     val all = listOf(
         PhoneCli("pi","Pi","Coding agent with read, edit and shell tools","@earendil-works/pi-coding-agent@1.7.0","pi","Anthropic sign-in key"),
         PhoneCli("crush","Crush","Charm coding agent in your phone workspace","0.104.0","crush","Anthropic sign-in key"),
         PhoneCli("copilot","Copilot CLI","GitHub's coding agent on this phone","@github/copilot@1.0.117","copilot","GitHub Copilot access token"),
+        PhoneCli("opencode","OpenCode","Code, edit and run tasks locally","@opencode/cli@2.4.3","opencode","Anthropic sign-in key"),
+        PhoneCli("kilo","Kilo","Local coding with streamed tools","@kilocode/cli@7.8.40","kilo","Anthropic sign-in key"),
+        PhoneCli("alphacode","AlphaCode","Local workspace coding agent","1.1.28","alphacode","Anthropic sign-in key"),
+        PhoneCli("clai","Clai","Coding and security agent","@pentoshi/clai@5.10.1","clai","Anthropic sign-in key"),
+        PhoneCli("kiro","Kiro","AWS coding agent on this phone","3.8.0","kiro-cli","Kiro API key"),
+        PhoneCli("free-code","Free-code","Free.ai coding tasks, no key required","0.3.1","free-code","",requiresKey=false),
         PhoneCli("miii","Miii","Coding agent running in your phone workspace","miii-agent@3.14.1","miii","Anthropic sign-in key"),
     )
 }
@@ -61,9 +99,8 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         val rt=installer.installedRuntime()
         progress("Installing ${cli.name} on this phone…")
         val log=File(context.cacheDir,"install-${cli.id}.log")
-        val command=if(cli.id=="crush") "mkdir -p /opt/mh-agents/crush/bin && curl -fL --retry 3 https://github.com/charmbracelet/crush/releases/download/v0.104.0/crush_0.104.0_Linux_arm64.tar.gz -o /tmp/mh-crush.tar.gz && echo 'f89ae37cb2dd525692c324f8c6010ff19e1fd11eddf9a0228677e0270b5cdbc0  /tmp/mh-crush.tar.gz' | sha256sum -c - && tar -xzf /tmp/mh-crush.tar.gz -C /opt/mh-agents/crush/bin --strip-components=1 crush_0.104.0_Linux_arm64/crush && rm /tmp/mh-crush.tar.gz && ${cli.executable} --version"
-            else "npm install --prefix /opt/mh-agents/${cli.id} --no-audit --no-fund ${cli.npm} && ${cli.executable} --version"
-        val p=installer.process(rt.proot,rt.rootfs,File(context.filesDir,"agent-setup"),emptyMap(),listOf("/bin/bash","-lc",command),outputFile=log,emulateHardLinks=false)
+        val command=cli.installationCommand()
+        val p=installer.process(rt.proot,rt.rootfs,File(context.filesDir,"agent-setup"),cli.environment("").filterKeys { it !in setOf("GH_TOKEN","KIRO_API_KEY","ANTHROPIC_API_KEY") },listOf("/bin/bash","-lc",command),outputFile=log,emulateHardLinks=false)
         try {
             withTimeout(600_000) { while(p.isAlive) delay(250) }
             check(p.waitFor()==0) { "${cli.name} installation failed: ${log.readText().takeLast(1800)}" }
@@ -77,7 +114,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         var completed=false
         try {
             check(installed()) { "${cli.name} is still installing. Return to Agents to retry installation." }
-            val key=secret().orEmpty(); check(key.isNotBlank()) { "Sign in above before starting ${cli.name}." }
+            val key=secret().orEmpty(); check(!cli.requiresKey || key.isNotBlank()) { "Sign in above before starting ${cli.name}." }
             ContextCompat.startForegroundService(context,Intent(context,RuntimeExecutionService::class.java).setAction(RuntimeExecutionService.ACTION_START).putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME,cli.name))
             RuntimeTaskController.stopAction={ stopped=true; process?.destroyForcibly() }
             val workspace=checkpoints.ensureWorkspace(projectId)
@@ -126,7 +163,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         id
     }
     private fun redact(text: String,key: String): String {
-        var safe=text.replace(key,"[redacted]")
+        var safe=if(key.isNotBlank()) text.replace(key,"[redacted]") else text
         AgentToolAccess.environment(context,cli.id).values.forEach { if(it.isNotBlank()) safe=safe.replace(it,"[redacted]") }
         return safe
     }
@@ -139,14 +176,22 @@ internal class PhoneCliOutputDecoder(private val agent: String,private val sessi
     private var pending=""
     var failure: String?=null; private set
     fun feed(text: String,final: Boolean=false): List<RuntimeEvent> {
-        if(agent!="pi") return if(text.isBlank()) emptyList() else listOf(RuntimeEvent.AssistantDelta(session,text))
+        if(agent !in setOf("pi","opencode","kilo")) return if(text.isBlank()) emptyList() else listOf(RuntimeEvent.AssistantDelta(session,text))
         pending+=text
         val result=mutableListOf<RuntimeEvent>()
         while('\n' in pending || (final && pending.isNotEmpty())) {
             val end=pending.indexOf('\n').let { if(it<0) pending.length else it }
             val line=pending.take(end); pending=pending.drop((end+1).coerceAtMost(pending.length))
             val obj=runCatching { org.json.JSONObject(line) }.getOrNull()
-            if(obj==null) { if(line.isNotBlank()) result+=RuntimeEvent.RuntimeLog(session,"Pi",line.take(4096)); continue }
+            if(obj==null) { if(line.isNotBlank()) result+=RuntimeEvent.RuntimeLog(session,agent,line.take(4096)); continue }
+            if(agent in setOf("opencode","kilo")) {
+                when(obj.optString("type")) {
+                    "text" -> obj.optJSONObject("part")?.optString("text")?.takeIf {it.isNotEmpty()}?.let {result+=RuntimeEvent.AssistantDelta(session,it)}
+                    "error" -> failure=obj.optJSONObject("error")?.let { it.optString("message").ifBlank { it.optJSONObject("data")?.optString("message").orEmpty() } }?.ifBlank {null} ?: "Agent request failed"
+                    "tool_use" -> obj.optJSONObject("part")?.let {part->result+=RuntimeEvent.ToolStarted(session,part.optString("tool"),part.optJSONObject("state")?.optJSONObject("input")?.toString().orEmpty().take(2000))}
+                }
+                continue
+            }
             when(obj.optString("type")) {
                 "message_update" -> obj.optJSONObject("assistantMessageEvent")?.let { event ->
                     if(event.optString("type")=="text_delta") result+=RuntimeEvent.AssistantDelta(session,event.optString("delta"))
@@ -158,7 +203,7 @@ internal class PhoneCliOutputDecoder(private val agent: String,private val sessi
                 "tool_execution_end" -> result+=RuntimeEvent.ToolCompleted(session,obj.optString("toolName"),if(obj.optBoolean("isError")) "Tool failed" else "Completed")
             }
         }
-        check(pending.length<1_048_576) { "Pi output frame exceeds limit" }
+        check(pending.length<1_048_576) { "Agent output frame exceeds limit" }
         return result
     }
 }

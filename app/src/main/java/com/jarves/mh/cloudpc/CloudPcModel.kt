@@ -15,6 +15,7 @@ import java.util.UUID
 data class PcState(
     val status: JSONObject = JSONObject().put("state","unknown"), val connection: String = "Not connected",
     val serverUrl: String = "", val reachability: String = "Checking", val actionResult: String = "", val needsKey: Boolean = false,
+    val actionStage: Int = 0, val actionBusy: Boolean = false,
     val error: String = "", val desktop: Boolean = false, val image: Bitmap? = null,
     val desktopConnection: String = "Not connected", val terminalConnection: String = "Detached",
     val terminal: String = "", val clipboard: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
@@ -67,12 +68,12 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     } }
     fun saveConnection(url: String,key: String) { settings.endpoint=url; if(key.isNotBlank()) settings.saveToken(key); update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken(),reachability="Checking") } }
     fun action(action: String)=viewModelScope.launch {
-        update { it.copy(actionResult="Requesting $action…",error="") }
+        update { it.copy(actionResult="Requesting $action…",error="",actionStage=1,actionBusy=true) }
         try {
             val result=withContext(Dispatchers.IO) { api.control(action) }
-            update { it.copy(actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
+            update { it.copy(actionStage=2,actionBusy=false,actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
         } catch(e: CancellationException) { throw e }
-        catch(e: Exception) { update { it.copy(actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
+        catch(e: Exception) { update { it.copy(actionStage=2,actionBusy=false,actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
     }
     fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
     fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }

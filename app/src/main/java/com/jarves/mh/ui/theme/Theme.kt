@@ -33,6 +33,8 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFDDCC),
     secondary = PocketBlue,
     onSecondary = Color(0xFF001F58),
+    secondaryContainer = Color(0xFF29231F),
+    onSecondaryContainer = Color(0xFFE6D8CF),
     tertiary = PocketGreen,
     onTertiary = Color(0xFF00391E),
     background = PocketBackground,
@@ -43,7 +45,7 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHigh = Color(0xFF252E3A),
     onSurface = Color(0xFFE6EDF3),
     surfaceVariant = PocketSurfaceVariant,
-    onSurfaceVariant = Color(0xFF9AA0A6),
+    onSurfaceVariant = Color(0xFFABB3C0),
     outline = PocketOutline,
     outlineVariant = Color(0xFF333B4A),
 )
@@ -55,6 +57,8 @@ private val LightColors = lightColorScheme(
     onPrimaryContainer = Color(0xFF451A08),
     secondary = Color(0xFF3366CC),
     onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF0E7E0),
+    onSecondaryContainer = Color(0xFF42332B),
     tertiary = Color(0xFF187546),
     onTertiary = Color(0xFFFFFFFF),
     background = Color(0xFFF6F8FA),
@@ -103,7 +107,7 @@ fun PocketTheme(themeMode: AppThemeMode = AppThemeMode.SYSTEM, content: @Composa
             labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
             labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
         ),
-        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp)),
+        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)),
         content = content,
     )
 }

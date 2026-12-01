@@ -23,7 +23,7 @@ import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.ui.LocaleHelper
 import com.jarves.mh.ui.MainViewModel
 import com.jarves.mh.ui.PocketDevApp
-import com.jarves.mh.ui.theme.PocketTheme
+import com.jarves.mh.ui.KageTheme
 
 class MainActivity : ComponentActivity() {
     private var appliedLanguageCode: String? = null
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides layoutDirection,
                 LocalActivityResultRegistryOwner provides this,
             ) {
-                PocketTheme(themeMode = state.themeMode) {
+                KageTheme(mode = state.themeMode) {
                     PocketDevApp(vm)
                 }
             }

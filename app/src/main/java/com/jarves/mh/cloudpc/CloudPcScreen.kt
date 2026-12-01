@@ -1,5 +1,7 @@
 package com.jarves.mh.cloudpc
 
+import androidx.compose.ui.Alignment
+
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.GestureDetector
@@ -29,21 +31,40 @@ import org.json.JSONObject
 @Composable fun CloudPcScreen(model: CloudPcModel = viewModel(), initialTab: String = "Control", initialCli: String = "freebuff") {
     val state by model.state.collectAsState()
     var tab by remember { mutableStateOf(initialTab) }
+    var showLogs by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("Cloud PC",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
+            TextButton(onClick={showLogs=true}) {Text("Logs")}
+        }
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
         CloudPcConnection(model, state)
         CloudPcPlay(state) { if(state.status.optString("state") in setOf("ready","running")) model.openDesktop() else model.action("start") }
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
-                Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={if(action=="start") model.action(action) else confirmAction=action}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
-                listOf("machine_id","runner_id","ready_at","last_heartbeat","uptime","disk_use","last_error").forEach { key -> Text("${key.replace('_',' ')}: ${state.status.opt(key) ?: "Unavailable"}") }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={model.action("start")},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Start")}
+                    OutlinedButton(onClick={confirmAction="stop"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Stop")}
+                    OutlinedButton(onClick={confirmAction="restart"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Restart")}
+                }
+                if(state.actionStage>0) {
+                    LinearProgressIndicator(progress={state.actionStage/2f},modifier=Modifier.fillMaxWidth())
+                    Text(if(state.actionBusy)"Request sent · awaiting response" else "Server response received",style=MaterialTheme.typography.labelSmall)
+                }
+                com.jarves.mh.ui.SettingsSection("Machine", "Live server status") {
+                    (listOf("state","uptime","disk_use","last_heartbeat","last_error") + listOf("cpu_count","memory_total","disk_total").filter {state.status.has(it)}).forEach { key ->
+                        Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                            Text(key.replace('_',' ').replaceFirstChar {it.uppercase()},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+                            Text(state.status.opt(key)?.toString() ?: "—",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                        }
+                    }
+                }
                 Text("SSH uses the Cloud PC control-plane tunnel; no direct host/port is available. See SSH for server support and key-only access.")
                 Text("Leaving the desktop keeps your machine and agents running.",style=MaterialTheme.typography.bodySmall)
             }
@@ -55,6 +76,10 @@ import org.json.JSONObject
             "SSH" -> SshPanel(state.status)
         }
     }
+    if(showLogs)com.jarves.mh.ui.KageSheet(onDismiss={showLogs=false}) {
+        Text("Connection & logs",style=MaterialTheme.typography.titleLarge)
+        SelectionContainer {Text(listOf(state.serverUrl,state.connection,state.actionResult,state.error,state.log.ifBlank {"No session logs yet."},state.status.toString(2)).filter {it.isNotBlank()}.joinToString("\n\n"),modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),style=MaterialTheme.typography.bodySmall)}
+    }
     if(confirmAction.isNotBlank()) AlertDialog(onDismissRequest={confirmAction=""},title={Text("${confirmAction.replaceFirstChar { it.uppercase() }} Cloud PC?")},text={Text("Running work and unsaved changes may be interrupted.")},confirmButton={TextButton(onClick={model.action(confirmAction);confirmAction=""}) { Text("Confirm") }},dismissButton={TextButton(onClick={confirmAction=""}) { Text("Cancel") }})
     if(state.desktop) Dialog(onDismissRequest=model::exitDesktop,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         DesktopSurface(state,model::desktop,model::exitDesktop)
@@ -64,9 +89,9 @@ import org.json.JSONObject
 @Composable fun CloudPcPlay(state: PcState,onPlay: ()->Unit) {
     Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            SuggestionChip(onClick={},label={Text("● "+state.status.optString("state","unknown"))})
+            com.jarves.mh.ui.KageChip(state.status.optString("state","unknown"))
             Text(state.connection)
-            Button(onClick=onPlay,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
+            FilledTonalButton(onClick=onPlay,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
         }
     }
 }

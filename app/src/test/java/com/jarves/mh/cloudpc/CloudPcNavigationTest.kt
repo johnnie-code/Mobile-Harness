@@ -21,7 +21,7 @@ class CloudPcNavigationTest {
             if(open) DesktopSurface(state,{sent.add(it)},{open=false})
             else CloudPcPlay(state,{open=true})
         } }
-        compose.onNodeWithText("● failed:OFFLINE").assertExists()
+        compose.onNodeWithText("failed:OFFLINE").assertExists()
         compose.onNodeWithText("▶  Play · Open desktop").performClick()
         compose.onNodeWithTag("desktop-surface").assertExists()
         compose.onNodeWithText("Disconnected: OFFLINE").assertExists()

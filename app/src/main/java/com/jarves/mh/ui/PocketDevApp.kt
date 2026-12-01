@@ -1,5 +1,6 @@
 package com.jarves.mh.ui
 
+import androidx.compose.material.icons.filled.Menu
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Intent
@@ -285,7 +286,7 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ExtendedFloatingActionButton
 
-private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVector) {
+internal enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVector) {
     PROJECTS(R.string.tab_projects, Icons.Default.Folder),
     AGENT(R.string.tab_agent, Icons.Default.SmartToy),
     NEX(R.string.nav_nex, Icons.Default.AutoAwesome),
@@ -409,9 +410,16 @@ fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProje
             onSwitchChat = viewModel::switchReadOnlyChat,
             onContinueHere = viewModel::activateReadOnlyProject,
         )
-        state.activeProject != null && state.workspaceVisible -> WorkspaceScreen(
+        else -> KageHome(state, viewModel, projectsListState) { WorkspaceDestination(state, viewModel) }
+
+    }
+}
+
+@Composable
+internal fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
+    WorkspaceScreen(
             state = state,
-            onBack = viewModel::closeProject,
+            onBack = LocalKageNavigation.current.openDrawer,
             onSend = viewModel::sendPrompt,
             onStop = viewModel::stopTask,
             onSteerFollowUp = viewModel::steerQueuedFollowUp,
@@ -476,8 +484,6 @@ fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProje
             sessionHeader = { AgentSessionAccess(state, viewModel) },
             onInstallAndroidTools = { viewModel.installDevStack(DevStack.ANDROID) },
         )
-        else -> RootScreenHost(state, viewModel, projectsListState)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2478,14 +2484,17 @@ private fun formatMegabytes(bytes: Long): String = "%.1f MB".format(bytes / 1_04
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RootScreenHost(
+internal fun RootScreenHost(
     state: AppUiState,
     viewModel: MainViewModel,
     projectsListState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+    initialDestination: RootScreen = RootScreen.PROJECTS,
+    embedded: Boolean = false,
 ) {
+    val kageNavigation = LocalKageNavigation.current
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var screen by rememberSaveable { mutableStateOf(RootScreen.PROJECTS) }
+    var screen by rememberSaveable(initialDestination) { mutableStateOf(initialDestination) }
     var showQuickTerminal by rememberSaveable { mutableStateOf(false) }
     var openBackup by rememberSaveable { mutableStateOf(false) }
 
@@ -2509,14 +2518,14 @@ private fun RootScreenHost(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!keyboardVisible) FloatingPillNavigation(
+            if (!embedded && !keyboardVisible) FloatingPillNavigation(
                 items = RootScreen.entries.map { PillDestination(stringResource(it.labelRes), it.icon) },
                 selectedIndex = screen.ordinal,
                 onSelect = { screen = RootScreen.entries[it] },
             )
         },
         floatingActionButton = {
-            if (screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
+            if (!embedded && screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
                 ExtendedFloatingActionButton(
                     onClick = { showQuickTerminal = true },
                     icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
@@ -2538,8 +2547,8 @@ private fun RootScreenHost(
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,
-                    onOpen = viewModel::openProject,
-                    onCreate = viewModel::createProject,
+                    onOpen = {viewModel.openProject(it);kageNavigation.showChat()},
+                    onCreate = {viewModel.createProject(it);kageNavigation.showChat()},
                     onCreateAndroid = viewModel::createAndroidProject,
                     onCreateQuickProject = viewModel::createQuickProject,
                     onImportZip = viewModel::importZipProject,
@@ -2561,7 +2570,8 @@ private fun RootScreenHost(
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
                 )
-                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::openAgent)
+                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::selectChatAgent,
+                    onProjects={kageNavigation.openChat()},setup={AgentSessionAccess(state,viewModel)})
                 RootScreen.SETTINGS -> AppWideSettings(state, viewModel)
             }
         }
@@ -3561,7 +3571,8 @@ private fun ProjectsScreen(
     onToggleTheme: () -> Unit,
     onInstallUpdate: () -> Unit,
 ) {
-    var showCreate by rememberSaveable { mutableStateOf(false) }
+    val kageNavigation=LocalKageNavigation.current
+    var showCreate by rememberSaveable { mutableStateOf(kageNavigation.newProject) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
     var showGitDialog by rememberSaveable { mutableStateOf(false) }
     var showGitHubDialog by rememberSaveable { mutableStateOf(false) }
@@ -3584,7 +3595,7 @@ private fun ProjectsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier,
                 title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text("kage", fontWeight = FontWeight.Bold) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -3593,7 +3604,7 @@ private fun ProjectsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -3780,71 +3791,20 @@ private fun ProjectsScreen(
             }
         }
     }
-    if (showCreate) AlertDialog(
-        onDismissRequest = { showCreate = false },
-        title = { Text(stringResource(R.string.an_create_project)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ws_project_name)) }, singleLine = true)
-                Text(stringResource(R.string.project_type), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(
-                        onClick = { androidTemplate = null },
-                        label = { Text(stringResource(R.string.project_type_general)) },
-                        leadingIcon = { if (androidTemplate == null) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.COMPOSE },
-                        label = { Text(stringResource(R.string.project_type_compose)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.COMPOSE) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.XML },
-                        label = { Text(stringResource(R.string.project_type_xml)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.XML) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                }
-                Text(
-                    stringResource(
-                        when (androidTemplate) {
-                            AndroidTemplate.COMPOSE -> R.string.project_type_compose_desc
-                            AndroidTemplate.XML -> R.string.project_type_xml_desc
-                            null -> R.string.project_type_general_desc
-                        },
-                    ),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (androidTemplate != null) {
-                    Text(
-                        stringResource(R.string.an_template_info, 28, 36),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (name.isNotBlank()) {
-                    Text(
-                        stringResource(R.string.ws_terminal_folder, "/workspace/${projectSlug(name)}"),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    if (showCreate) ModalBottomSheet(onDismissRequest={showCreate=false},containerColor=MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.an_create_project),style=MaterialTheme.typography.titleLarge)
+            OutlinedTextField(name,{name=it},label={Text(stringResource(R.string.ws_project_name))},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            Text(stringResource(R.string.project_type),style=MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=androidTemplate==null,onClick={androidTemplate=null},label={Text(stringResource(R.string.project_type_general))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.COMPOSE,onClick={androidTemplate=AndroidTemplate.COMPOSE},label={Text(stringResource(R.string.project_type_compose))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.XML,onClick={androidTemplate=AndroidTemplate.XML},label={Text(stringResource(R.string.project_type_xml))})
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    androidTemplate?.let { onCreateAndroid(name, it) } ?: onCreate(name)
-                    showCreate = false
-                    name = ""
-                    androidTemplate = null
-                },
-                enabled = name.isNotBlank(),
-            ) { Text(stringResource(R.string.ws_create)) }
-        },
-        dismissButton = { TextButton(onClick = { showCreate = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
+            Text(stringResource(when(androidTemplate) {AndroidTemplate.COMPOSE->R.string.project_type_compose_desc;AndroidTemplate.XML->R.string.project_type_xml_desc;null->R.string.project_type_general_desc}),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick={androidTemplate?.let {onCreateAndroid(name,it)} ?: onCreate(name);showCreate=false;name="";androidTemplate=null},enabled=name.isNotBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(stringResource(R.string.ws_create))}
+        }
+    }
     if (showGitDialog) AlertDialog(
         onDismissRequest = { if (!state.gitCloneRunning) showGitDialog = false },
         icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
@@ -4138,7 +4098,7 @@ private fun ProjectCard(
     var showRename by rememberSaveable(project.id) { mutableStateOf(false) }
     var showDelete by rememberSaveable(project.id) { mutableStateOf(false) }
     var renameText by rememberSaveable(project.id) { mutableStateOf(project.name) }
-    Card(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onOpen() }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onOpen() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(
@@ -4180,7 +4140,7 @@ private fun ProjectCard(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                 )
-                Text("/workspace/${project.slug}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(4.dp))
                 Text("${project.language} · ${project.localizedUpdatedAt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Box {
@@ -4410,6 +4370,7 @@ private fun WorkspaceScreen(
             },
         )
     }
+    val kageNavigation = LocalKageNavigation.current
     val context = LocalContext.current
     val isAndroidProject = state.androidProjectDetected
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -4622,12 +4583,12 @@ private fun WorkspaceScreen(
                 title = {
                     Column(Modifier.fillMaxWidth()) {
                         Text(
-                            state.activeProject?.name.orEmpty(),
+                            kageNavigation.title.ifBlank { activeChat?.title ?: "New chat" },
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.combinedClickable(
-                                onClick = {},
+                                onClick = kageNavigation.rename,
                                 onLongClick = {
                                     Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
                                 },
@@ -4643,7 +4604,7 @@ private fun WorkspaceScreen(
                         )
                     }
                 },
-                navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
+                navigationIcon = { IconButton(onClick = kageNavigation.openDrawer) { Icon(Icons.Default.Menu, "Open history") } },
                 actions = {
                     if (isAndroidProject) {
                         IconButton(
@@ -4654,22 +4615,22 @@ private fun WorkspaceScreen(
                             else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
                         }
                     }
-                    IconButton(onClick = { showChats = true }) { Icon(Icons.Default.History, stringResource(R.string.ws_project_chats)) }
+                    KageAgentMark(kageNavigation.agentId,28)
+                    IconButton(onClick = kageNavigation.search) { Icon(Icons.Default.Search, "Search everything") }
+                    var toolsOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick={toolsOpen=true}) { Icon(Icons.Default.MoreVert,"Chat and project actions") }
+                        DropdownMenu(expanded=toolsOpen,onDismissRequest={toolsOpen=false}) {
+                            DropdownMenuItem(text={Text("Rename chat")},onClick={toolsOpen=false;kageNavigation.rename()})
+                            DropdownMenuItem(text={Text("Pin / unpin chat")},onClick={toolsOpen=false;kageNavigation.pin()})
+                            DropdownMenuItem(text={Text("Projects")},onClick={toolsOpen=false;kageNavigation.projects()})
+                            WorkspaceTab.entries.forEach { tab -> DropdownMenuItem(text={Text(stringResource(tab.labelRes))},onClick={toolsOpen=false;selectedTab=tab;if(tab==WorkspaceTab.FILES)onRefreshFiles();if(tab==WorkspaceTab.TERMINAL)onTerminalOpened()}) }
+                            DropdownMenuItem(text={Text("Delete chat",color=MaterialTheme.colorScheme.error)},onClick={toolsOpen=false;kageNavigation.delete()})
+                        }
+                    }
                     if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        bottomBar = {
-            if (!keyboardVisible) FloatingPillNavigation(
-                items = WorkspaceTab.entries.map { PillDestination(stringResource(it.labelRes), it.icon) },
-                selectedIndex = WorkspaceTab.entries.indexOf(selectedTab).coerceAtLeast(0),
-                onSelect = { index ->
-                    val tab = WorkspaceTab.entries[index]
-                    selectedTab = tab
-                    if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                    if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                },
             )
         },
     ) { padding ->
@@ -5865,7 +5826,7 @@ private fun FilesTab(
     val hasSelection = files.any { !it.isDirectory && exportSelection.includes(it.path) } ||
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
 
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -6186,7 +6147,7 @@ private fun createCameraPhotoUri(context: Context): Uri {
 }
 
 @Composable
-private fun ChatTab(
+internal fun ChatTab(
     messages: List<ChatMessage>,
     approval: ToolRequest?,
     liveProcess: List<ActivityItem>,
@@ -6220,7 +6181,12 @@ private fun ChatTab(
         view.keepScreenOn = isRunning
         onDispose { view.keepScreenOn = false }
     }
-    var prompt by rememberSaveable { mutableStateOf("") }
+    val kageNavigation = LocalKageNavigation.current
+    val draftContext = LocalContext.current
+    val draftStore = remember(draftContext) { com.jarves.mh.data.ChatHistoryStore(draftContext) }
+    var prompt by rememberSaveable(kageNavigation.chatKey) { mutableStateOf(draftStore.text(kageNavigation.chatKey,"draft")) }
+    LaunchedEffect(prompt,kageNavigation.chatKey) { draftStore.put(kageNavigation.chatKey,"draft",prompt) }
+    val visibleMessages=remember(messages) {messages.filterNot {it.text=="Hi! Tell me what you want to build or change."}}
     val chatScope = rememberCoroutineScope()
     // True while the newest item (message, live panel, or approval card) is on screen.
     val readerAtBottom by remember {
@@ -6237,7 +6203,15 @@ private fun ChatTab(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(messages, key = { it.id }) { message ->
+                if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
+                    item(key="greeting") { KageChatGreeting(kageNavigation.agentName,kageNavigation.agentId) { prompt=it } }
+                }
+                itemsIndexed(visibleMessages, key = { _,it -> it.id }) { index,message ->
+                    val previous=visibleMessages.getOrNull(index-1)
+                    val date=message.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    if(previous==null || previous.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()!=date) {
+                        Text(date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                     if (message.workItems.isNotEmpty()) {
                         WorkBlockCard(message)
                     } else {
@@ -6255,6 +6229,8 @@ private fun ChatTab(
                         )
                     }
                 }
+                if(isRunning) item(key="streaming-control") {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {Text("Working ▍",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton(onClick=onStop) {Text("Stop")}}}
+                if(!isRunning && messages.lastOrNull()?.workItems?.any {it.title=="Task stopped"}==true) item(key="retry-failure") {OutlinedButton(onClick={messages.lastOrNull {it.fromUser}?.let(kageNavigation.retry)},modifier=Modifier.fillMaxWidth()) {Text("Retry last request")}}
                 approval?.let { request -> item { ApprovalCard(request, onApproval) } }
             }
             if (!readerAtBottom) {
@@ -6378,6 +6354,8 @@ private fun ChatTab(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Column {
+                    KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -6389,7 +6367,7 @@ private fun ChatTab(
                             IconButton(
                                 onClick = { attachMenuOpen = true },
                                 enabled = pendingAttachments.size < 5,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AttachFile,
@@ -6414,7 +6392,8 @@ private fun ChatTab(
 
                         BasicTextField(
                             value = prompt,
-                            onValueChange = { prompt = it },
+                            maxLines = 6,
+                            onValueChange = { prompt = it; draftStore.put(kageNavigation.chatKey,"draft",it) },
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 4.dp, vertical = 10.dp)
@@ -6445,7 +6424,7 @@ private fun ChatTab(
                         if (isRunning) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .background(
                                         color = MaterialTheme.colorScheme.error,
                                         shape = CircleShape,
@@ -6465,7 +6444,7 @@ private fun ChatTab(
                         if (!isRunning || canSend) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .background(
                                         color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         shape = CircleShape,
@@ -6493,6 +6472,7 @@ private fun ChatTab(
                 }
             }
         }
+    }
     }
 }
 
@@ -6926,6 +6906,7 @@ private fun formatDuration(totalSeconds: Long): String = when {
     else -> stringResource(R.string.ws_duration_s, totalSeconds)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Unit, onOpenAttachment: (ChatAttachment) -> Unit) {
     val displayedText = if (!message.fromUser && message.text == "Hi! Tell me what you want to build or change.") {
@@ -6933,25 +6914,32 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     } else {
         message.text
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+    val nav=LocalKageNavigation.current
+    val clipboard=LocalClipboardManager.current
+    val context=LocalContext.current
+    var actions by remember {mutableStateOf(false)}
+    Column {
+    if(!message.fromUser) Row(Modifier.padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {KageAgentMark(nav.agentId,28);Text(nav.agentName,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick={},onLongClick={actions=true}), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(if (message.fromUser) .82f else .92f),
+            shape = RoundedCornerShape(topStart=16.dp,topEnd=16.dp,bottomStart=if(message.fromUser) 16.dp else 4.dp,bottomEnd=if(message.fromUser) 4.dp else 16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp,if(message.fromUser) MaterialTheme.colorScheme.primary.copy(alpha=.18f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f)),
+            modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
         ) {
             Column(Modifier.padding(top = 12.dp)) {
-                SelectionContainer {
+                Box {
                     if (message.fromUser) {
                         Text(
                             text = message.text,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )
@@ -6979,6 +6967,14 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
             }
         }
     }
+    DropdownMenu(expanded=actions,onDismissRequest={actions=false}) {
+        DropdownMenuItem(text={Text(message.createdAt.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MMM d · HH:mm")))},enabled=false,onClick={})
+        DropdownMenuItem(text={Text("Copy")},onClick={clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text));actions=false})
+        DropdownMenuItem(text={Text("Share")},onClick={actions=false;context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,message.text),"Share message"))})
+        DropdownMenuItem(text={Text(if(message.fromUser)"Retry" else "Regenerate")},onClick={actions=false;nav.retry(message)})
+    }
+    }
+
 }
 
 @Composable
@@ -7033,7 +7029,7 @@ private fun ApprovalCard(request: ToolRequest, onApproval: (Boolean) -> Unit) {
 
 @Composable
 private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ws_project_files), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -7083,7 +7079,7 @@ private fun ChangesTab(
     onKeepFile: (String) -> Unit,
 ) {
     var expandedPath by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),

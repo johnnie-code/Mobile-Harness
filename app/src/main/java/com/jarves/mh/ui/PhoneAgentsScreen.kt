@@ -1,6 +1,22 @@
 package com.jarves.mh.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,47 +36,103 @@ val phoneBuiltIns = listOf(
     com.jarves.mh.model.AgentKind.POCKETFORGE,
 )
 
-data class PhoneAgentRow(val id: String, val name: String, val description: String, val state: String)
-
-val unavailablePhoneAgents = listOf(
-    "Freebuff" to "Its runtime downloader did not complete in the ARM64 guest check.",
-    "OpenCode" to "The ARM64 binary did not finish startup in the guest check.",
-    "Kiro" to "A phone guest installer and inline login adapter have not been verified.",
-    "Kilo" to "The ARM64 runtime crashed in the guest check.",
-    "Clixad" to "Its headless mode only exposes read-only tools; full app tools are not verified.",
-    "Clai" to "Guest startup and a coding session adapter have not been verified.",
-    "Free-code" to "Its Python runtime and phone guest launcher have not been verified.",
-    "AlphaCode" to "Its phone guest binary and session protocol have not been verified.",
-    "Githook" to "No verified installer or executable is available.",
-    "Mirror" to "No verified installer or executable is available.",
-    "OB-1" to "No verified phone guest executable is available.",
-    "Antigravity-CLI" to "No separate verified executable; use built-in Antigravity above.",
+data class PhoneAgentRow(
+    val id: String, val name: String, val description: String, val state: String,
+    val selected: Boolean = false, val enabled: Boolean = true,
 )
 
-@Composable fun PhoneAgentsScreen(rows: List<PhoneAgentRow>, open: (String)->Unit) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        item { Text("Agents",style=MaterialTheme.typography.headlineLarge) }
-        items(rows,key={it.id}) { row ->
-            Card(Modifier.fillMaxWidth().clickable { open(row.id) }) {
-                Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(row.name,style=MaterialTheme.typography.titleLarge)
-                    Text(row.description,style=MaterialTheme.typography.bodyMedium)
-                    Text(row.state,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+internal fun agentMark(id: String): Pair<String, Color> = when(id) {
+    "claude-code" -> "✳" to Color(0xFFD99A7E)
+    "antigravity" -> "AG" to Color(0xFF9CB4F6)
+    "deepseek-harness" -> "DS" to Color(0xFF819DFF)
+    "pocketforge" -> "PF" to Color(0xFFB4A0E8)
+    "pi" -> "π" to Color(0xFFF2BD76)
+    "crush" -> ">_" to Color(0xFFEA91C4)
+    "copilot" -> "GC" to Color(0xFFB4C9D4)
+    "miii" -> "mi" to Color(0xFF8BC5B4)
+    "opencode" -> "OC" to Color(0xFFC6CDD6)
+    "kilo" -> "K" to Color(0xFFE5D481)
+    "clai" -> "cl" to Color(0xFF80CBB6)
+    else -> id.take(2).uppercase() to Color(0xFFA4B4CC)
+}
+
+/** One selection surface. Selection never creates or opens a project. */
+@Composable fun PhoneAgentsScreen(
+    rows: List<PhoneAgentRow>, open: (String)->Unit,
+    onProjects: ()->Unit = {}, setup: @Composable ()->Unit = {},
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val selected=rows.firstOrNull { it.selected }
+    val filtered=rows.filter { it.name.contains(query,true) || it.description.contains(query,true) }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().testTag("agents-screen")) {
+        Column(Modifier.padding(horizontal=16.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Agents",style=MaterialTheme.typography.headlineMedium)
+            Text("Choose your agent. Bring your ideas to Chat.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("agent-list"),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(selected!=null) item(key="selection") {
+                Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.08f),border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.3f))) {
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            KageAgentMark(selected.id,36)
+                            Column(Modifier.weight(1f)) {Text(selected.name,style=MaterialTheme.typography.titleMedium);Text("Selected for Chat",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                            TextButton(onClick=onProjects,modifier=Modifier.heightIn(min=48.dp)) {Text("Chat");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
+                        }
+                        setup()
+                    }
                 }
             }
-        }
-        item { Text("Unavailable on this phone",style=MaterialTheme.typography.titleMedium) }
-        items(unavailablePhoneAgents,key={"unavailable:${it.first}"}) { (name,reason) ->
-            Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
-                Text("$name · Unavailable",style=MaterialTheme.typography.titleSmall)
-                Text(reason,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            item(key="search") {
+                OutlinedTextField(query,{query=it},placeholder={Text("Find an agent")},singleLine=true,
+                    leadingIcon={Icon(Icons.Default.Search,null)},
+                    trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query=""}) {Icon(Icons.Default.Close,"Clear search")}},
+                    shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth())
             }
+            items(filtered,key={it.id}) { row -> PhoneAgentCard(row) {open(row.id)} }
+            if(filtered.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Search,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp));Text("No matching agents",style=MaterialTheme.typography.titleMedium)
+                TextButton(onClick={query=""}) {Text("Clear search")}
+            } }
+        }
+    }
+}
+
+@Composable private fun PhoneAgentCard(row: PhoneAgentRow,onClick: ()->Unit) {
+    val (mark,accent)=agentMark(row.id)
+    val statusColor=when(row.state) {
+        "Ready" -> MaterialTheme.colorScheme.tertiary
+        "Installing", "Running" -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(onClick=onClick,enabled=row.enabled,modifier=Modifier.fillMaxWidth().testTag("agent:${row.id}"),
+        shape=RoundedCornerShape(16.dp),color=if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.06f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border=BorderStroke(1.dp,if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
+        Row(Modifier.padding(start=16.dp,end=12.dp,top=16.dp,bottom=16.dp).heightIn(min=72.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Surface(shape=RoundedCornerShape(14.dp),color=accent.copy(alpha=.12f),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
+                Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {Text(mark,color=accent,fontWeight=FontWeight.Bold,fontSize=if(mark.length==1) 25.sp else 16.sp)}
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(row.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(6.dp)) {
+                        Row(Modifier.padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(5.dp).background(statusColor,CircleShape))
+                            Text(row.state,color=statusColor,style=MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Text(if(row.selected) "Selected" else "Use agent",color=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelSmall)
+                }
+            }
+            Icon(if(row.selected) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                if(row.selected) "Selected agent" else "Use ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))
         }
     }
 }
 
 @Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel) {
-    if(state.phoneAgentName==null) return
+    if(state.phoneAgentName==null || (!state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
     var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(state.phoneAgentName,style=MaterialTheme.typography.titleMedium)
@@ -88,13 +160,34 @@ val unavailablePhoneAgents = listOf(
     var token by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(prefs.getString("device-name",android.os.Build.MODEL).orEmpty()) }
     var saved by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Text("Settings",style=MaterialTheme.typography.headlineLarge); Text("kage · ${com.jarves.mh.BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.bodySmall) }
-        item { OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},modifier=Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},modifier=Modifier.fillMaxWidth()) }
-        item { Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true}) {Text("Save")}; if(saved) Text("Saved") }
-        item { Text("Appearance",style=MaterialTheme.typography.titleLarge) }
-        items(AppThemeMode.entries) { mode -> Row { RadioButton(state.themeMode==mode,{model.setThemeMode(mode)}); Text(mode.name.lowercase().replaceFirstChar {it.uppercase()}) } }
+    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item { Text("Settings",style=MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(8.dp));Text("Make kage yours.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SettingsSection("Connection", "Your server and access key") {
+            OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+        } }
+        item { SettingsSection("Device", "The name shown to your server") {
+            OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(if(saved) "Changes saved" else "Save changes")}
+        } }
+        item { SettingsSection("Appearance", "Choose how kage looks") {
+            AppThemeMode.entries.forEach { mode ->
+                Surface(onClick={model.setThemeMode(mode)},shape=RoundedCornerShape(12.dp),color=if(state.themeMode==mode) MaterialTheme.colorScheme.primary.copy(alpha=.08f) else MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal=12.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(mode.name.lowercase().replaceFirstChar {it.uppercase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        if(state.themeMode==mode) Icon(Icons.Default.Check,"Selected appearance",tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+                    }
+                }
+            }
+        } }
+        item { SettingsSection("About", "kage · ${com.jarves.mh.BuildConfig.VERSION_NAME} (${com.jarves.mh.BuildConfig.VERSION_CODE})") {Text("A workspace that goes with you.",style=MaterialTheme.typography.bodyMedium)} }
+    }
+}
+
+@Composable internal fun SettingsSection(title: String,subtitle: String,content: @Composable ColumnScope.()->Unit) {
+    KageCard(Modifier.fillMaxWidth()) {
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(0.dp));content()
     }
 }

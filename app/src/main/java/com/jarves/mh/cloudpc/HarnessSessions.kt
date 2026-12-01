@@ -68,14 +68,19 @@ class HarnessSessions(app: Application): AndroidViewModel(app) {
                     lateinit var b: HarnessBridge
                     b=HarnessBridge(r,this,{peerSocket?.send(it)==true},{text,ready ->
                         status.value=text; attached.value=ready
-                        if(listOf("auth_revoked","policy","replaced").any { text.contains(it) }) { forbidden=true; lost.complete(Unit) }
+                        if(listOf("auth_revoked","policy","replaced","4401").any { text.contains(it) }) { forbidden=true; lost.complete(Unit) }
                         if(ready) launch { try { val a=b.request("mh/health").optJSONArray("agents"); installed.value=if(a==null) emptySet() else (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("installed") }.map { it.getString("id") }.toSet() } catch(_: Exception) { installed.value=emptySet() } }
                     },{e -> receive(e)},{code,reason -> peerSocket?.close(code,reason); lost.complete(Unit)})
                     bridge=b
                     peerSocket=api.socket("mcp",channel,{b.receive(it.toString())},{s -> if(s.startsWith("Disconnected") || s.startsWith("Invalid")) { b.disconnected(s); lost.complete(Unit) }})
                     socket=peerSocket
                     b.attach()
-                    val changes=launch { while(isActive) { delay(3000); r.refreshTools(); proved.value=api.status().optJSONObject("features")?.optBoolean("mcp_bridge")==true; b.registryChanged() } }
+                    val changes=launch { while(isActive) {
+                        delay(3000)
+                        try { r.refreshTools(); proved.value=api.status().optJSONObject("features")?.optBoolean("mcp_bridge")==true; b.registryChanged() }
+                        catch(e: CancellationException) { throw e }
+                        catch(_: Exception) { proved.value=false; b.registryChanged() }
+                    } }
                     try { lost.await() } finally { changes.cancel(); b.detach(); peerSocket?.close() }
                     if(forbidden) return@launch
                 } catch(e: CancellationException) { throw e }

@@ -43,9 +43,9 @@ import org.json.JSONObject
             "Control" -> {
                 Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={if(action=="start") model.action(action) else confirmAction=action}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
                 listOf("machine_id","runner_id","ready_at","last_heartbeat","uptime","disk_use","last_error").forEach { key -> Text("${key.replace('_',' ')}: ${state.status.opt(key) ?: "Unavailable"}") }
-                val ssh=state.status.optJSONObject("ssh")
-                Text("SSH: ${ssh?.optString("user") ?: "Unavailable"}@${ssh?.optString("host") ?: "Unavailable"}:${ssh?.optInt("port",22) ?: 22}")
-                Text("SSH keys stay on the server. Leaving the desktop keeps your machine and agents running.",style=MaterialTheme.typography.bodySmall)
+                Text("SSH goes through your Cloud PC control-plane tunnel. This machine has no direct dialable host/port.")
+                Text(state.status.optJSONObject("ssh")?.optString("note")?.takeIf { it.isNotBlank() } ?: "SSH tunnel support is not enabled yet.")
+                Text("Leaving the desktop keeps your machine and agents running.",style=MaterialTheme.typography.bodySmall)
             }
             "Terminal" -> TerminalPanel(model,state)
             "Files" -> FilesPanel(model)

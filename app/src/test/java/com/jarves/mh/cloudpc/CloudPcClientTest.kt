@@ -36,6 +36,7 @@ class CloudPcClientTest {
         val tile=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
         val png=java.io.ByteArrayOutputStream().also { tile.compress(Bitmap.CompressFormat.PNG,100,it) }.toByteArray()
         server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onClosing(ws: WebSocket,code: Int,reason: String) { ws.close(code,reason) }
             override fun onOpen(ws: WebSocket,response: Response) {
                 ws.send("""{"type":"connected","session":"desktop-one","width":2,"height":1,"encodings":["png","raw"]}""")
                 ws.send(JSONObject().put("type","frame").put("rects",JSONArray().put(JSONObject().put("x",0).put("y",0).put("width",1).put("height",1).put("encoding","png").put("data",Base64.encodeToString(png,Base64.NO_WRAP)))).toString())
@@ -52,6 +53,7 @@ class CloudPcClientTest {
     }
     @Test fun terminalDetachReattachAndDesktopReconnectKeepSessionId() {
         repeat(4) { server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onClosing(ws: WebSocket,code: Int,reason: String) { ws.close(code,reason) }
             override fun onOpen(ws: WebSocket,response: Response) { ws.send("""{"type":"state","state":"ready"}""") }
         })) }
         for(kind in listOf("terminal","desktop")) {
@@ -65,9 +67,11 @@ class CloudPcClientTest {
     }
     @Test fun automaticReconnectUsesTheOriginalSessionId() = kotlinx.coroutines.runBlocking {
         server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onClosing(ws: WebSocket,code: Int,reason: String) { ws.close(code,reason) }
             override fun onOpen(ws: WebSocket,response: Response) { ws.close(1012,"machine gateway restarted") }
         }))
         server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
+            override fun onClosing(ws: WebSocket,code: Int,reason: String) { ws.close(code,reason) }
             override fun onOpen(ws: WebSocket,response: Response) { ws.send("""{"type":"connected","width":1,"height":1}""") }
         }))
         val resumed=kotlinx.coroutines.CompletableDeferred<Unit>()

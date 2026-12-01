@@ -2461,9 +2461,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     AgentKind.CLAUDE_CODE -> "Claude coding sessions in your phone workspace"
                     AgentKind.ANTIGRAVITY -> "Google coding agent with Google sign-in"
                     else -> "DeepSeek coding harness on this phone"
-                },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(ready) "Ready" else "Needs sign-in")
+                },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
+                selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling)
         } + com.jarves.mh.runtime.PhoneClis.all.map { cli ->
-            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else "Ready")
+            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling)
         }
     }
 
@@ -2483,12 +2484,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
             phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
             phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }
-        val sessions=getApplication<Application>().getSharedPreferences("phone-agent-sessions",0)
-        val existing=_state.value.projects.firstOrNull { it.id==sessions.getString(id,null) }
-        if(existing!=null) openProject(existing) else {
-            createProject("${row.name} sessions")
-            _state.value.activeProject?.let { sessions.edit().putString(id,it.id).apply() }
-        }
+        getApplication<Application>().getSharedPreferences("phone-agent-choice",0).edit().putString("id",id).apply()
         viewModelScope.launch {
             val result=runCatching {
                 withContext(Dispatchers.IO) {

@@ -2561,7 +2561,8 @@ private fun RootScreenHost(
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
                 )
-                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::openAgent)
+                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::openAgent,
+                    onProjects={screen=RootScreen.PROJECTS},setup={AgentSessionAccess(state,viewModel)})
                 RootScreen.SETTINGS -> AppWideSettings(state, viewModel)
             }
         }

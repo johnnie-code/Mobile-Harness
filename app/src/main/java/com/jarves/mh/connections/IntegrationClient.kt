@@ -49,6 +49,30 @@ class IntegrationClient(private val secret: (String) -> String?) {
             return if(bytes.isEmpty()) JSONObject() else (if(text.trimStart().startsWith("[")) JSONObject().put("data",org.json.JSONArray(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]"))) else if(text.trimStart().startsWith("{")) JSONObject(if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")) else JSONObject().put("text",if(key.isNullOrBlank()) text else text.replace(key,"[redacted]")))
         } finally { connection.disconnect() }
     }
+    /** Long-lived SSE transport shared by native integrations; caller owns retry/cursor policy. */
+    fun events(c: Connection, path: String, active: () -> Boolean, receive: (String, JSONObject) -> Unit) {
+        check(c.enabled); validateEndpoint(c.endpoint)
+        val connection=URI(c.endpoint.trimEnd('/')+path).toURL().openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects=false; connection.connectTimeout=12000; connection.readTimeout=25000
+            connection.setRequestProperty("Accept","text/event-stream")
+            val key=secret(c.credentialId)
+            check(!key.isNullOrBlank()) { "Session token required" }
+            connection.setRequestProperty("Authorization","Bearer $key")
+            check(connection.responseCode in 200..299) { "Event stream HTTP ${connection.responseCode}" }
+            connection.inputStream.bufferedReader().use { reader ->
+                var id=""; val data=StringBuilder()
+                while(active()) {
+                    val line=reader.readLine() ?: break
+                    require(line.length<=65536 && data.length+line.length<=131072) { "SSE event too large" }
+                    if(line.isEmpty() && data.isNotEmpty()) {
+                        receive(id,JSONObject(data.toString().replace(key,"[redacted]"))); data.clear()
+                    } else if(line.startsWith("id:")) id=line.substring(3).trim()
+                    else if(line.startsWith("data:")) { if(data.isNotEmpty()) data.append('\n'); data.append(line.substring(5).trimStart()) }
+                }
+            }
+        } finally { connection.disconnect() }
+    }
     fun test(c: Connection): String {
         if(c.kind=="webhook") { request(c,"/hooks/${c.id}","POST",JSONObject().put("event","connection-test")); return "Webhook workflow executed; inspect delivery log" }
         if(c.kind in setOf("telegram","slack","discord","whatsapp")) return ChannelGateway.send(c,secret,"Mobile Harness connection test")

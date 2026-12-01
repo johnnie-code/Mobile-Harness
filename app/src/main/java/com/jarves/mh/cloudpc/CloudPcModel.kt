@@ -31,7 +31,21 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     private var desktopJob: Job?=null; private var terminalJob: Job?=null
     private var desktopSocket: PcSocket?=null; private var terminalSocket: PcSocket?=null
     private val framebuffer=PcFramebuffer()
-    init { viewModelScope.launch {
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            var backoff=1000L
+            while(isActive) {
+                try {
+                    api.events(session.optString("event"),{ isActive }) { id,event ->
+                        if(id.isNotBlank()) { session.put("event",id); records.put("cloudpc",session) }
+                        if(event.has("state")) update { it.copy(status=JSONObject(it.status.toString()).apply { event.keys().forEach { key -> put(key,event.get(key)) } }) }
+                    }
+                    backoff=1000
+                } catch(e: CancellationException) { throw e } catch(_: Exception) { /* status polling stays available */ }
+                delay(backoff); backoff=(backoff*2).coerceAtMost(30000)
+            }
+        }
+        viewModelScope.launch {
         var retry=1000L
         while(isActive) {
             try {

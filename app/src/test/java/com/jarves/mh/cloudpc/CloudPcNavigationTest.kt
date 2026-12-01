@@ -19,10 +19,11 @@ class CloudPcNavigationTest {
         val sent=mutableListOf<org.json.JSONObject>()
         compose.setContent { MaterialTheme {
             if(open) DesktopSurface(state,{sent.add(it)},{open=false})
-            else Button(onClick={open=true}) { Text("▶  Play · Open desktop") }
+            else CloudPcPlay(state,{open=true})
         } }
+        compose.onNodeWithText("failed:OFFLINE").assertExists()
         compose.onNodeWithText("▶  Play · Open desktop").performClick()
-        compose.onNodeWithContentDescription("Cloud PC live desktop").assertExists()
+        compose.onNodeWithTag("desktop-surface").assertExists()
         compose.onNodeWithText("Disconnected: OFFLINE").assertExists()
         compose.onNodeWithText("Exit desktop").performClick()
         compose.onNodeWithText("▶  Play · Open desktop").assertExists()

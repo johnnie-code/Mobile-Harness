@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -31,13 +32,7 @@ import org.json.JSONObject
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
-            Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Text(state.status.optString("state","unknown"),style=MaterialTheme.typography.titleLarge)
-                Text(state.connection)
-                Button(onClick=model::openDesktop,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
-            }
-        }
+        CloudPcPlay(state,model::openDesktop)
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -62,13 +57,23 @@ import org.json.JSONObject
     }
 }
 
+@Composable fun CloudPcPlay(state: PcState,onPlay: ()->Unit) {
+    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text(state.status.optString("state","unknown"),style=MaterialTheme.typography.titleLarge)
+            Text(state.connection)
+            Button(onClick=onPlay,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
+        }
+    }
+}
+
 @Composable fun DesktopSurface(state: PcState,send: (JSONObject)->Unit,exit: ()->Unit) {
     var controls by remember { mutableStateOf(true) }
     var desktopView by remember { mutableStateOf<DesktopView?>(null) }
     BackHandler(onBack=exit)
     Surface(color=androidx.compose.ui.graphics.Color.Black,modifier=Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
-            AndroidView(factory={ DesktopView(it,send).also { v -> desktopView=v } },update={it.frame=state.image; it.invalidate()},modifier=Modifier.fillMaxSize())
+            AndroidView(factory={ DesktopView(it,send).also { v -> desktopView=v } },update={it.frame=state.image; it.invalidate()},modifier=Modifier.fillMaxSize().testTag("desktop-surface"))
             Column(Modifier.statusBarsPadding().padding(12.dp)) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick=exit) { Text("Exit desktop") }

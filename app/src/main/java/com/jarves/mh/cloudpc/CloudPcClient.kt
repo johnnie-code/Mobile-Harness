@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 /** All Cloud PC wire shapes live here. HTTP uses the app integration transport; OkHttp supplies
  * the WebSocket support missing from HttpURLConnection. No machine credentials are accepted. */
 interface CloudPcApi {
+    fun events(since: String, active: () -> Boolean, receive: (String, JSONObject) -> Unit)
     fun status(): JSONObject
     fun control(action: String): JSONObject
     fun exec(body: JSONObject): JSONObject
@@ -31,6 +32,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
     }
     private fun request(path: String, method: String = "GET", body: JSONObject? = null) =
         http.request(connection(), "/cloudpc/$path", method, body)
+    override fun events(since: String, active: () -> Boolean, receive: (String, JSONObject) -> Unit) = http.events(connection(),"/cloudpc/events?since=${encode(since)}",active,receive)
     override fun status() = request("status")
     override fun control(action: String): JSONObject {
         require(action in setOf("start", "stop", "restart"))
@@ -47,7 +49,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
         val ws=sockets.newWebSocket(request,object: WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { state("Connected") }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                try { require(text.length<=48*1024*1024); receive(JSONObject(text)) }
+                try { require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
                 catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { state("Disconnected: $code ${reason.take(160)}") }
@@ -105,6 +107,6 @@ class PcFramebuffer {
                 bitmap=next
             }
         }
-        return bitmap
+        return if(frame.getString("type")=="frame") bitmap else null
     }
 }

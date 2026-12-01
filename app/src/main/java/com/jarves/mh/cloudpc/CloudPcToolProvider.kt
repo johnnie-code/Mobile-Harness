@@ -29,9 +29,9 @@ class CloudPcToolProvider(private val api: CloudPcApi) {
         }
         tool("status","","Read machine state, features and failure reason.") { api.status() }
         for(action in listOf("start","stop")) tool(action,"","${action.replaceFirstChar { it.uppercase() }} the shared machine. Stop interrupts all agents and viewers.") { api.control(action) }
-        tool("exec","agent_exec","Submit cmd, or poll job_id with since cursor. Poll returns ordered stdout/stderr chunks; append each once. Never resubmit a running job.","cmd?" to "string","job_id?" to "string","since?" to "string","cwd?" to "string","timeout_ms?" to "integer") { p ->
+        tool("exec","agent_exec","Submit cmd, or poll job_id with since cursor. Poll returns ordered stdout/stderr chunks; append each once. Never resubmit a running job.","cmd?" to "string","job_id?" to "string","since?" to "string","cwd?" to "string","timeout_ms?" to "integer","env?" to "object","tty?" to "boolean") { p ->
             if(p.has("job_id")) { require(!p.has("cmd")); api.job(p.getString("job_id"),p.optString("since")) }
-            else { require(p.has("cmd")); api.exec(JSONObject(p.toString()).put("cwd",p.optString("cwd","/data/workspace"))) }
+            else { require(p.has("cmd") && !p.has("since")); require(!p.has("timeout_ms") || p.getLong("timeout_ms") in 1..3600000); api.exec(JSONObject(p.toString()).put("cwd",p.optString("cwd","/data/workspace"))) }
         }
         for((name,op) in listOf("read_file" to "read","download" to "read","list_files" to "list","write_file" to "write","upload" to "write")) {
             val write=op=="write"

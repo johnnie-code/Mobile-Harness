@@ -75,13 +75,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
         // A fresh PTY attaches the retained tmux agent; never inject a command into an unknown shell.
         val id=UUID.randomUUID().toString()
         save("cli-${agent.entry.id}",id)
-        var launched=false
-        terminalJob=connect("terminal",id) { socket ->
-            if(!launched) {
-                check(socket.send(JSONObject().put("type","stdin").put("data",agent.terminalCommand(login)+"\n"))) { "CLI PTY input not delivered" }
-                launched=true
-            }
-        }
+        terminalJob=connect("terminal",id,cliTerminalAttachment(agent.terminalCommand(login)) {})
     }
     private fun connect(kind: String, sessionId: String=saved(kind), attached: (PcSocket)->Unit = {})=viewModelScope.launch {
         maintainPcSession(api,kind,sessionId,{ frame ->

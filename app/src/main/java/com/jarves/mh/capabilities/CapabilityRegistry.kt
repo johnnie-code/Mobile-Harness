@@ -78,10 +78,10 @@ class McpEndpoint(private val registry: CapabilityRegistry, private val secret: 
                 "tools/call" -> {
                     val p=request.getJSONObject("params")
                     val output=registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())
-                    val content=JSONArray().put(JSONObject().put("type","text").put("text",output.toString()))
-                    output.optJSONObject("result")?.takeIf { output.getBoolean("ok") && it.optString("mime_type")=="image/png" }?.let {
-                        content.put(JSONObject().put("type","image").put("mimeType","image/png").put("data",it.getString("data")))
-                    }
+                    val image=output.optJSONObject("result")?.takeIf { output.getBoolean("ok") && it.optString("mime_type")=="image/png" }
+                    val textOutput=if(image==null) output else JSONObject(output.toString()).apply { getJSONObject("result").remove("data") }
+                    val content=JSONArray().put(JSONObject().put("type","text").put("text",textOutput.toString()))
+                    image?.let {content.put(JSONObject().put("type","image").put("mimeType","image/png").put("data",it.getString("data")))}
                     JSONObject().put("isError",!output.getBoolean("ok")).put("content",content)
                 }
                 else -> return 200 to JSONObject().put("jsonrpc","2.0").put("id",id).put("error",JSONObject().put("code",-32601).put("message","Method not found"))

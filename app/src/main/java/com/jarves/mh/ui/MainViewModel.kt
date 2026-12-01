@@ -3265,7 +3265,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val capabilities = com.jarves.mh.pocketforge.WorkerCapabilities {
                 com.jarves.mh.capabilities.AppCapabilities.get(getApplication())
             }
-            if (operation == "capability.list") capabilities.list() else capabilities.invoke(payload)
+            if (operation == "capability.list") {
+                com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).refreshTools()
+                capabilities.list()
+            } else capabilities.invoke(payload)
         }
         if (operation == "list") return@withContext JSONObject()
             .put("projects", JSONArray(_state.value.projects.map(::projectJson)))

@@ -95,3 +95,15 @@ else:
 """.trimIndent()
     }
 }
+
+/** A command is injected only into a new explicitly-created PTY, once across reconnects. */
+internal fun cliTerminalAttachment(command: String, attached: (PcSocket)->Unit): (PcSocket)->Unit {
+    var launched=false
+    return {socket ->
+        attached(socket)
+        if(!launched) {
+            check(socket.send(JSONObject().put("type","stdin").put("data",command+"\n"))) { "CLI PTY input not delivered" }
+            launched=true
+        }
+    }
+}

@@ -102,7 +102,9 @@ class CloudPcHarnessTest {
                 val rpc=JSONObject(connection.inputStream.bufferedReader().readText()).getJSONObject("result")
                 assertFalse(rpc.toString(),rpc.getBoolean("isError"))
                 if(name=="cloudpc_screenshot") assertEquals("image",rpc.getJSONArray("content").getJSONObject(1).getString("type"))
-                return JSONObject(rpc.getJSONArray("content").getJSONObject(0).getString("text")).getJSONObject("result")
+                return JSONObject(rpc.getJSONArray("content").getJSONObject(0).getString("text")).getJSONObject("result").apply {
+                    if(name=="cloudpc_screenshot") put("data",rpc.getJSONArray("content").getJSONObject(1).getString("data"))
+                }
             } finally {connection.disconnect()}
         }
         assertEquals("ready",request("cloudpc_status").getString("state"))

@@ -51,13 +51,14 @@ import java.io.File
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(if (automationOnly) "Automation" else "Connections", style=MaterialTheme.typography.titleLarge)
         Text(if (automationOnly) "Tools and routines for your workspace." else "Manage providers, services and your phone worker.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val sections = if (automationOnly) listOf("Skills / agents", "Memory", "Scheduled jobs", "Browser", "Search") else listOf("Connections", "Marketplace", "Router / API", "PocketForge")
+        val sections = if (automationOnly) listOf("Skills / agents", "Memory", "Scheduled jobs", "Browser", "Search") else listOf("Connections", "Marketplace", "Router / API", "PocketForge", "CLI agents")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             sections.forEach { name ->
                 FilterChip(selected = section == name, enabled = !busy, onClick = { section = name }, label = { Text(name) })
             }
         }
-        if (!automationOnly && section == "Connections") { AgentToolsContent(); com.jarves.mh.cloudpc.CloudCliEntries() }
+        if (!automationOnly && section == "Connections") AgentToolsContent()
+        if (section == "CLI agents") com.jarves.mh.cloudpc.CloudCliEntries()
         if (section == "PocketForge") PocketForgeSettingsContent()
         if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
         if(section=="Marketplace") {

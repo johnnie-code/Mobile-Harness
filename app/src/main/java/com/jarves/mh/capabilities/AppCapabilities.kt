@@ -113,7 +113,7 @@ object AppCapabilities {
             native(it,"terminal",JSONObject().put("command",if(action=="adb") "adb -s ${quote(target)} shell ${quote(it.getString("command"))}" else "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- ${quote(target)} ${quote(it.getString("command"))}"))
         } }
         op("channels.send","Send a message through configured channel", "connectionId" to "string", "text" to "string") { ChannelGateway.send(connection(it),vault,it.getString("text")) }
-        op("worker.capabilities","List this phone's available tools") { r.tools() }
+        op("worker.capabilities","List this phone's available tools") { r.refreshTools(); r.tools() }
         op("worker.accept_jobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }
         // Keep pf11 callers working without advertising a name rejected by pf12 transports.
         r.registerAlias("worker.acceptJobs", "worker.accept_jobs")

@@ -24,6 +24,8 @@ const req=http.request({hostname:'127.0.0.1',port:8765,path:'/mcp',method:'POST'
       if(rpc.error) {console.log(JSON.stringify({ok:false,error:rpc.error}));process.exitCode=1;return;}
       if(method==='tools/list') {console.log(JSON.stringify({ok:true,result:rpc.result.tools}));return;}
       const result=JSON.parse(rpc.result.content[0].text);
+      const image=rpc.result.content.find(item=>item.type==='image' && item.mimeType==='image/png');
+      if(image && result.ok && result.result) result.result.data=image.data;
       console.log(JSON.stringify(result));if(!result.ok) process.exitCode=1;
     } catch {fail('PROTOCOL_ERROR','Invalid response from app tools');}
   });

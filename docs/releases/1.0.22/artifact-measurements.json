@@ -1,0 +1,16 @@
+{
+  "bytes": 111950290,
+  "sha256": "17f57ad274fc7dd137749fdda6870f68bca75d7a01c399e9140f2df1ed2c36a9",
+  "md5": "a4181af65c4dcaa9e342c1c8a8814fed",
+  "signer_sha256": "47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a",
+  "manifest": "package: name='com.jarves.mh' versionCode='22' versionName='1.0.22' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+  "download_url": "https://gofile.io/d/aM6fFJse",
+  "upload_size_matched": true,
+  "upload_md5_matched": true,
+  "versionCode": 22,
+  "versionName": "1.0.22",
+  "branch": "comma/3340749824",
+  "commit": "d71c2294c1ca62ddfe1b06915cd2ca3d2e28a451",
+  "ci": "https://github.com/johnnie-code/Mobile-Harness/actions/runs/46622758894",
+  "tests": 224
+}

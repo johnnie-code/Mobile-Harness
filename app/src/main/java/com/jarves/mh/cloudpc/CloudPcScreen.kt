@@ -70,6 +70,13 @@ import org.json.JSONObject
 @Composable fun DesktopSurface(state: PcState,send: (JSONObject)->Unit,exit: ()->Unit) {
     var controls by remember { mutableStateOf(true) }
     var desktopView by remember { mutableStateOf<DesktopView?>(null) }
+    val context=LocalContext.current
+    val view=androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view) {
+        val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).apply { systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+        onDispose { window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+    }
     BackHandler(onBack=exit)
     Surface(color=androidx.compose.ui.graphics.Color.Black,modifier=Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -86,6 +93,14 @@ import org.json.JSONObject
                         TextButton(onClick={desktopView?.resetZoom()}) { Text("Fit") }
                         TextButton(onClick={ send(JSONObject().put("type","key").put("key",0xff0d).put("down",true)); send(JSONObject().put("type","key").put("key",0xff0d).put("down",false)) }) { Text("Enter") }
                         TextButton(onClick={ send(JSONObject().put("type","key").put("key",0xff1b).put("down",true)); send(JSONObject().put("type","key").put("key",0xff1b).put("down",false)) }) { Text("Esc") }
+                    }
+                    Row {
+                        TextButton(onClick={
+                            val manager=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val text=manager.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().take(65536)
+                            send(JSONObject().put("type","clipboard").put("text",text))
+                        }) { Text("Send clipboard") }
+                        TextButton(onClick={ (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Cloud PC",state.clipboard)) }) { Text("Copy remote") }
                     }
                     Text("Tap click · hold right click · drag · two fingers scroll · pinch zoom",color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.bodySmall)
                 }
@@ -169,5 +184,8 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     OutlinedTextField(cmd,{cmd=it},label={Text("Command")},modifier=Modifier.fillMaxWidth())
     OutlinedTextField(cwd,{cwd=it},label={Text("Working directory (optional)")},modifier=Modifier.fillMaxWidth())
     Button(enabled=cmd.isNotBlank(),onClick={model.submit(cmd,cwd)}) { Text("Run on Cloud PC") }
+    var jobId by remember { mutableStateOf("") }
+    OutlinedTextField(jobId,{jobId=it},label={Text("Follow job ID")},modifier=Modifier.fillMaxWidth())
+    TextButton(enabled=jobId.isNotBlank(),onClick={model.selectJob(jobId)}) { Text("Follow log") }
     SelectionContainer { Text(state.log+"\n"+state.jobs,fontFamily=FontFamily.Monospace) }
 }

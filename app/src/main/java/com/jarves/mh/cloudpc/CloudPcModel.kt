@@ -16,7 +16,7 @@ data class PcState(
     val status: JSONObject = JSONObject().put("state","unknown"), val connection: String = "Not connected",
     val error: String = "", val desktop: Boolean = false, val image: Bitmap? = null,
     val desktopConnection: String = "Not connected", val terminalConnection: String = "Detached",
-    val terminal: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
+    val terminal: String = "", val clipboard: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
 )
 class CloudPcModel(app: Application): AndroidViewModel(app) {
     private val settings=PocketforgeSettings(app)
@@ -70,27 +70,29 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     private fun connect(kind: String)=viewModelScope.launch {
         var backoff=1000L
         while(isActive) {
-            val lost=CompletableDeferred<Unit>()
+            val lost=CompletableDeferred<Boolean>()
             val socket=try { api.socket(kind,session.getString(kind),{ frame ->
                 if(kind=="desktop") {
                     when(frame.optString("type")) {
-                        "disconnected" -> { update { it.copy(desktopConnection="Disconnected: ${frame.optString("reason")}") }; lost.complete(Unit) }
+                        "disconnected" -> { update { it.copy(desktopConnection="Disconnected: ${frame.optString("reason")}") }; lost.complete(frame.optBoolean("recoverable",true)) }
                         "connected" -> { val image=framebuffer.apply(frame); update { it.copy(desktopConnection="Connected",image=image) } }
-                        "clipboard", "pong" -> Unit
+                        "clipboard" -> update { it.copy(clipboard=frame.optString("text").take(65536)) }
+                        "pong" -> Unit
                         else -> { val image=framebuffer.apply(frame); update { it.copy(image=image) } }
                     }
                 } else when(frame.optString("type")) {
                     "stdout" -> update { it.copy(terminal=(it.terminal+frame.optString("data")).takeLast(262144)) }
-                    "exit" -> { update { it.copy(terminalConnection="Exited: ${frame.optInt("code")}") }; lost.complete(Unit) }
+                    "exit" -> { update { it.copy(terminalConnection="Exited: ${frame.optInt("code")}") }; lost.complete(false) }
                     "state" -> update { it.copy(terminalConnection=frame.optString("state")) }
                 }
             },{ connection ->
                 update { if(kind=="desktop") it.copy(desktopConnection=connection) else it.copy(terminalConnection=connection) }
-                if(connection.startsWith("Disconnected") || connection.startsWith("Invalid")) lost.complete(Unit)
+                if(connection.startsWith("Disconnected") || connection.startsWith("Invalid")) lost.complete(true)
             }) } catch(e: Exception) { update { it.copy(error=e.message.orEmpty()) }; delay(backoff); backoff=(backoff*2).coerceAtMost(30000); continue }
             if(kind=="desktop") desktopSocket=socket else terminalSocket=socket
             val ping=launch { while(isActive) { delay(15000); socket.send(JSONObject().put("type","ping")) } }
-            try { lost.await() } finally { ping.cancel(); socket.send(JSONObject().put("type","detach")); socket.close() }
+            val retry=try { lost.await() } finally { ping.cancel(); socket.send(JSONObject().put("type","detach")); socket.close() }
+            if(!retry) break
             delay(backoff); backoff=(backoff*2).coerceAtMost(30000)
         }
     }
@@ -108,10 +110,17 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
             var output=""; var cursor=""
             while(true) {
                 val r=withContext(Dispatchers.IO) { api.job(id,cursor) }
-                output=(output+r.optString("stdout",r.optString("output"))).takeLast(1500000)
-                cursor=r.optString("next_since",cursor)
-                if(r.optString("state",r.optString("status")) in setOf("completed","succeeded","failed","cancelled","exited")) {
-                    check(r.optInt("exit_code",0)==0 && r.optString("state")!="failed") { "Cloud job failed: ${r.optString("stderr").take(300)}" }
+                check(!r.optBoolean("truncated")) { "Cloud job output was truncated; narrow the operation" }
+                val chunks=r.getJSONArray("chunks")
+                var stderr=""
+                for(i in 0 until chunks.length()) {
+                    val chunk=chunks.getJSONObject(i)
+                    if(chunk.getString("stream")=="stdout") output+=chunk.getString("data") else stderr+=chunk.getString("data")
+                }
+                check(output.length<=1500000) { "Cloud job exceeds output limit" }
+                cursor=r.get("cursor").toString()
+                if(r.getString("state") in setOf("completed","failed","cancelled")) {
+                    check(r.getString("state")=="completed" && r.optInt("exit_code",-1)==0) { "Cloud job $id ${r.getString("state")}: ${stderr.take(300)}" }
                     return@withTimeout output
                 }
                 delay(1000)
@@ -122,7 +131,17 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     fun submit(cmd: String,cwd: String)=run {
         val id=execute(cmd,cwd); session.put("job",id); withContext(Dispatchers.IO) { records.put("cloudpc",session) }; follow(id)
     }
-    suspend fun follow(id: String) { val result=withContext(Dispatchers.IO) { api.job(id) }; update { it.copy(log=result.toString(2)) } }
+    private var following=""
+    private var logCursor=""
+    fun selectJob(id: String)=run { session.put("job",id); withContext(Dispatchers.IO) { records.put("cloudpc",session) }; follow(id) }
+    suspend fun follow(id: String) {
+        if(following!=id) { following=id; logCursor=""; update { it.copy(log="") } }
+        val result=withContext(Dispatchers.IO) { api.job(id,logCursor) }
+        val chunks=result.getJSONArray("chunks"); val text=StringBuilder()
+        for(i in 0 until chunks.length()) { val c=chunks.getJSONObject(i); text.append(c.getString("data")) }
+        logCursor=result.get("cursor").toString()
+        update { it.copy(log=(it.log+text).takeLast(262144)) }
+    }
     fun refreshJobs()=run { val jobs=withContext(Dispatchers.IO) { api.jobs() }; update { it.copy(jobs=jobs.toString(2)) }; session.optString("job").takeIf { it.isNotBlank() }?.let { follow(it) } }
     override fun onCleared() { desktopSocket?.close(); terminalSocket?.send(JSONObject().put("type","detach")); terminalSocket?.close() }
 }

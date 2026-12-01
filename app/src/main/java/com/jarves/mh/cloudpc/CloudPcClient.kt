@@ -52,6 +52,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
                 try { require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
                 catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
             }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code,reason); state("Disconnected: $code ${reason.take(160)}") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { state("Disconnected: $code ${reason.take(160)}") }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { state("Disconnected: ${response?.code ?: t.javaClass.simpleName}") }
         })

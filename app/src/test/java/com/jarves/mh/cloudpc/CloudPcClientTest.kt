@@ -27,8 +27,8 @@ class CloudPcClientTest {
         server.enqueue(MockResponse().setBody("""{"job_id":"job-1"}"""))
         assertEquals("job-1",client.exec(JSONObject().put("cmd","make").put("timeout_ms",30000)).getString("job_id"))
         assertEquals("/cloudpc/agent/exec",server.takeRequest().path)
-        server.enqueue(MockResponse().setBody("""{"state":"completed","stdout":"built","exit_code":0}"""))
-        assertEquals("built",client.job("job-1").getString("stdout")); assertEquals("/cloudpc/agent/jobs/job-1?since=",server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("""{"job_id":"job-1","state":"completed","chunks":[{"seq":1,"stream":"stdout","data":"built"}],"cursor":1,"truncated":false,"exit_code":0}"""))
+        assertEquals("built",client.job("job-1").getJSONArray("chunks").getJSONObject(0).getString("data")); assertEquals("/cloudpc/agent/jobs/job-1?since=",server.takeRequest().path)
     }
     @Test fun decodesRealPngAndRawFramebufferAndPointerTap() {
         val frames=LinkedBlockingQueue<JSONObject>(); val input=LinkedBlockingQueue<JSONObject>()

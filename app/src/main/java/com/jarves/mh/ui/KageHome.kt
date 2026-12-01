@@ -74,7 +74,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
         if(entry.chat.id==state.activeChatId && field in setOf("deleted","archived") && value)viewModel.createChat()
     }
-    LaunchedEffect(Unit) {if(restoreLastChat)resumeChat()}
+    LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.openAgent(selectedAgent?.id?:"claude-code")}}
     LaunchedEffect(state.activeChatId) {
         if(state.activeChatId!=null && destination in setOf("Projects","New project")) destination="Chat"
     }

@@ -183,7 +183,7 @@ internal class PhoneCliOutputDecoder(private val agent: String,private val sessi
             val end=pending.indexOf('\n').let { if(it<0) pending.length else it }
             val line=pending.take(end); pending=pending.drop((end+1).coerceAtMost(pending.length))
             val obj=runCatching { org.json.JSONObject(line) }.getOrNull()
-            if(obj==null) { if(line.isNotBlank()) result+=RuntimeEvent.RuntimeLog(session,"Pi",line.take(4096)); continue }
+            if(obj==null) { if(line.isNotBlank()) result+=RuntimeEvent.RuntimeLog(session,agent,line.take(4096)); continue }
             if(agent in setOf("opencode","kilo")) {
                 when(obj.optString("type")) {
                     "text" -> obj.optJSONObject("part")?.optString("text")?.takeIf {it.isNotEmpty()}?.let {result+=RuntimeEvent.AssistantDelta(session,it)}
@@ -203,7 +203,7 @@ internal class PhoneCliOutputDecoder(private val agent: String,private val sessi
                 "tool_execution_end" -> result+=RuntimeEvent.ToolCompleted(session,obj.optString("toolName"),if(obj.optBoolean("isError")) "Tool failed" else "Completed")
             }
         }
-        check(pending.length<1_048_576) { "Pi output frame exceeds limit" }
+        check(pending.length<1_048_576) { "Agent output frame exceeds limit" }
         return result
     }
 }

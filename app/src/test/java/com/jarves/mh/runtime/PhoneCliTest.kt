@@ -5,6 +5,19 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.*
 
 class PhoneCliTest {
+    @Test fun miiiStartsWithCloudProviderWithoutAnOllamaDependencyAndKeepsSavedConfig() {
+        val root=java.nio.file.Files.createTempDirectory("miii-defaults").toFile()
+        val cli=PhoneClis.all.first {it.id=="miii"}
+        preparePhoneCliDefaults(cli,root)
+        val file=java.io.File(root,"root/.miii/config.json")
+        val config=org.json.JSONObject(file.readText())
+        assertEquals("anthropic",config.getString("provider"))
+        assertEquals("ANTHROPIC_API_KEY",config.getJSONObject("providers").getJSONObject("anthropic").getString("apiKeyEnv"))
+        file.writeText("{\"model\":\"existing-model\"}")
+        preparePhoneCliDefaults(cli,root)
+        assertEquals("existing-model",org.json.JSONObject(file.readText()).getString("model"))
+    }
+
     @Test fun piStreamsPartialJsonFramesAndReportsProviderFailures() {
         val parser=PhoneCliOutputDecoder("pi","s")
         assertTrue(parser.feed("{\"type\":\"message_up").isEmpty())

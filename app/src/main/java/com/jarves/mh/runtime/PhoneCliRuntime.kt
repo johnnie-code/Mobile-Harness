@@ -82,6 +82,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             RuntimeTaskController.stopAction={ stopped=true; process?.destroyForcibly() }
             val workspace=checkpoints.ensureWorkspace(projectId)
             checkpoints.createCheckpoint(projectId,workspace); val before=checkpoints.snapshot(workspace)
+            preparePhoneCliDefaults(cli,guest.rootfs)
             AgentToolAccess.prepare(context,cli.id,guest.rootfs)
             val history=conversationHistory.recentWithinCharacterBudget(100_000).joinToString("\n") { (if(it.fromUser) "User: " else "Assistant: ")+it.text }
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
@@ -160,4 +161,15 @@ internal class PhoneCliOutputDecoder(private val agent: String,private val sessi
         check(pending.length<1_048_576) { "Pi output frame exceeds limit" }
         return result
     }
+}
+
+/** Non-secret first-use defaults; the vendor continues to own its saved configuration. */
+internal fun preparePhoneCliDefaults(cli: PhoneCli,rootfs: File) {
+    if(cli.id!="miii") return
+    val file=File(rootfs,"root/.miii/config.json")
+    if(file.isFile) return
+    file.parentFile?.mkdirs()
+    file.writeText(org.json.JSONObject().put("provider","anthropic").put("model","claude-sonnet-4-6").put("autoUpdate",false)
+        .put("providers",org.json.JSONObject().put("anthropic",org.json.JSONObject().put("type","anthropic")
+            .put("baseUrl","https://api.anthropic.com").put("apiKeyEnv","ANTHROPIC_API_KEY").put("contextWindow",200000))).toString())
 }

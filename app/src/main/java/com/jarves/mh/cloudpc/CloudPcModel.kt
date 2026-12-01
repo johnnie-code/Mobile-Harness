@@ -27,7 +27,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
         .put("desktop",UUID.randomUUID().toString()).put("terminal",UUID.randomUUID().toString()).also { records.saveCloudPcSession(it) }
     private fun saved(key: String): String = synchronized(session) { session.optString(key) }
     private fun save(key: String,value: String) = synchronized(session) { session.put(key,value); records.saveCloudPcSession(JSONObject(session.toString())) }
-    private val mutable=MutableStateFlow(PcState(serverUrl=settings.endpoint,needsKey=!settings.hasToken()))
+    private val mutable=MutableStateFlow(PcState(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken()))
     val state=mutable.asStateFlow()
     private val lock=Any()
     private fun update(block: (PcState)->PcState) { synchronized(lock) { mutable.value=block(mutable.value) } }
@@ -58,21 +58,21 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
                 val identity=if(machine.isNotBlank() && ready.isNotBlank()) "$machine:$ready" else old
                 val restarted=old.isNotBlank() && old!=identity
                 if(identity.isNotBlank()) { withContext(Dispatchers.IO) { save("identity",identity) } }
-                update { it.copy(status=status,connection="Connected",serverUrl=settings.endpoint,reachability="Reachable",needsKey=!settings.hasToken(),restarted=it.restarted || restarted) }
+                update { it.copy(status=status,connection="Connected",serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability="Reachable",needsKey=!settings.hasToken(),restarted=it.restarted || restarted) }
                 if(restarted) { desktopSocket?.close(); terminalSocket?.close() }
                 retry=1000; delay(3000)
             } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { update { it.copy(serverUrl=settings.endpoint,reachability=pcConnectionLabel(e),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403)),connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
+            catch(e: Exception) { update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability=pcConnectionLabel(e),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403)),connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
         }
     } }
-    fun saveConnection(url: String,key: String) { settings.endpoint=url; if(key.isNotBlank()) settings.saveToken(key); update { it.copy(serverUrl=settings.endpoint,needsKey=!settings.hasToken(),reachability="Checking") } }
+    fun saveConnection(url: String,key: String) { settings.endpoint=url; if(key.isNotBlank()) settings.saveToken(key); update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken(),reachability="Checking") } }
     fun action(action: String)=viewModelScope.launch {
         update { it.copy(actionResult="Requesting $action…",error="") }
         try {
             val result=withContext(Dispatchers.IO) { api.control(action) }
-            update { it.copy(actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=settings.endpoint) }
+            update { it.copy(actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
         } catch(e: CancellationException) { throw e }
-        catch(e: Exception) { update { it.copy(actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=settings.endpoint,needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
+        catch(e: Exception) { update { it.copy(actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
     }
     fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
     fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }

@@ -43,6 +43,7 @@ class CloudPcStartTest {
         compose.onNodeWithText("Access key",useUnmergedTree=true).assertExists()
     }
     @Test fun networkErrorsAreUnreachableAndKeepTheirText() {
+        assertEquals("https://example.test",effectiveCloudPcUrl("https://example.test/mcp"))
         val failure=java.net.ConnectException("Connection refused")
         assertEquals("Unreachable",pcConnectionLabel(failure))
         assertEquals("Connection refused",failure.message)

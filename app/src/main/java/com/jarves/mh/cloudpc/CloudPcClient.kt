@@ -27,6 +27,7 @@ interface CloudPcApi {
     fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket
 }
 interface PcSocket { fun send(frame: JSONObject): Boolean; fun close(); fun close(code: Int, reason: String) { close() } }
+fun effectiveCloudPcUrl(endpoint: String): String = runCatching { java.net.URI(endpoint).let { require(it.scheme in setOf("http","https") && !it.rawAuthority.isNullOrBlank()); "${it.scheme}://${it.rawAuthority}" } }.getOrDefault(endpoint)
 class PcHttpFailure(val status: Int, detail: String): java.io.IOException("HTTP $status · $detail")
 fun pcConnectionLabel(error: Throwable?): String = when {
     error == null -> "Reachable"
@@ -38,8 +39,7 @@ fun pcActionResult(action: String, result: JSONObject): String = "$action · HTT
 class CloudPcClient(private val endpoint: () -> String, private val token: () -> String?) : CloudPcApi {
     private val http = IntegrationClient { _: String -> token() }
     private fun connection(): Connection {
-        val origin = java.net.URI(endpoint())
-        return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint="${origin.scheme}://${origin.rawAuthority}")
+        return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint=effectiveCloudPcUrl(endpoint()))
     }
     private fun request(path: String, method: String = "GET", body: JSONObject? = null) =
         http.request(connection(), "/cloudpc/$path", method, body)

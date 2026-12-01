@@ -14,6 +14,7 @@ import java.util.UUID
 
 data class PcState(
     val status: JSONObject = JSONObject().put("state","unknown"), val connection: String = "Not connected",
+    val serverUrl: String = "", val reachability: String = "Checking", val actionResult: String = "", val needsKey: Boolean = false,
     val error: String = "", val desktop: Boolean = false, val image: Bitmap? = null,
     val desktopConnection: String = "Not connected", val terminalConnection: String = "Detached",
     val terminal: String = "", val clipboard: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
@@ -26,7 +27,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
         .put("desktop",UUID.randomUUID().toString()).put("terminal",UUID.randomUUID().toString()).also { records.saveCloudPcSession(it) }
     private fun saved(key: String): String = synchronized(session) { session.optString(key) }
     private fun save(key: String,value: String) = synchronized(session) { session.put(key,value); records.saveCloudPcSession(JSONObject(session.toString())) }
-    private val mutable=MutableStateFlow(PcState())
+    private val mutable=MutableStateFlow(PcState(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken()))
     val state=mutable.asStateFlow()
     private val lock=Any()
     private fun update(block: (PcState)->PcState) { synchronized(lock) { mutable.value=block(mutable.value) } }
@@ -57,21 +58,36 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
                 val identity=if(machine.isNotBlank() && ready.isNotBlank()) "$machine:$ready" else old
                 val restarted=old.isNotBlank() && old!=identity
                 if(identity.isNotBlank()) { withContext(Dispatchers.IO) { save("identity",identity) } }
-                update { it.copy(status=status,connection="Connected",restarted=it.restarted || restarted) }
+                update { it.copy(status=status,connection="Connected",serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability="Reachable",needsKey=!settings.hasToken(),restarted=it.restarted || restarted) }
                 if(restarted) { desktopSocket?.close(); terminalSocket?.close() }
                 retry=1000; delay(3000)
             } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { update { it.copy(connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
+            catch(e: Exception) { update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability=pcConnectionLabel(e),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403)),connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
         }
     } }
-    fun action(action: String)=run { withContext(Dispatchers.IO) { api.control(action) }; update { it.copy(connection="Transition requested: $action") } }
+    fun saveConnection(url: String,key: String) { settings.endpoint=url; if(key.isNotBlank()) settings.saveToken(key); update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken(),reachability="Checking") } }
+    fun action(action: String)=viewModelScope.launch {
+        update { it.copy(actionResult="Requesting $action…",error="") }
+        try {
+            val result=withContext(Dispatchers.IO) { api.control(action) }
+            update { it.copy(actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
+        } catch(e: CancellationException) { throw e }
+        catch(e: Exception) { update { it.copy(actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
+    }
     fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
     fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }
     fun exitDesktop() { update { it.copy(desktop=false) }; desktopJob?.cancel(); desktopJob=null; desktopSocket?.close(); desktopSocket=null }
     fun attachTerminal() { if(terminalJob?.isActive!=true) terminalJob=connect("terminal") }
     fun detachTerminal() { terminalSocket?.send(JSONObject().put("type","detach")); terminalJob?.cancel(); terminalJob=null; terminalSocket?.close(); terminalSocket=null; update { it.copy(terminalConnection="Detached · session retained") } }
-    private fun connect(kind: String)=viewModelScope.launch {
-        maintainPcSession(api,kind,saved(kind),{ frame ->
+    fun openCliTerminal(agent: CloudCliAgent, login: Boolean) {
+        detachTerminal()
+        // A fresh PTY attaches the retained tmux agent; never inject a command into an unknown shell.
+        val id=UUID.randomUUID().toString()
+        save("cli-${agent.entry.id}",id)
+        terminalJob=connect("terminal",id,cliTerminalAttachment(agent.terminalCommand(login)) {})
+    }
+    private fun connect(kind: String, sessionId: String=saved(kind), attached: (PcSocket)->Unit = {})=viewModelScope.launch {
+        maintainPcSession(api,kind,sessionId,{ frame ->
             if(kind=="desktop") when(frame.optString("type")) {
                 "disconnected" -> update { it.copy(desktopConnection="Disconnected: ${frame.optString("reason")}") }
                 "connected" -> { framebuffer.apply(frame); update { it.copy(desktopConnection="Connected",image=null) } }
@@ -85,7 +101,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
             }
         },{ connection ->
             update { if(kind=="desktop") it.copy(desktopConnection=connection) else it.copy(terminalConnection=connection) }
-        },{ socket -> if(kind=="desktop") desktopSocket=socket else terminalSocket=socket })
+        },{ socket -> if(kind=="desktop") desktopSocket=socket else terminalSocket=socket; attached(socket) })
     }
     fun desktop(frame: JSONObject) { if(desktopSocket?.send(frame)!=true) update { it.copy(error="Desktop is disconnected; input was not delivered") } }
     fun terminal(frame: JSONObject) { if(terminalSocket?.send(frame)!=true) update { it.copy(error="Attach terminal before sending input") } }

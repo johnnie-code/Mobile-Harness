@@ -8,7 +8,7 @@ import org.json.JSONObject
 object NexCapabilities {
     fun install(r: CapabilityRegistry, nex: NexStore) {
         fun op(name: String, description: String, vararg fields: Pair<String,String>, run: suspend (JSONObject)->Any) =
-            r.register(Capability(name,description,CapabilityRegistry.schema(*fields),run))
+            r.register(Capability(name,description,CapabilityRegistry.schema(*fields),execute=run))
         NexStore.kinds.forEach { kind ->
             op("nex.$kind.list","List or full-text search NEX $kind", "query?" to "string") { JSONArray(nex.list(kind,it.optString("query"))) }
             op("nex.$kind.get","Read NEX $kind item", "id" to "string") { nex.get(kind,it.getString("id")) }

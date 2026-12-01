@@ -47,7 +47,7 @@ internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
     }
     fun authorize()=run {
         val identity=vault.get(identityId)?.let { PcSshIdentity.decode(it) } ?: PcSshIdentity.generate().also { vault.put(identityId,it.encoded()) }
-        try { api.sshKeys("POST",JSONObject().put("name","Mobile Harness phone").put("public_key",identity.publicKey)); listKeys() }
+        try { api.sshKeys("POST",JSONObject().put("name","kage phone").put("public_key",identity.publicKey)); listKeys() }
         finally { identity.privateKey.fill(0) }
     }
     fun revoke(id: String)=run { api.sshKeys("DELETE",id=id); listKeys() }
@@ -61,7 +61,7 @@ internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
             val ssh=JSch(); client=ssh
             try {
                 update { it.copy(connection="Connecting through Cloud PC tunnel") }
-                ssh.addIdentity("Mobile Harness",identity.privateKey,null,null)
+                ssh.addIdentity("kage",identity.privateKey,null,null)
                 ssh.setHostKeyRepository(PcHostKeys({vault.get(pinId)},{vault.put(pinId,it)},{fingerprint ->
                     val pending=CompletableFuture<Boolean>(); approval=pending
                     update { it.copy(fingerprint=fingerprint) }

@@ -108,7 +108,7 @@ class PocketforgeRuntimeBridge(
                 if (uncertain) {
                     runCatching { nativeId?.let { activeClient?.cancel(it) } }
                     withContext(Dispatchers.Main) {
-                        context.stopService(android.content.Intent(context, PocketforgeWorkerService::class.java))
+                        context.startService(android.content.Intent(context, PocketforgeWorkerService::class.java).setAction(PocketforgeWorkerService.STOP))
                     }
                 }
                 bus.emit(RuntimeEvent.SessionFailed(localId, (error.message ?: "PocketForge native session failed") +

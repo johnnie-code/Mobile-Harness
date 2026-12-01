@@ -28,7 +28,7 @@ class LocalApiService: Service() {
         try {
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("local-api","Local API",NotificationManager.IMPORTANCE_LOW))
-            startForeground(906,Notification.Builder(this,"local-api").setContentTitle("Mobile Harness local API")
+            startForeground(906,Notification.Builder(this,"local-api").setContentTitle("kage local API")
                 .setContentText("Listening on loopback port 8765; stop in Connections")
                 .setSmallIcon(android.R.drawable.stat_notify_sync).build())
             val server=ServerSocket().apply { reuseAddress=true; bind(InetSocketAddress("127.0.0.1",8765),4) }
@@ -57,11 +57,12 @@ class LocalApiService: Service() {
             val vault=ApiKeyVault(this)
             if(request[1]=="/mcp") {
                 if(!getSharedPreferences("capability-tools",0).getBoolean("enabled",false)) { respond(s,404,JSONObject().put("error","Tools disabled")); return@use }
-                if(!ApiAuth.accepts(headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+                val toolToken=com.jarves.mh.capabilities.AgentToolAccess.authorizedToken(this,headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))
+                if(toolToken==null) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
                 require(request[0]=="POST" && headers["transfer-encoding"]==null)
                 val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..131072)
                 val bytes=input.readBounded(count); require(bytes.size==count)
-                val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN) }
+                val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { toolToken }
                 val output=kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { endpoint.handle(headers["authorization"],String(bytes,Charsets.UTF_8)) }
                 if(JSONObject(String(bytes,Charsets.UTF_8)).optString("method")=="notifications/initialized") {
                     s.getOutputStream().write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())

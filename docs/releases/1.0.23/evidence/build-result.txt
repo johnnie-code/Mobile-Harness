@@ -1,0 +1,10 @@
+Command: ./gradlew testOnlineDebugUnitTest assembleRelease --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process
+Source: 5bca1090790bab88e1339f31c0c10a5e03bdb52f
+> Task :app:writeOnlineReleaseSigningConfigVersions
+> Task :app:packageOnlineRelease
+> Task :app:createOnlineReleaseApkListingFileRedirect
+> Task :app:assembleOnlineRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 8m 47s
+138 actionable tasks: 85 executed, 53 up-to-date

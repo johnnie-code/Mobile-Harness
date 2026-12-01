@@ -21,7 +21,7 @@ class CrashActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
         }
-        content.addView(TextView(this).apply { this.text = "Mobile Harness stopped unexpectedly. Copy or share the report below. Your workspace data is kept." })
+        content.addView(TextView(this).apply { this.text = "kage stopped unexpectedly. Copy or share the report below. Your workspace data is kept." })
         fun button(label: String, action: () -> Unit) {
             content.addView(Button(this).apply { this.text = label; setOnClickListener { action() } })
         }

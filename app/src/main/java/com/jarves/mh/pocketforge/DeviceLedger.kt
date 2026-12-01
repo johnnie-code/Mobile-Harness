@@ -38,7 +38,7 @@ class DeviceLedger internal constructor(private val root: File) {
     }
     /** Non-secret reconnect identifiers share the existing versioned atomic ledger. */
     @Synchronized fun saveCloudPcSession(row: JSONObject) {
-        require(row.keys().asSequence().all { it in setOf("id","desktop","terminal","identity","event","job","ssh") })
+        require(row.keys().asSequence().all { it in setOf("id","desktop","terminal","identity","event","job","ssh") || Regex("^cli-[a-z][a-z0-9-]{0,39}$").matches(it) })
         require(row.toString().length<=4096)
         val merged=rows("cloudpc").firstOrNull() ?: JSONObject()
         row.keys().forEach { merged.put(it,row.get(it)) }

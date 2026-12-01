@@ -15,6 +15,7 @@ enum class AgentCapability {
 
 interface AgentDriver {
     val kind: AgentKind
+    val id: String get() = kind.stableId
     val runtime: RuntimeBridge
     val capabilities: Set<AgentCapability>
     fun isInstalled(installer: RuntimeInstaller): Boolean = installer.isAgentInstalled(kind)
@@ -30,7 +31,7 @@ private class BuiltInAgentDriver(
 
 /** Single selection point for agent runtimes. Adding an agent does not change existing bridges. */
 class AgentRegistry(drivers: List<AgentDriver>) {
-    private val byId = drivers.associateBy { it.kind.stableId }
+    private val byId = drivers.associateBy { it.id }
 
     init {
         require(byId.size == drivers.size) { "Duplicate agent id" }
@@ -40,12 +41,15 @@ class AgentRegistry(drivers: List<AgentDriver>) {
     fun require(kind: AgentKind): AgentDriver =
         byId[kind.stableId] ?: error("Agent '${kind.stableId}' is not registered")
 
+    fun require(id: String): AgentDriver = byId[id] ?: error("Agent '$id' is not registered")
+
     companion object {
         fun builtIns(
             claude: RuntimeBridge,
             deepSeek: RuntimeBridge,
             antigravity: RuntimeBridge,
             pocketforge: RuntimeBridge,
+            additional: List<AgentDriver> = emptyList(),
         ) = AgentRegistry(
             listOf(
                 BuiltInAgentDriver(AgentKind.POCKETFORGE, pocketforge, setOf(AgentCapability.RESUME)),
@@ -82,7 +86,7 @@ class AgentRegistry(drivers: List<AgentDriver>) {
                         AgentCapability.RESUME,
                     ),
                 ),
-            ),
+            ) + additional,
         )
     }
 }

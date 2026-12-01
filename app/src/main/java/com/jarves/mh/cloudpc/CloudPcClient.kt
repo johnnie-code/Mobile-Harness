@@ -7,6 +7,8 @@ import android.util.Base64
 import com.jarves.mh.connections.Connection
 import com.jarves.mh.connections.IntegrationClient
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -24,13 +26,20 @@ interface CloudPcApi {
     fun job(id: String, since: String = ""): JSONObject
     fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket
 }
-interface PcSocket { fun send(frame: JSONObject): Boolean; fun close() }
+interface PcSocket { fun send(frame: JSONObject): Boolean; fun close(); fun close(code: Int, reason: String) { close() } }
+fun effectiveCloudPcUrl(endpoint: String): String = runCatching { java.net.URI(endpoint).let { require(it.scheme in setOf("http","https") && !it.rawAuthority.isNullOrBlank()); "${it.scheme}://${it.rawAuthority}" } }.getOrDefault(endpoint)
+class PcHttpFailure(val status: Int, detail: String): java.io.IOException("HTTP $status · $detail")
+fun pcConnectionLabel(error: Throwable?): String = when {
+    error == null -> "Reachable"
+    error is PcHttpFailure && error.status in setOf(401,403) -> "Unauthorized"
+    error is PcHttpFailure -> "Reachable"
+    else -> "Unreachable"
+}
+fun pcActionResult(action: String, result: JSONObject): String = "$action · HTTP ${result.optInt("_http_status",200)} · ${result.toString()}"
 class CloudPcClient(private val endpoint: () -> String, private val token: () -> String?) : CloudPcApi {
     private val http = IntegrationClient { _: String -> token() }
     private fun connection(): Connection {
-        check(!token().isNullOrBlank()) { "Save your PocketForge session token in Connections → PocketForge" }
-        val origin = java.net.URI(endpoint())
-        return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint="${origin.scheme}://${origin.rawAuthority}")
+        return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint=effectiveCloudPcUrl(endpoint()))
     }
     private fun request(path: String, method: String = "GET", body: JSONObject? = null) =
         http.request(connection(), "/cloudpc/$path", method, body)
@@ -44,25 +53,41 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
         val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/ssh?session=${encode(session)}"
         return PcSshTunnel(sockets,Request.Builder().url(url).header("Authorization","Bearer ${token()}").build())
     }
-    override fun status() = request("status")
+    private fun controlRequest(path: String, method: String = "GET"): JSONObject {
+        val c=connection()
+        IntegrationClient.validateEndpoint(c.endpoint)
+        val builder=Request.Builder().url(c.endpoint+"/cloudpc/"+path)
+        token()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization","Bearer $it") }
+        if(method=="POST") builder.post("{}".toRequestBody("application/json".toMediaType()))
+        sockets.newCall(builder.build()).execute().use { response ->
+            val raw=response.body?.string().orEmpty().take(4096)
+            val safe=token()?.takeIf { it.isNotBlank() }?.let { raw.replace(it,"[redacted]") } ?: raw
+            val json=runCatching { JSONObject(safe) }.getOrElse { JSONObject().put("message",safe) }
+            val message=json.optString("message").ifBlank { json.optString("detail").ifBlank { json.optString("error").ifBlank { safe.ifBlank { response.message } } } }
+            if(!response.isSuccessful) throw PcHttpFailure(response.code,message)
+            return json.put("_http_status",response.code)
+        }
+    }
+    override fun status() = controlRequest("status")
     override fun control(action: String): JSONObject {
         require(action in setOf("start", "stop", "restart"))
-        return request(action,"POST",JSONObject())
+        return controlRequest(action,"POST")
     }
     override fun exec(body: JSONObject) = request("agent/exec","POST",body)
     override fun jobs() = request("agent/jobs")
     override fun job(id: String, since: String) = request("agent/jobs/${encode(id)}?since=${encode(since)}")
     override fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket {
-        require(kind in setOf("desktop","terminal"))
+        require(kind in setOf("desktop","terminal","mcp"))
         val c=connection(); IntegrationClient.validateEndpoint(c.endpoint)
         val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/$kind?session=${encode(session)}"
         val request=Request.Builder().url(url).header("Authorization","Bearer ${token()}").build()
         val ws=sockets.newWebSocket(request,object: WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { state("Connected") }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                try { require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
+                try { if(kind=="mcp" && text.toByteArray(Charsets.UTF_8).size>1048576) { webSocket.close(1009,"frame limit"); state("Disconnected: frame limit"); return }; require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
                 catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
             }
+            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { if(kind=="mcp") { webSocket.close(1003,"Text frames required"); state("Disconnected: binary frame") } }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code,reason); state("Disconnected: $code ${reason.take(160)}") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { state("Disconnected: $code ${reason.take(160)}") }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { state("Disconnected: ${response?.code ?: t.javaClass.simpleName}") }
@@ -70,6 +95,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
         return object: PcSocket {
             override fun send(frame: JSONObject)=ws.send(frame.toString())
             override fun close() { ws.close(1000,"detach viewer") }
+            override fun close(code: Int, reason: String) { ws.close(code,reason) }
         }
     }
     companion object {

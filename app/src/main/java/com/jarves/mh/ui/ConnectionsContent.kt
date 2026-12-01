@@ -58,6 +58,7 @@ import java.io.File
             }
         }
         if (!automationOnly && section == "Connections") AgentToolsContent()
+
         if (section == "PocketForge") PocketForgeSettingsContent()
         if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
         if(section=="Marketplace") {

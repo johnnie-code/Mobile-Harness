@@ -60,6 +60,6 @@ class AgentJobWorker(context: Context,params: WorkerParameters): CoroutineWorker
     private fun notify(text: String) { runCatching {
         val manager=applicationContext.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("agent-jobs","Agent jobs",NotificationManager.IMPORTANCE_DEFAULT))
-        manager.notify(id.hashCode(),Notification.Builder(applicationContext,"agent-jobs").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Mobile Harness").setContentText(text).build())
+        manager.notify(id.hashCode(),Notification.Builder(applicationContext,"agent-jobs").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("kage").setContentText(text).build())
     } }
 }

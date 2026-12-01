@@ -7,15 +7,20 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HarnessBridgeTest {
+    private fun shape(value: Any?): Any? = when(value) {
+        is JSONObject -> value.keys().asSequence().sorted().associateWith { shape(value.get(it)) }
+        is org.json.JSONArray -> (0 until value.length()).map { shape(value.get(it)) }
+        else -> value
+    }
     private fun frame(msg: JSONObject)=JSONObject().put("v",1).put("type","jrpc").put("msg",msg).toString()
     private fun call(method: String, params: JSONObject=JSONObject())=JSONObject().put("jsonrpc","2.0").put("id",7).put("method",method).put("params",params)
     @Test fun attachAndPongMatchContract()=runBlocking {
         val sent=mutableListOf<JSONObject>()
         val b=HarnessBridge(CapabilityRegistry(),this,{sent.add(it);true},{_,_->},{})
         b.attach()
-        assertTrue(JSONObject("""{"v":1,"type":"attach","role":"app","capabilities":["mh/session.start","tools/host"],"client":{"name":"mobile-harness","version":"1.0.22"}}""").similar(sent.last()))
+        assertEquals(shape(JSONObject("""{"v":1,"type":"attach","role":"app","capabilities":["mh/session.start","tools/host"],"client":{"name":"mobile-harness","version":"1.0.22"}}""")),shape(sent.last()))
         b.receive("""{"v":1,"type":"ping","id":"p-17","ts":1796118000123}""")
-        assertTrue(JSONObject("""{"v":1,"type":"pong","id":"p-17"}""").similar(sent.last()))
+        assertEquals(shape(JSONObject("""{"v":1,"type":"pong","id":"p-17"}""")),shape(sent.last()))
     }
     @Test fun completeRegistryInitializeAndToolProgress()=runBlocking {
         val r=CapabilityRegistry()

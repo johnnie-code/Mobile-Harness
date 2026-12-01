@@ -21,7 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
             Text(agent.name,style=MaterialTheme.typography.titleMedium)
             Text("In-app: ${access.inApp}\nTools: ${access.tools}\nExecutes: ${access.execution}\nOne-time setup: ${access.login}")
-            Button(onClick={selected=agent},enabled=agent.verified) { Text("${agent.name} session") }
+            Button(onClick={selected=agent}) { Text("${agent.name} session") }
         } }
     }
     selected?.let { agent -> Dialog(onDismissRequest={selected=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     var session by remember(agent.id,sessions) { mutableStateOf(model.saved(agent.id)) }
     Text("${agent.name} · in-app session",style=MaterialTheme.typography.titleLarge)
     Text(status)
+    if(!agent.verified) Text("Unverified identity/install: session setup and history are available; starting this agent is disabled.")
     OutlinedTextField(channel,{channel=it},label={Text("Cloud PC session UUID")},modifier=Modifier.fillMaxWidth())
     Row { Checkbox(proof,{proof=it}); Text("Proof connection: allow unproved server to access the full app registry") }
     Row { Button(onClick={ runCatching { model.connect(channel,proof) }.onFailure { model.status.value=it.message.orEmpty() } }) { Text("Connect tools bridge") }; TextButton(onClick={model.disconnect()}) { Text("Disconnect") } }
@@ -52,8 +53,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     OutlinedTextField(cwd,{cwd=it},label={Text("Cloud PC working directory")},modifier=Modifier.fillMaxWidth())
     OutlinedTextField(prompt,{prompt=it},label={Text("Prompt")},modifier=Modifier.fillMaxWidth())
     Row {
-        Button(enabled=attached && agent.id in installed && prompt.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,"")}) { Text("Start") }
-        TextButton(enabled=attached && session.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,session)}) { Text("Resume") }
+        Button(enabled=agent.verified && attached && agent.id in installed && prompt.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,"")}) { Text("Start") }
+        TextButton(enabled=agent.verified && attached && session.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,session)}) { Text("Resume") }
         TextButton(enabled=attached && session.isNotBlank(),onClick={model.stop(session)}) { Text("Stop") }
     }
     Text("History",style=MaterialTheme.typography.titleMedium)

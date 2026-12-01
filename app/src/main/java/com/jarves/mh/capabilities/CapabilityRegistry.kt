@@ -3,8 +3,9 @@ package com.jarves.mh.capabilities
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Capability(val name: String, val description: String, val schema: JSONObject, val execute: suspend (JSONObject) -> Any)
+data class Capability(val name: String, val description: String, val schema: JSONObject, val visible: () -> Boolean = { true }, val execute: suspend (JSONObject) -> Any)
 class CapabilityRegistry {
+    var refreshTools: suspend () -> Unit = {}
     private val operations = linkedMapOf<String,Capability>()
     private val aliases = mutableMapOf<String, String>()
     fun contains(name: String): Boolean = operations.containsKey(aliases[name] ?: name)
@@ -20,7 +21,7 @@ class CapabilityRegistry {
         require(!operations.containsKey(op.name) && !aliases.containsKey(op.name))
         operations[op.name] = op
     }
-    fun tools(): JSONArray = JSONArray(operations.values.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
+    fun tools(): JSONArray = JSONArray(operations.values.filter { it.visible() }.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
     suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
         val op = operations[aliases[name] ?: name] ?: throw NoSuchElementException("Unknown capability: $name")
         validate(params, op.schema)
@@ -73,11 +74,15 @@ class McpEndpoint(private val registry: CapabilityRegistry, private val secret: 
             val result: Any = when(request.getString("method")) {
                 "initialize" -> JSONObject().put("protocolVersion","2024-11-05").put("capabilities",JSONObject().put("tools",JSONObject())).put("serverInfo",JSONObject().put("name","Mobile Harness").put("version","pf11"))
                 "notifications/initialized", "ping" -> JSONObject()
-                "tools/list" -> JSONObject().put("tools",registry.tools())
+                "tools/list" -> { registry.refreshTools(); JSONObject().put("tools",registry.tools()) }
                 "tools/call" -> {
                     val p=request.getJSONObject("params")
                     val output=registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())
-                    JSONObject().put("isError",!output.getBoolean("ok")).put("content",JSONArray().put(JSONObject().put("type","text").put("text",output.toString())))
+                    val content=JSONArray().put(JSONObject().put("type","text").put("text",output.toString()))
+                    output.optJSONObject("result")?.takeIf { output.getBoolean("ok") && it.optString("mime_type")=="image/png" }?.let {
+                        content.put(JSONObject().put("type","image").put("mimeType","image/png").put("data",it.getString("data")))
+                    }
+                    JSONObject().put("isError",!output.getBoolean("ok")).put("content",content)
                 }
                 else -> return 200 to JSONObject().put("jsonrpc","2.0").put("id",id).put("error",JSONObject().put("code",-32601).put("message","Method not found"))
             }

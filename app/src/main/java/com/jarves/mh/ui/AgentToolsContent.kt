@@ -30,7 +30,7 @@ import org.json.JSONObject
             Text("App tools",style=MaterialTheme.typography.titleMedium)
             Text("Loopback MCP · tools: $count")
             Text("$state · http://127.0.0.1:8765/mcp",style=MaterialTheme.typography.bodySmall)
-            Text("Off by default. Enabling grants selected agents access to app tools, including edits, commands and connected services. The listener shares the Router/API service and stops when Android ends it. Start again here after a restart.",style=MaterialTheme.typography.bodySmall)
+            Text("Off by default. Enabling grants selected agents access to app tools, including starting/stopping the shared Cloud PC, running commands, writing files, terminating owned processes and controlling its desktop. These runtimes currently auto-approve tools; this switch grants that authority. The listener shares the Router/API service and stops when Android ends it. Start again here after a restart.",style=MaterialTheme.typography.bodySmall)
             fun start() {
                 runCatching {
                     val vault=ApiKeyVault(context)
@@ -53,7 +53,7 @@ import org.json.JSONObject
                         val result=withContext(Dispatchers.IO) {
                             val started=android.os.SystemClock.elapsedRealtime()
                             runCatching {
-                                val token=ApiKeyVault(context).get(AgentToolAccess.TOKEN) ?: error("Token missing")
+                                val token=AgentToolAccess.scopedToken(ApiKeyVault(context).get(AgentToolAccess.TOKEN) ?: error("Token missing"),key)
                                 val conn=java.net.URL("http://127.0.0.1:8765/mcp").openConnection() as java.net.HttpURLConnection
                                 try {
                                     conn.requestMethod="POST";conn.connectTimeout=5000;conn.readTimeout=15000;conn.doOutput=true

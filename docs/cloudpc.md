@@ -94,3 +94,13 @@ use the persistent Terminal or tmux for foreground work that must survive discon
 first-key approval and changed-key rejection, and public-only registration/list/revocation.
 An embedded local SSH server also checks a real public-key SSH handshake through the mock
 WebSocket tunnel. These checks do not claim live Cloud PC verification.
+
+### Agent tool provider
+
+`CloudPcToolProvider` registers the same `cloudpc_*` tools for all existing tool-capable harnesses. Claude receives native MCP; Antigravity and DeepSeek receive the existing `mh` executable through their shell tool. These two do not gain native protocol tool slots. Their installed shell bridge discovers/calls the identical MCP registry. No provider-specific API or secondary network/store is introduced. MCP screenshots include a real PNG image content block; shell callers receive base64 PNG JSON.
+
+Enable App tools and the individual harness in Settings → Connections. These runtimes already automatically approve tool use (Claude permission hook, Antigravity skip-permissions, DeepSeek danger-full-access); the switch now explicitly names remote machine actions. This change does not add another approval policy. Child credentials are per-harness HMAC tokens; revoking that harness immediately rejects subsequent HTTP calls by an already-running process. The master token remains for the existing manually authenticated API. No phone/machine secret is returned.
+
+Discovery refreshes status.features off the main thread. Invocation rechecks features, including calls by guessed names. Status/start/stop remain available for recovery; feature-dependent tools disappear when unavailable. Legacy basic dotted Cloud PC operations were replaced to avoid an ungated alternate path. Files use the existing bounded async Python jobs; reads/downloads cap at 512 KiB, tool writes/uploads cap at 32 KiB (use chunk jobs for larger files). Remote paths must start with /data/workspace. Process kill verifies UID and process start identity. cloudpc_exec submits once, then returns cursor/chunks on polls; the harness assembles stdout/stderr. Utility polling is bounded and reports the still-running job ID on timeout. Screenshot waits for complete rectangle coverage, never returns an uninitialized black bitmap; input/viewer detach leaves agents alive.
+
+`CloudPcHarnessTest` launches the installed Node mh script for Antigravity/DeepSeek, uses the generated Claude MCP configuration/HTTP boundary, and reaches a local Cloud PC mock with real PNG framebuffer decoding. It checks multi-chunk exec cursors, write/read payloads, feature rejection and revocation. It does not invoke vendor CLIs or a live model.

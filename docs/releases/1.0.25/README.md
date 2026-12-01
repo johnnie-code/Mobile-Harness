@@ -1,6 +1,6 @@
 # 1.0.25 — agent context workspace
 
-This branch is an ongoing implementation of the owner's feature list. The first tranche restores navigation/settings and adds reusable instructions and skills. The signed release and validation measurements will be added after checks finish. No authenticated phone or Cloud PC session is claimed by UI fixtures.
+This branch is an ongoing implementation of the owner's feature list. The first tranche restores navigation/settings and adds reusable instructions and skills. Version 1.0.25 / code 25 is reserved for the complete 30-item build. Intermediate signed builds are internal validation only and must not be uploaded or distributed. No authenticated phone or Cloud PC session is claimed by UI fixtures.
 
 ## First tranche
 
@@ -16,8 +16,8 @@ Existing camera/file attachments, queued follow-ups, Stop, live timeline and for
 
 ## Next wave in this same Task/PR
 
-Per the owner's follow-up: publish the signed first tranche, then implement freebuff/MiMo adapters, phone-control permission cards/audit/services, and orchestrator/worktree board, in that order. Do not substitute placeholders for working integration.
+Per the owner's latest direction: finish external MCP plugins (4/24), freebuff/MiMo adapters (28), phone-control permission cards/audit/services (29), orchestrator/worktree board (27), then remaining 5–24. Keep PR #12 open into dev. Publish only once the whole list is implemented and verified. Do not substitute placeholders for working integration.
 
 ## Validation
 
-Pending local tests, signed release assembly, branch CI, measured APK metadata, and UI evidence. Package remains `com.jarves.mh`; version is configured as `1.0.25` / `25`.
+Baseline commit 130603c passed all 259 local unit tests and both PR CI checks. Production Compose screenshots use Robolectric fixture state; they are not authenticated device captures. External plugin work is still under validation. Internal signed release assembly and measured APK metadata are tracked separately; matching package and signer do not claim a physical-device update test. Package remains `com.jarves.mh`; version is configured as `1.0.25` / `25`.

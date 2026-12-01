@@ -12,16 +12,17 @@ internal suspend fun maintainPcSession(
     var backoff=initialBackoff
     while(isActive) {
         val lost=CompletableDeferred<Boolean>()
+        val concluded=java.util.concurrent.atomic.AtomicBoolean(false)
         val socket=try {
             api.socket(kind,session,{ frame ->
                 receive(frame)
                 when(frame.optString("type")) {
-                    "disconnected" -> lost.complete(frame.optBoolean("recoverable",true))
-                    "exit" -> lost.complete(false)
+                    "disconnected" -> { concluded.set(true); lost.complete(frame.optBoolean("recoverable",true)) }
+                    "exit" -> { concluded.set(true); lost.complete(false) }
                 }
             },{ connection ->
-                state(connection)
-                if(connection.startsWith("Disconnected") || connection.startsWith("Invalid")) lost.complete(true)
+                if(!concluded.get()) state(connection)
+                if(!concluded.get() && (connection.startsWith("Disconnected") || connection.startsWith("Invalid"))) lost.complete(true)
             })
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) {
@@ -31,7 +32,7 @@ internal suspend fun maintainPcSession(
         attached(socket)
         val ping=launch { if(kind=="desktop") while(isActive) { delay(15000); socket.send(JSONObject().put("type","ping")) } }
         val retry=try { lost.await() } finally {
-            ping.cancel(); socket.send(JSONObject().put("type","detach")); socket.close()
+            concluded.set(true); ping.cancel(); socket.send(JSONObject().put("type","detach")); socket.close()
         }
         if(!retry) break
         delay(backoff); backoff=(backoff*2).coerceAtMost(30000)

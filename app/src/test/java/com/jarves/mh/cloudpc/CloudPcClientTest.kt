@@ -48,20 +48,33 @@ class CloudPcClientTest {
         assertEquals(android.graphics.Color.RED,framebuffer.apply(requireNotNull(frames.poll(5,TimeUnit.SECONDS)))!!.getPixel(0,0))
         val raw=JSONObject("""{"type":"frame","rects":[{"x":1,"y":0,"width":1,"height":1,"encoding":"raw","data":"AP8A/w=="}]}""")
         assertEquals(android.graphics.Color.GREEN,framebuffer.apply(raw)!!.getPixel(1,0))
-        socket.send(CloudPcClient.pointer(1,0,1)); socket.send(CloudPcClient.pointer(1,0,0))
-        assertEquals(1,requireNotNull(input.poll(5,TimeUnit.SECONDS)).getInt("buttons")); assertEquals(0,requireNotNull(input.poll(5,TimeUnit.SECONDS)).getInt("buttons")); socket.close()
+        val view=DesktopView(org.robolectric.RuntimeEnvironment.getApplication()) { socket.send(it); Unit }
+        view.frame=framebuffer.bitmap; view.layout(0,0,200,100)
+        view.draw(android.graphics.Canvas(Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)))
+        val time=android.os.SystemClock.uptimeMillis()
+        val down=android.view.MotionEvent.obtain(time,time,android.view.MotionEvent.ACTION_DOWN,150f,50f,0)
+        val up=android.view.MotionEvent.obtain(time,time+10,android.view.MotionEvent.ACTION_UP,150f,50f,0)
+        view.onTouchEvent(down); view.onTouchEvent(up); down.recycle(); up.recycle()
+        assertEquals(1,requireNotNull(input.poll(5,TimeUnit.SECONDS)).getInt("buttons")); assertEquals(0,requireNotNull(input.poll(5,TimeUnit.SECONDS)).getInt("buttons"))
+        val ime=view.onCreateInputConnection(android.view.inputmethod.EditorInfo())
+        ime.setComposingText("é",1); ime.finishComposingText()
+        val keyDown=requireNotNull(input.poll(5,TimeUnit.SECONDS)); val keyUp=requireNotNull(input.poll(5,TimeUnit.SECONDS))
+        assertEquals("key",keyDown.getString("type")); assertEquals(233,keyDown.getInt("key")); assertTrue(keyDown.getBoolean("down")); assertFalse(keyUp.getBoolean("down"))
+        socket.close()
     }
     @Test fun terminalDetachReattachAndDesktopReconnectKeepSessionId() {
+        val input=LinkedBlockingQueue<JSONObject>()
         repeat(4) { server.enqueue(MockResponse().withWebSocketUpgrade(object: WebSocketListener() {
             override fun onClosing(ws: WebSocket,code: Int,reason: String) { ws.close(code,reason) }
             override fun onOpen(ws: WebSocket,response: Response) { ws.send("""{"type":"state","state":"ready"}""") }
+            override fun onMessage(ws: WebSocket,text: String) { input.offer(JSONObject(text)) }
         })) }
         for(kind in listOf("terminal","desktop")) {
             repeat(2) {
                 val frames=LinkedBlockingQueue<JSONObject>()
                 val socket=client.socket(kind,"persistent-session",{frames.offer(it)},{})
                 assertNotNull(frames.poll(5,TimeUnit.SECONDS)); assertEquals("/cloudpc/$kind?session=persistent-session",server.takeRequest().path)
-                socket.send(JSONObject().put("type","detach")); socket.close()
+                socket.send(JSONObject().put("type","detach")); assertEquals("detach",requireNotNull(input.poll(5,TimeUnit.SECONDS)).getString("type")); socket.close()
             }
         }
     }

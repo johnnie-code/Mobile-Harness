@@ -138,7 +138,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
         override fun onSingleTapUp(e: MotionEvent): Boolean { if(!multi) { pointer(e.x,e.y,1); pointer(e.x,e.y,0); requestFocus() }; return true }
         override fun onLongPress(e: MotionEvent) { if(!multi) { pointer(e.x,e.y,4); pointer(e.x,e.y,0); keyboard() } }
         override fun onScroll(e1: MotionEvent?,e2: MotionEvent,distanceX: Float,distanceY: Float): Boolean {
-            if(e2.pointerCount==1 && !multi) { dragging=true; pointer(e2.x,e2.y,1) }; return true
+            if(e2.pointerCount==1 && !multi) { if(!dragging && e1!=null) pointer(e1.x,e1.y,1); dragging=true; pointer(e2.x,e2.y,1) }; return true
         }
     })
     init { isFocusable=true; isFocusableInTouchMode=true; contentDescription="Cloud PC live desktop" }
@@ -165,15 +165,40 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     fun keyboard() { requestFocus(); (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this,InputMethodManager.SHOW_IMPLICIT) }
     override fun onCheckIsTextEditor()=true
     private fun key(k: Int) { send(JSONObject().put("type","key").put("key",k).put("down",true)); send(JSONObject().put("type","key").put("key",k).put("down",false)) }
+    private fun keysym(event: android.view.KeyEvent): Int = when(event.keyCode) {
+        android.view.KeyEvent.KEYCODE_ENTER->0xff0d; android.view.KeyEvent.KEYCODE_DEL->0xff08
+        android.view.KeyEvent.KEYCODE_TAB->0xff09; android.view.KeyEvent.KEYCODE_ESCAPE->0xff1b
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT->0xff51; android.view.KeyEvent.KEYCODE_DPAD_UP->0xff52
+        android.view.KeyEvent.KEYCODE_DPAD_RIGHT->0xff53; android.view.KeyEvent.KEYCODE_DPAD_DOWN->0xff54
+        android.view.KeyEvent.KEYCODE_CTRL_LEFT->0xffe3; android.view.KeyEvent.KEYCODE_CTRL_RIGHT->0xffe4
+        android.view.KeyEvent.KEYCODE_SHIFT_LEFT->0xffe1; android.view.KeyEvent.KEYCODE_SHIFT_RIGHT->0xffe2
+        android.view.KeyEvent.KEYCODE_ALT_LEFT->0xffe9; android.view.KeyEvent.KEYCODE_ALT_RIGHT->0xffea
+        else->event.unicodeChar.let { if(it>255) 0x01000000 or it else it }
+    }
+    private fun hardware(event: android.view.KeyEvent): Boolean {
+        val k=keysym(event); if(k==0) return false
+        send(JSONObject().put("type","key").put("key",k).put("down",event.action==android.view.KeyEvent.ACTION_DOWN)); return true
+    }
+    override fun onKeyDown(keyCode: Int,event: android.view.KeyEvent)=hardware(event) || super.onKeyDown(keyCode,event)
+    override fun onKeyUp(keyCode: Int,event: android.view.KeyEvent)=hardware(event) || super.onKeyUp(keyCode,event)
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions=EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object: BaseInputConnection(this,false) {
-            override fun commitText(text: CharSequence?,newCursorPosition: Int): Boolean { text?.toString()?.codePoints()?.forEach { key(if(it<=255) it else 0x01000000 or it) }; return true }
-            override fun deleteSurroundingText(beforeLength: Int,afterLength: Int): Boolean { repeat(beforeLength.coerceAtMost(100)) { key(0xff08) }; return true }
-            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean { val k=when(event.keyCode) { android.view.KeyEvent.KEYCODE_ENTER->0xff0d; android.view.KeyEvent.KEYCODE_DEL->0xff08; android.view.KeyEvent.KEYCODE_TAB->0xff09; android.view.KeyEvent.KEYCODE_ESCAPE->0xff1b; android.view.KeyEvent.KEYCODE_DPAD_LEFT->0xff51; android.view.KeyEvent.KEYCODE_DPAD_UP->0xff52; android.view.KeyEvent.KEYCODE_DPAD_RIGHT->0xff53; android.view.KeyEvent.KEYCODE_DPAD_DOWN->0xff54; android.view.KeyEvent.KEYCODE_CTRL_LEFT->0xffe3; android.view.KeyEvent.KEYCODE_ALT_LEFT->0xffe9; else->event.unicodeChar }; if(k!=0) send(JSONObject().put("type","key").put("key",k).put("down",event.action==android.view.KeyEvent.ACTION_DOWN)); return true }
+            private var composing=""
+            private fun sendText(value: CharSequence?) { value?.toString()?.codePoints()?.forEach { key(if(it<=255) it else 0x01000000 or it) } }
+            override fun setComposingText(text: CharSequence?,newCursorPosition: Int): Boolean { composing=text?.toString().orEmpty(); return true }
+            override fun finishComposingText(): Boolean { sendText(composing); composing=""; return true }
+            override fun commitText(text: CharSequence?,newCursorPosition: Int): Boolean { composing=""; sendText(text); return true }
+            override fun deleteSurroundingText(beforeLength: Int,afterLength: Int): Boolean {
+                if(composing.isNotEmpty()) composing=composing.dropLast(beforeLength.coerceAtLeast(0))
+                else repeat(beforeLength.coerceIn(0,100)) { key(0xff08) }; return true
+            }
+            override fun performEditorAction(editorAction: Int): Boolean { key(0xff0d); return true }
+            override fun sendKeyEvent(event: android.view.KeyEvent)=hardware(event)
         }
     }
+
 }
 
 @Composable private fun TerminalPanel(model: CloudPcModel,state: PcState) {

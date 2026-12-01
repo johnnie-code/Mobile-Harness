@@ -29,7 +29,8 @@ class CloudPcNavigationTest {
         compose.onNodeWithText("▶  Play · Open desktop").assertExists()
         org.junit.Assert.assertEquals("retained scrollback",state.terminal)
         org.junit.Assert.assertTrue(sent.isEmpty())
-    }    @Test fun sshUnavailableExplainsTunnelWithoutDeadConnectButton() {
+    }
+    @Test fun sshUnavailableExplainsTunnelWithoutDeadConnectButton() {
         compose.setContent { MaterialTheme { SshPanel(org.json.JSONObject().put("features",org.json.JSONObject().put("ssh",false))) } }
         compose.onNodeWithText("SSH through your Cloud PC tunnel").assertExists()
         compose.onNodeWithText("Connect SSH").assertDoesNotExist()

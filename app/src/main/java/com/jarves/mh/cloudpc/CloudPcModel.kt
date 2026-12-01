@@ -52,10 +52,11 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
         while(isActive) {
             try {
                 val status=withContext(Dispatchers.IO) { api.status() }
-                val identity=status.optString("machine_id")+":"+status.optString("ready_at")
                 val old=saved("identity")
+                val machine=status.optString("machine_id"); val ready=status.optString("ready_at")
+                val identity=if(machine.isNotBlank() && ready.isNotBlank()) "$machine:$ready" else old
                 val restarted=old.isNotBlank() && old!=identity
-                if(identity!=":") { withContext(Dispatchers.IO) { save("identity",identity) } }
+                if(identity.isNotBlank()) { withContext(Dispatchers.IO) { save("identity",identity) } }
                 update { it.copy(status=status,connection="Connected",restarted=it.restarted || restarted) }
                 if(restarted) { desktopSocket?.close(); terminalSocket?.close() }
                 retry=1000; delay(3000)

@@ -7,6 +7,8 @@ import android.util.Base64
 import com.jarves.mh.connections.Connection
 import com.jarves.mh.connections.IntegrationClient
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -25,10 +27,17 @@ interface CloudPcApi {
     fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket
 }
 interface PcSocket { fun send(frame: JSONObject): Boolean; fun close(); fun close(code: Int, reason: String) { close() } }
+class PcHttpFailure(val status: Int, detail: String): java.io.IOException("HTTP $status · $detail")
+fun pcConnectionLabel(error: Throwable?): String = when {
+    error == null -> "Reachable"
+    error is PcHttpFailure && error.status in setOf(401,403) -> "Unauthorized"
+    error is PcHttpFailure -> "Reachable"
+    else -> "Unreachable"
+}
+fun pcActionResult(action: String, result: JSONObject): String = "$action · HTTP ${result.optInt("_http_status",200)} · ${result.toString()}"
 class CloudPcClient(private val endpoint: () -> String, private val token: () -> String?) : CloudPcApi {
     private val http = IntegrationClient { _: String -> token() }
     private fun connection(): Connection {
-        check(!token().isNullOrBlank()) { "Save your PocketForge session token in Connections → PocketForge" }
         val origin = java.net.URI(endpoint())
         return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint="${origin.scheme}://${origin.rawAuthority}")
     }
@@ -44,10 +53,25 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
         val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/ssh?session=${encode(session)}"
         return PcSshTunnel(sockets,Request.Builder().url(url).header("Authorization","Bearer ${token()}").build())
     }
-    override fun status() = request("status")
+    private fun controlRequest(path: String, method: String = "GET"): JSONObject {
+        val c=connection()
+        IntegrationClient.validateEndpoint(c.endpoint)
+        val builder=Request.Builder().url(c.endpoint+"/cloudpc/"+path)
+        token()?.takeIf { it.isNotBlank() }?.let { builder.header("Authorization","Bearer $it") }
+        if(method=="POST") builder.post("{}".toRequestBody("application/json".toMediaType()))
+        sockets.newCall(builder.build()).execute().use { response ->
+            val raw=response.body?.string().orEmpty().take(4096)
+            val safe=token()?.takeIf { it.isNotBlank() }?.let { raw.replace(it,"[redacted]") } ?: raw
+            val json=runCatching { JSONObject(safe) }.getOrElse { JSONObject().put("message",safe) }
+            val message=json.optString("message").ifBlank { json.optString("detail").ifBlank { json.optString("error").ifBlank { safe.ifBlank { response.message } } } }
+            if(!response.isSuccessful) throw PcHttpFailure(response.code,message)
+            return json.put("_http_status",response.code)
+        }
+    }
+    override fun status() = controlRequest("status")
     override fun control(action: String): JSONObject {
         require(action in setOf("start", "stop", "restart"))
-        return request(action,"POST",JSONObject())
+        return controlRequest(action,"POST")
     }
     override fun exec(body: JSONObject) = request("agent/exec","POST",body)
     override fun jobs() = request("agent/jobs")

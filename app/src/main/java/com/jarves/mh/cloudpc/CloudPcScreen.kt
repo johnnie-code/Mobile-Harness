@@ -33,11 +33,12 @@ import org.json.JSONObject
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        CloudPcPlay(state,model::openDesktop)
+        CloudPcConnection(model, state)
+        CloudPcPlay(state) { if(state.status.optString("state") in setOf("ready","running")) model.openDesktop() else model.action("start") }
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","Agent","CLI agents","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
@@ -50,7 +51,7 @@ import org.json.JSONObject
             "Files" -> FilesPanel(model)
             "Monitor" -> MonitorPanel(model)
             "Agent" -> AgentPanel(model,state)
-            "CLI agents" -> CloudCliPanel(model,initialCli)
+
             "SSH" -> SshPanel(state.status)
         }
     }
@@ -224,4 +225,18 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     OutlinedTextField(jobId,{jobId=it},label={Text("Follow job ID")},modifier=Modifier.fillMaxWidth())
     TextButton(enabled=jobId.isNotBlank(),onClick={model.selectJob(jobId)}) { Text("Follow log") }
     SelectionContainer { Text(state.log+"\n"+state.jobs,fontFamily=FontFamily.Monospace) }
+}
+
+@Composable internal fun CloudPcConnection(model: CloudPcModel, state: PcState) = CloudPcConnectionInfo(state,model::saveConnection)
+
+@Composable internal fun CloudPcConnectionInfo(state: PcState, save: (String,String)->Unit) {
+    var url by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
+    var key by remember { mutableStateOf("") }
+    Text("${state.serverUrl.ifBlank { "Server URL missing" }} · ${state.reachability}",modifier=Modifier.testTag("cloudpc-connection"))
+    if(state.needsKey || state.serverUrl.isBlank() || state.reachability=="Unreachable") {
+        OutlinedTextField(url,{url=it},label={Text("Server URL")},modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(key,{key=it},label={Text("Access key")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        TextButton(onClick={save(url,key);key=""}) { Text("Save connection") }
+    }
+    if(state.actionResult.isNotBlank()) SelectionContainer { Text(state.actionResult,modifier=Modifier.testTag("cloudpc-action-result")) }
 }

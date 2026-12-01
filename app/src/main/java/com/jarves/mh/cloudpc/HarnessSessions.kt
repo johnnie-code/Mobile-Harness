@@ -15,28 +15,30 @@ import java.util.UUID
 data class HarnessAgent(val id: String, val name: String, val verified: Boolean, val login: String)
 data class HarnessAccess(val inApp: String, val tools: String, val execution: String, val login: String)
 fun harnessAccess(agent: HarnessAgent, proved: Boolean, attached: Boolean, installed: Boolean)=HarnessAccess(
-    if(!agent.verified) "Unverified" else if(proved && attached && installed) "Ready (not phone-tested)" else "Session UI · unavailable",
-    if(agent.verified && proved && attached && installed) "Full registry · runtime unproved" else "None connected",
+    if(!agent.verified) "Unverified" else if(proved && attached && installed) "Session controls ready · execution unproved" else "Session UI · unavailable",
+    if(agent.verified && proved && attached && installed) "Full registry offered · agent use unproved" else "None connected",
     "Cloud PC machine",agent.login)
 fun harnessAgents(entries: List<CloudCliEntry>)=listOf(
     HarnessAgent("antigravity","Antigravity",true,"Provider login"),
     HarnessAgent("claude-code","Claude Code",true,"Account login"),
     HarnessAgent("deepseek","DeepSeek",true,"Provider login"),
-)+entries.map { HarnessAgent(it.id,it.name,it.state=="available",it.data.getString("login").replace('_',' ')) }
+)+entries.map { HarnessAgent(it.id,it.name,it.state=="available" && it.id!="ob1",it.data.getString("login").replace('_',' ')) }+HarnessAgent("antigravity-cli","Antigravity-CLI",false,"Unverified")
 
 class HarnessEvents {
-    private val seq=mutableMapOf<String,Long>()
+    private val seen=linkedSetOf<Pair<String,Long>>()
     @Synchronized fun accept(e: JSONObject): Boolean {
         val id=e.getString("session_id"); val n=e.getLong("seq")
-        if(n<= (seq[id] ?: 0)) return false
-        seq[id]=n; return true
+        require(n>0)
+        if(!seen.add(id to n)) return false
+        if(seen.size>10000) seen.remove(seen.first())
+        return true
     }
 }
 class HarnessSessions(app: Application): AndroidViewModel(app) {
     private val settings=PocketforgeSettings(app)
     private val api=CloudPcClient({settings.endpoint},{settings.token()})
-    private val prefs=app.getSharedPreferences("harness-sessions",0)
     private val records=WorkspaceRecords.at(app.filesDir)
+    val defaultChannel=settings.lastSessionId
     val agents=harnessAgents(CloudCliCatalog.load(app))
     val projects=NexStore.at(app.filesDir).list("projects")
     val status=MutableStateFlow("Not connected")
@@ -51,7 +53,7 @@ class HarnessSessions(app: Application): AndroidViewModel(app) {
     private var connection: Job?=null
     fun connect(channel: String, allowProof: Boolean) {
         require(runCatching { UUID.fromString(channel) }.isSuccess) { "Enter the Cloud PC session UUID" }
-        connection?.cancel()
+        disconnect()
         connection=viewModelScope.launch(Dispatchers.IO) {
             var backoff=1000L
             while(isActive) {
@@ -60,15 +62,22 @@ class HarnessSessions(app: Application): AndroidViewModel(app) {
                     check(proved.value || allowProof) { "Server has not proved MCP bridge. Use explicit proof connection to bootstrap; tools will be exposed." }
                     val lost=CompletableDeferred<Unit>()
                     val r=AppCapabilities.get(getApplication())
-                    val b=HarnessBridge(r,this,{socket?.send(it)==true},{text,ready ->
+                    r.refreshTools()
+                    var peerSocket: PcSocket?=null
+                    var forbidden=false
+                    lateinit var b: HarnessBridge
+                    b=HarnessBridge(r,this,{peerSocket?.send(it)==true},{text,ready ->
                         status.value=text; attached.value=ready
-                        if(ready) launch { try { val a=bridge?.request("mh/health")?.optJSONArray("agents"); installed.value=if(a==null) emptySet() else (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("installed") }.map { it.getString("id") }.toSet() } catch(_: Exception) { installed.value=emptySet() } }
-                    },{e -> receive(e)},{_,_ -> socket?.close()})
+                        if(listOf("auth_revoked","policy","replaced").any { text.contains(it) }) { forbidden=true; lost.complete(Unit) }
+                        if(ready) launch { try { val a=b.request("mh/health").optJSONArray("agents"); installed.value=if(a==null) emptySet() else (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("installed") }.map { it.getString("id") }.toSet() } catch(_: Exception) { installed.value=emptySet() } }
+                    },{e -> receive(e)},{_,_ -> peerSocket?.close(); lost.complete(Unit)})
                     bridge=b
-                    socket=api.socket("mcp",channel,{b.receive(it.toString())},{s -> if(s.startsWith("Disconnected") || s.startsWith("Invalid")) { b.disconnected(s); lost.complete(Unit) }})
+                    peerSocket=api.socket("mcp",channel,{b.receive(it.toString())},{s -> if(s.startsWith("Disconnected") || s.startsWith("Invalid")) { b.disconnected(s); lost.complete(Unit) }})
+                    socket=peerSocket
                     b.attach()
-                    val changes=launch { while(isActive) { delay(3000); b.registryChanged() } }
-                    try { lost.await() } finally { changes.cancel(); b.detach(); socket?.close() }
+                    val changes=launch { while(isActive) { delay(3000); r.refreshTools(); proved.value=api.status().optJSONObject("features")?.optBoolean("mcp_bridge")==true; b.registryChanged() } }
+                    try { lost.await() } finally { changes.cancel(); b.detach(); peerSocket?.close() }
+                    if(forbidden) return@launch
                 } catch(e: CancellationException) { throw e }
                 catch(e: Exception) { status.value=e.message ?: "Connection failed"; attached.value=false; if(!proved.value && !allowProof) return@launch }
                 delay(backoff+kotlin.random.Random.nextLong(250)); backoff=(backoff*2).coerceAtMost(30000)

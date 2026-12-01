@@ -24,8 +24,8 @@ class HarnessScreenTest {
     }
     @Test fun allCatalogAgentsHaveScreenIdentitiesAndUnknownsStayUnknown() {
         val agents=harnessAgents(CloudCliCatalog.load(RuntimeEnvironment.getApplication()))
-        assertEquals(18,agents.size)
-        assertEquals(18,agents.map {it.id}.distinct().size)
-        assertTrue(agents.filter {it.id in setOf("mirror","ob-1","antigravity-cli")}.none {it.verified})
+        assertEquals(19,agents.size)
+        assertEquals(19,agents.map {it.id}.distinct().size)
+        assertTrue(agents.filter {it.id in setOf("mirror","ob1","antigravity-cli")}.none {it.verified})
     }
 }

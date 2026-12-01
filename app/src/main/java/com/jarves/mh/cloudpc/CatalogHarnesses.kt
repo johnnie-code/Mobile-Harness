@@ -35,7 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable fun HarnessSessionScreen(agent: HarnessAgent, model: HarnessSessions) {
     val status by model.status.collectAsState(); val attached by model.attached.collectAsState()
     val installed by model.installed.collectAsState(); val events by model.events.collectAsState(); val sessions by model.sessions.collectAsState()
-    var channel by remember { mutableStateOf("") }; var proof by remember { mutableStateOf(false) }
+    var channel by remember { mutableStateOf(model.defaultChannel) }; var proof by remember { mutableStateOf(false) }
     var prompt by remember(agent.id) { mutableStateOf("") }; var choice by remember(agent.id) { mutableStateOf("") }
     var project by remember(agent.id) { mutableStateOf("") }; var cwd by remember(agent.id) { mutableStateOf("/data/workspace") }
     var session by remember(agent.id,sessions) { mutableStateOf(model.saved(agent.id)) }

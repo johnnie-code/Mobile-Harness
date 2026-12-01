@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
         TextButton(enabled=attached && session.isNotBlank(),onClick={model.stop(session)}) { Text("Stop") }
     }
     Text("History",style=MaterialTheme.typography.titleMedium)
+    TextButton(enabled=attached,onClick={model.listSessions()}) { Text("Refresh machine sessions") }
     sessions.filter { it.optString("agent_id")==agent.id }.forEach { row -> TextButton(onClick={session=row.getString("session_id")}) { Text(row.getString("session_id")) } }
     TextButton(enabled=attached && session.isNotBlank(),onClick={model.history(session)}) { Text("Load machine history") }
     events.filter { it.optString("session_id")==session }.sortedBy { it.optLong("seq") }.forEach { row -> Text("${row.optLong("seq")} · ${row.optString("kind")} ${row.optString("text")}${row.opt("tool")?.let { "\n$it" } ?: ""}${row.opt("data")?.let { "\n$it" } ?: ""}") }

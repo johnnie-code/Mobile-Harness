@@ -82,7 +82,7 @@ class HarnessBridge(
         val method=msg.getString("method"); val params=msg.optJSONObject("params") ?: JSONObject()
         if(!msg.has("id")) { if(method=="notifications/mh.session.event") event(params); return }
         val id=msg.get("id"); val key=id.toString()
-        fun failure(code: Int, message: String) { rpc(JSONObject().put("jsonrpc","2.0").put("id",id).put("error",JSONObject().put("code",code).put("message",message))) }
+        fun failure(code: Int, message: String) { val error=JSONObject().put("code",code).put("message",message); if(code==-32001) error.put("data",JSONObject().put("method",method)); rpc(JSONObject().put("jsonrpc","2.0").put("id",id).put("error",error)) }
         synchronized(active) {
             if(active.size>=inflight || active.containsKey(key)) { failure(-32002,"bridge_busy"); return }
             val job=scope.launch(start=CoroutineStart.LAZY) {

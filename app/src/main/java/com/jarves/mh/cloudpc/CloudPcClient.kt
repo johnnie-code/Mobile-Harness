@@ -24,7 +24,7 @@ interface CloudPcApi {
     fun job(id: String, since: String = ""): JSONObject
     fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket
 }
-interface PcSocket { fun send(frame: JSONObject): Boolean; fun close() }
+interface PcSocket { fun send(frame: JSONObject): Boolean; fun close(); fun close(code: Int, reason: String) { close() } }
 class CloudPcClient(private val endpoint: () -> String, private val token: () -> String?) : CloudPcApi {
     private val http = IntegrationClient { _: String -> token() }
     private fun connection(): Connection {
@@ -63,6 +63,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
                 try { if(kind=="mcp" && text.toByteArray(Charsets.UTF_8).size>1048576) { webSocket.close(1009,"frame limit"); state("Disconnected: frame limit"); return }; require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
                 catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
             }
+            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { if(kind=="mcp") { webSocket.close(1003,"Text frames required"); state("Disconnected: binary frame") } }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code,reason); state("Disconnected: $code ${reason.take(160)}") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { state("Disconnected: $code ${reason.take(160)}") }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { state("Disconnected: ${response?.code ?: t.javaClass.simpleName}") }
@@ -70,6 +71,7 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
         return object: PcSocket {
             override fun send(frame: JSONObject)=ws.send(frame.toString())
             override fun close() { ws.close(1000,"detach viewer") }
+            override fun close(code: Int, reason: String) { ws.close(code,reason) }
         }
     }
     companion object {

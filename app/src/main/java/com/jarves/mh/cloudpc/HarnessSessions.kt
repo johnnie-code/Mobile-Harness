@@ -70,7 +70,7 @@ class HarnessSessions(app: Application): AndroidViewModel(app) {
                         status.value=text; attached.value=ready
                         if(listOf("auth_revoked","policy","replaced").any { text.contains(it) }) { forbidden=true; lost.complete(Unit) }
                         if(ready) launch { try { val a=b.request("mh/health").optJSONArray("agents"); installed.value=if(a==null) emptySet() else (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("installed") }.map { it.getString("id") }.toSet() } catch(_: Exception) { installed.value=emptySet() } }
-                    },{e -> receive(e)},{_,_ -> peerSocket?.close(); lost.complete(Unit)})
+                    },{e -> receive(e)},{code,reason -> peerSocket?.close(code,reason); lost.complete(Unit)})
                     bridge=b
                     peerSocket=api.socket("mcp",channel,{b.receive(it.toString())},{s -> if(s.startsWith("Disconnected") || s.startsWith("Invalid")) { b.disconnected(s); lost.complete(Unit) }})
                     socket=peerSocket
@@ -98,6 +98,11 @@ class HarnessSessions(app: Application): AndroidViewModel(app) {
         listOf("model" to model,"project_id" to project,"cwd" to cwd,"resume_session" to resume).forEach { (k,v) -> if(v.isNotBlank()) p.put(k,v) }
         val result=b.request("mh/session.start",p)
         records.put("harness-sessions",JSONObject(result.toString()).put("id",result.getString("session_id")).put("project_id",project))
+        sessions.value=records.rows("harness-sessions")
+    }
+    fun listSessions()=action { b ->
+        val rows=b.request("mh/session.list").getJSONArray("sessions")
+        for(i in 0 until rows.length()) { val row=rows.getJSONObject(i); records.put("harness-sessions",JSONObject(row.toString()).put("id",row.getString("session_id"))) }
         sessions.value=records.rows("harness-sessions")
     }
     fun stop(id: String)=action { it.request("mh/session.stop",JSONObject().put("session_id",id)) }

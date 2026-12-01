@@ -416,7 +416,7 @@ fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProje
 }
 
 @Composable
-private fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
+internal fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
     WorkspaceScreen(
             state = state,
             onBack = LocalKageNavigation.current.openDrawer,

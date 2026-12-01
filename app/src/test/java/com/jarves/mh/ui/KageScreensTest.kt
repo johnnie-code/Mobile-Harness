@@ -39,10 +39,7 @@ class KageScreensTest {
         val state=AppUiState(projects=listOf(project),activeProject=project,activeChatId=chat.id,projectChats=listOf(chat),messages=messages,phoneAgentName="Claude Code")
         compose.setContent { renderedView=androidx.compose.ui.platform.LocalView.current; KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize().testTag("screen")) {
             KageHome(state,model,rememberLazyListState(),initialDestination=destination,initialDrawerOpen=drawer,restoreLastChat=false) {
-                Column {
-                    KageTopBar("A place for new ideas",navigation={TextButton(onClick=LocalKageNavigation.current.openDrawer){Text("☰")}})
-                    ChatTab(messages,null,emptyList(),false,{}, {},{},rememberLazyListState(),null,null,false,AgentKind.CLAUDE_CODE,emptyList(),{}, {},{}, {})
-                }
+                WorkspaceDestination(state,model)
             }
         }}}
         compose.waitForIdle()

@@ -260,7 +260,7 @@ fun SettingsScreen(
                     Text(workerStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = {
                         val intent = Intent(context, com.jarves.mh.pocketforge.PocketforgeWorkerService::class.java)
-                        if (running) context.stopService(intent)
+                        if (running) context.startService(intent.setAction(com.jarves.mh.pocketforge.PocketforgeWorkerService.STOP))
                         else androidx.core.content.ContextCompat.startForegroundService(context, intent)
                     }, enabled = running || com.jarves.mh.pocketforge.PocketforgeSettings(context).hasToken()) {
                         Text(if (running) "Stop phone worker" else "Start phone worker")

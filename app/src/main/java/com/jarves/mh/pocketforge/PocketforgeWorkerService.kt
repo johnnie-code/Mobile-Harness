@@ -19,6 +19,7 @@ import java.util.UUID
 class PocketforgeWorkerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var poller: Job? = null
+    private var heartbeats: Job? = null
     private var ready = false
     private lateinit var settings: PocketforgeSettings
     private lateinit var journal: WorkerJournal
@@ -67,42 +68,56 @@ class PocketforgeWorkerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val prefs = getSharedPreferences("pocketforge_worker", MODE_PRIVATE)
+        if (intent?.action == STOP) {
+            prefs.edit().putBoolean("user_stopped", true).commit()
+            poller?.cancel(); heartbeats?.cancel()
+            status.value = "Phone worker stopped"
+            stopSelf(); return START_NOT_STICKY
+        }
         if (!ready) return START_NOT_STICKY
-        if (WorkerExecutionState.quarantined.get()) { stopSelf(); return START_NOT_STICKY }
-        if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
-        if (poller?.isActive == true) return START_NOT_STICKY
+        if (WorkerExecutionState.quarantined.get() || (intent == null && prefs.getBoolean("user_stopped", false))) {
+            stopSelf(); return START_NOT_STICKY
+        }
+        prefs.edit().putBoolean("user_stopped", false).commit()
+        if (poller?.isActive == true) return START_STICKY
+        fun rejected(http: Int) {
+            prefs.edit().putBoolean("user_stopped", true).commit()
+            status.value = if (http == 401) "Stopped: PocketForge token was rejected (401). Save a valid admin token."
+                else "Stopped: worker API requires an admin/unscoped token (403). Scoped agent tokens cannot run this worker."
+            poller?.cancel(); heartbeats?.cancel()
+            stopSelf()
+        }
         running.value = true
+        status.value = "Starting phone worker ($workerId)"
+        heartbeats = scope.launch {
+            workerConnectionLoop(WORKER_HEARTBEAT_MS, { heartbeat(false) },
+                { wait, error -> status.value = "Heartbeat reconnecting in ${wait / 1000}s: ${error.message}" }, ::rejected)
+        }
         poller = scope.launch {
             try {
-                status.value = "Starting phone worker ($workerId)"
-                heartbeat(false)
-                recover()
-                while (isActive && !WorkerExecutionState.quarantined.get()) {
-                    heartbeat(false)
-                    if (!ledger.accepting()) { status.value = "Connected · not accepting new jobs"; delay(3000); continue }
-                    val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
-                    if (job == null) { delay(3000); continue }
-                    runJob(job)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                status.value = when ((error as? PocketforgeClient.PocketforgeException)?.httpStatus) {
-                    401 -> "Stopped: PocketForge token was rejected (401). Save a valid admin token."
-                    403 -> "Stopped: worker API requires an admin/unscoped token (403). Scoped agent tokens cannot run this worker."
-                    else -> "Stopped: ${error.message ?: error.javaClass.simpleName}. Start the worker to reconnect."
-                }
+                workerConnectionLoop(3000, {
+                    if (WorkerExecutionState.quarantined.get()) throw CancellationException("Worker quarantined")
+                    // Only durable completions are resent; interrupted side effects are never replayed.
+                    recover()
+                    if (!ledger.accepting()) status.value = "Connected · not accepting new jobs"
+                    else {
+                        val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
+                        if (job != null) runJob(job)
+                    }
+                }, { wait, error -> status.value = "Reconnecting in ${wait / 1000}s: ${error.message}" }, ::rejected)
             } finally {
+                heartbeats?.cancel()
                 running.value = false
                 stopSelf()
             }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun heartbeat(busy: Boolean) {
         client.workerPost("/api/workers/heartbeat", JSONObject().put("id", workerId)
-            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", !ledger.accepting() || busy || model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
+            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", !ledger.accepting() || activeTask.value != null || busy || model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
             .put("capabilities", JSONObject().apply {
                 listOf("projects", "shell", "git", "build", "browser").forEach { put(it, true) }
             }))
@@ -171,7 +186,6 @@ class PocketforgeWorkerService : Service() {
                 currentCoroutineContext().ensureActive()
                 validateWorkerPayload(payload)
                 if (job.optBoolean("cancelRequested", false)) throw RemoteCancellation(true)
-                heartbeat(true)
                 currentCoroutineContext().ensureActive()
                 // Confirm lease ownership before the first native side effect.
                 if (checkpoint(id, "starting")) throw RemoteCancellation(true)

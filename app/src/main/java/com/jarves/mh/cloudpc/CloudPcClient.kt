@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
  * the WebSocket support missing from HttpURLConnection. No machine credentials are accepted. */
 interface CloudPcApi {
     fun events(since: String, active: () -> Boolean, receive: (String, JSONObject) -> Unit)
+    fun sshKeys(method: String = "GET", body: JSONObject? = null, id: String = ""): JSONObject
+    fun sshTunnel(session: String): PcSshTunnel
     fun status(): JSONObject
     fun control(action: String): JSONObject
     fun exec(body: JSONObject): JSONObject
@@ -33,6 +35,15 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
     private fun request(path: String, method: String = "GET", body: JSONObject? = null) =
         http.request(connection(), "/cloudpc/$path", method, body)
     override fun events(since: String, active: () -> Boolean, receive: (String, JSONObject) -> Unit) = http.events(connection(),"/cloudpc/events?since=${encode(since)}",active,receive)
+    override fun sshKeys(method: String, body: JSONObject?, id: String): JSONObject {
+        require(method in setOf("GET","POST","DELETE"))
+        return request("ssh/keys"+if(id.isBlank()) "" else "/${encode(id)}",method,body)
+    }
+    override fun sshTunnel(session: String): PcSshTunnel {
+        val c=connection(); IntegrationClient.validateEndpoint(c.endpoint)
+        val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/ssh?session=${encode(session)}"
+        return PcSshTunnel(sockets,Request.Builder().url(url).header("Authorization","Bearer ${token()}").build())
+    }
     override fun status() = request("status")
     override fun control(action: String): JSONObject {
         require(action in setOf("start", "stop", "restart"))

@@ -56,15 +56,15 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
                 val old=saved("identity")
                 val restarted=old.isNotBlank() && old!=identity
                 if(identity!=":") { withContext(Dispatchers.IO) { save("identity",identity) } }
-                update { it.copy(status=status,connection="Connected",error="",restarted=it.restarted || restarted) }
+                update { it.copy(status=status,connection="Connected",restarted=it.restarted || restarted) }
                 if(restarted) { desktopSocket?.close(); terminalSocket?.close() }
                 retry=1000; delay(3000)
             } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { update { it.copy(connection="Disconnected · retrying",error=e.message.orEmpty()) }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
+            catch(e: Exception) { update { it.copy(connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
         }
     } }
     fun action(action: String)=run { withContext(Dispatchers.IO) { api.control(action) }; update { it.copy(connection="Transition requested: $action") } }
-    fun run(block: suspend ()->Unit)=viewModelScope.launch { try { block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
+    fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
     fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }
     fun exitDesktop() { update { it.copy(desktop=false) }; desktopJob?.cancel(); desktopJob=null; desktopSocket?.close(); desktopSocket=null }
     fun attachTerminal() { if(terminalJob?.isActive!=true) terminalJob=connect("terminal") }

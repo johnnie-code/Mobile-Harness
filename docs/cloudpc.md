@@ -69,3 +69,28 @@ size/secret failures; real CPU/RAM/disk/process snapshots; protected-process and
 
 Live machine validation and signed APK evidence are recorded in the PR after CI. A public probe on
 2026-12-01 returned HTTP 404 for the default origin's `/cloudpc/status`; no live desktop was available.
+
+## SSH tunnel addendum
+
+`status.ssh` describes `transport:websocket-tunnel`, `endpoint`, `user`, `direct_connect:false`
+and a human-readable `note`. It never represents a host/port users can dial. SSH is gated by
+`features.ssh`; when unavailable the app explains the tunnel without offering a connect action.
+
+The maintained JSch client negotiates SSH through raw binary WebSocket frames at
+`/cloudpc/ssh?session=<id>`. This transport shares the existing validated PocketForge origin and
+session bearer; it does not trust an arbitrary advertised URL or open a direct machine socket.
+Only public-key authentication is enabled. The app generates an RSA-3072 identity, keeps the
+private half as whitespace-safe encoded bytes in the existing AES-GCM vault, and uploads only
+`{name,public_key}` to POST `/cloudpc/ssh/keys`. GET lists `{keys:[{id,name,...}]}`; DELETE
+`/cloudpc/ssh/keys/<id>` revokes. Private identity entries use the vault's excluded `connection:`
+namespace so generic provider-key exports cannot expose them.
+
+First connection asks the user to verify the SHA-256 host fingerprint. The approved host key is
+pinned in the vault for that endpoint and machine ID; changed host keys are rejected. The UI never
+displays a private key. Disconnecting SSH closes its shell, unlike the durable Cloud PC Terminal;
+use the persistent Terminal or tmux for foreground work that must survive disconnects.
+
+`CloudPcSshTest` checks raw binary tunnel/auth frames, key generation/serialization, explicit
+first-key approval and changed-key rejection, and public-only registration/list/revocation.
+An embedded local SSH server also checks a real public-key SSH handshake through the mock
+WebSocket tunnel. These checks do not claim live Cloud PC verification.

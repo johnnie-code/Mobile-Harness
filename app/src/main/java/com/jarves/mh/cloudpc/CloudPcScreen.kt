@@ -37,20 +37,20 @@ import org.json.JSONObject
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","Agent").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
                 Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={if(action=="start") model.action(action) else confirmAction=action}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
                 listOf("machine_id","runner_id","ready_at","last_heartbeat","uptime","disk_use","last_error").forEach { key -> Text("${key.replace('_',' ')}: ${state.status.opt(key) ?: "Unavailable"}") }
-                Text("SSH goes through your Cloud PC control-plane tunnel. This machine has no direct dialable host/port.")
-                Text(state.status.optJSONObject("ssh")?.optString("note")?.takeIf { it.isNotBlank() } ?: "SSH tunnel support is not enabled yet.")
+                Text("SSH uses the Cloud PC control-plane tunnel; no direct host/port is available. See SSH for server support and key-only access.")
                 Text("Leaving the desktop keeps your machine and agents running.",style=MaterialTheme.typography.bodySmall)
             }
             "Terminal" -> TerminalPanel(model,state)
             "Files" -> FilesPanel(model)
             "Monitor" -> MonitorPanel(model)
             "Agent" -> AgentPanel(model,state)
+            "SSH" -> SshPanel(state.status)
         }
     }
     if(confirmAction.isNotBlank()) AlertDialog(onDismissRequest={confirmAction=""},title={Text("${confirmAction.replaceFirstChar { it.uppercase() }} Cloud PC?")},text={Text("Running work and unsaved changes may be interrupted.")},confirmButton={TextButton(onClick={model.action(confirmAction);confirmAction=""}) { Text("Confirm") }},dismissButton={TextButton(onClick={confirmAction=""}) { Text("Cancel") }})

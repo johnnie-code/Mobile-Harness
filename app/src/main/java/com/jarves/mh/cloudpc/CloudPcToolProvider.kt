@@ -19,7 +19,9 @@ class CloudPcToolProvider(private val api: CloudPcApi) {
             snapshot=withContext(Dispatchers.IO) { try { api.status() } catch(_: Exception) { JSONObject() } }
         }
         fun tool(name: String, feature: String, description: String, vararg fields: Pair<String,String>, run: suspend (JSONObject)->Any) {
-            registry.register(Capability("cloudpc_$name", "$description Shared persistent Linux Cloud PC; paths are on /data/workspace, not the phone. Failures include the server reason; check status before retrying. Commands are asynchronous: retain job_id and poll with since=cursor. Screenshots are real display pixels.", CapabilityRegistry.schema(*fields), visible={ supports(feature) }, execute={ p ->
+            val schema=CapabilityRegistry.schema(*fields)
+            if(name in listOf("write_file","upload")) schema.getJSONObject("properties").getJSONObject("data").put("minLength",0)
+            registry.register(Capability("cloudpc_$name", "$description Shared persistent Linux Cloud PC; paths are on /data/workspace, not the phone. Failures include the server reason; check status before retrying. Commands are asynchronous: retain job_id and poll with since=cursor. Screenshots are real display pixels.", schema, visible={ supports(feature) }, execute={ p ->
                 withContext(Dispatchers.IO) {
                     val status=api.status()
                     check(feature.isEmpty() || status.optJSONObject("features")?.optBoolean(feature)==true) { "Cloud PC feature $feature unavailable: ${status.optString("state")}; ${status.optString("last_error")}" }
@@ -36,14 +38,14 @@ class CloudPcToolProvider(private val api: CloudPcApi) {
         for((name,op) in listOf("read_file" to "read","download" to "read","list_files" to "list","write_file" to "write","upload" to "write")) {
             val write=op=="write"
             val fields=mutableListOf("path" to "string"); if(write) fields.add("data" to "string")
-            tool(name,"files","${if(write) "Write base64 data to" else "Read"} a remote ${if(op=="list") "directory (500 entries maximum)" else "file (512 KiB maximum)"}. Read/download return base64. Upload/write accept at most 32 KiB per call; larger files use cloudpc_exec. Protected secret paths fail.",*fields.toTypedArray()) { p ->
+            tool(name,"agent_exec","${if(write) "Write base64 data to" else "Read"} a remote ${if(op=="list") "directory (500 entries maximum)" else "file (512 KiB maximum)"}. Read/download return base64. Upload/write accept at most 32 KiB per call; larger files use cloudpc_exec. Protected secret paths fail.",*fields.toTypedArray()) { p ->
                 path(p.getString("path"))
                 if(write) require(Base64.decode(p.getString("data"),Base64.DEFAULT).size<=32768) { "Tool upload exceeds 32 KiB; use bounded chunk jobs" }
                 utility(op,p)
             }
         }
-        tool("processes","monitor","Read real CPU/RAM/disk and processes. Use returned pid and start identity for kill.") { utility("monitor",JSONObject()) }
-        tool("kill","monitor","Send SIGTERM to an owned process after verifying its start identity; never kills a different reused PID.","pid" to "integer","start" to "string") { utility("kill",it) }
+        tool("processes","agent_exec","Read real CPU/RAM/disk and processes. Use returned pid and start identity for kill.") { utility("monitor",JSONObject()) }
+        tool("kill","agent_exec","Send SIGTERM to an owned process after verifying its start identity; never kills a different reused PID.","pid" to "integer","start" to "string") { utility("kill",it) }
         tool("screenshot","desktop","Capture a complete real PNG framebuffer, base64 encoded. Does not stop the desktop or agents.") { desktop(null) }
         tool("desktop_input","desktop","Send pointer (x,y,buttons RFB mask), key (X11 key,down), or scroll (dx,dy,x,y) to the shared real desktop. Coordinates are framebuffer pixels. Send pointer release explicitly.","event" to "object") { p ->
             val e=p.getJSONObject("event")

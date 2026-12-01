@@ -91,13 +91,16 @@ class CloudPcHarnessTest {
         fun request(name: String, args: JSONObject=JSONObject()): JSONObject {
             if(agent!="claude") {
                 val p=ProcessBuilder("node",File(root,"usr/local/bin/mh").absolutePath,"call",name,args.toString()).apply {environment()["MH_TOOLS_TOKEN"]=token}.start()
+                val ended=p.waitFor(15,TimeUnit.SECONDS)
+                if(!ended) p.destroyForcibly()
+                assertTrue("mh bridge timed out",ended)
                 val text=p.inputStream.bufferedReader().readText();val errors=p.errorStream.bufferedReader().readText()
-                assertTrue(errors,p.waitFor(15,TimeUnit.SECONDS));assertEquals(text+errors,0,p.exitValue());return JSONObject(text).getJSONObject("result")
+                assertEquals(text+errors,0,p.exitValue());return JSONObject(text).getJSONObject("result")
             }
             val body=JSONObject().put("jsonrpc","2.0").put("id",1).put("method","tools/call").put("params",JSONObject().put("name",name).put("arguments",args))
             val connection=java.net.URL("http://127.0.0.1:8765/mcp").openConnection() as java.net.HttpURLConnection
             try {
-                connection.requestMethod="POST";connection.doOutput=true;connection.setRequestProperty("Authorization","Bearer $token")
+                connection.requestMethod="POST";connection.connectTimeout=5000;connection.readTimeout=15000;connection.doOutput=true;connection.setRequestProperty("Authorization","Bearer $token")
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
                 val rpc=JSONObject(connection.inputStream.bufferedReader().readText()).getJSONObject("result")
                 assertFalse(rpc.toString(),rpc.getBoolean("isError"))
@@ -114,6 +117,8 @@ class CloudPcHarnessTest {
         assertEquals("firstsecond",first.getJSONArray("chunks").getJSONObject(0).getString("data")+second.getJSONArray("chunks").getJSONObject(0).getString("data"))
         request("cloudpc_write_file",JSONObject().put("path","/data/workspace/a.txt").put("data","aGVsbG8="))
         assertEquals("aGVsbG8=",request("cloudpc_read_file",JSONObject().put("path","/data/workspace/a.txt")).getString("data"))
+        request("cloudpc_write_file",JSONObject().put("path","/data/workspace/empty.txt").put("data",""))
+        assertEquals("",request("cloudpc_read_file",JSONObject().put("path","/data/workspace/empty.txt")).getString("data"))
         val shot=request("cloudpc_screenshot");val bytes=Base64.decode(shot.getString("data"),Base64.DEFAULT)
         assertEquals(Color.RED,BitmapFactory.decodeByteArray(bytes,0,bytes.size).getPixel(0,0))
         app.getSharedPreferences("capability-tools",0).edit().putBoolean(agent,false).apply()

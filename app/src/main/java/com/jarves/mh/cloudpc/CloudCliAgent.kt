@@ -74,7 +74,12 @@ else:
         command=[str(binary)]+args
         if not shutil.which('tmux'): raise RuntimeError('tmux is required for persistent CLI sessions; install tmux on the Cloud PC')
         name='mh-cli-'+entry['id']+('-login' if action in ('login','pty_login') else '')
-        if subprocess.run(['tmux','has-session','-t',name],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode!=0:
+        exists=subprocess.run(['tmux','has-session','-t',name],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
+        if exists:
+            dead=subprocess.run(['tmux','list-panes','-t',name,'-F','#{pane_dead}'],env=env,capture_output=True,text=True)
+            if dead.returncode==0 and dead.stdout.strip()=='1':
+                subprocess.run(['tmux','kill-session','-t',name],env=env,check=True);exists=False
+        if not exists:
             variables=['HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME','XDG_CACHE_HOME','PATH']
             shell='env '+' '.join(k+'='+shlex.quote(env[k]) for k in variables)+' '+shlex.join(command)
             subprocess.run(['tmux','new-session','-d','-s',name,'-c',str(workspace),shell],env=env,check=True)

@@ -48,7 +48,7 @@ class CapabilityRegistry {
                 require(properties.has(key)) { "Unknown parameter: $key" }
                 val value=params.get(key)
                 require(when(properties.getJSONObject(key).getString("type")) {
-                    "string" -> value is String && value.isNotBlank() && value.length <= 65536
+                    "string" -> value is String && (value.isNotBlank() || properties.getJSONObject(key).optInt("minLength",1)==0) && value.length <= 65536
                     "boolean" -> value is Boolean
                     "integer" -> value is Number && value.toDouble() == value.toLong().toDouble()
                     "object" -> value is JSONObject

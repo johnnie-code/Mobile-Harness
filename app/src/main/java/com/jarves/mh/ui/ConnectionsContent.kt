@@ -57,7 +57,7 @@ import java.io.File
                 FilterChip(selected = section == name, enabled = !busy, onClick = { section = name }, label = { Text(name) })
             }
         }
-        if (!automationOnly && section == "Connections") AgentToolsContent()
+        if (!automationOnly && section == "Connections") { AgentToolsContent(); com.jarves.mh.cloudpc.CloudCliEntries() }
         if (section == "PocketForge") PocketForgeSettingsContent()
         if(loaded.isFailure) Text("Connection metadata could not be read. Do not overwrite it; restore app data or inspect connections.json.")
         if(section=="Marketplace") {

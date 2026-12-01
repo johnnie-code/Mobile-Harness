@@ -33,7 +33,7 @@ class CloudPcHarnessTest {
     @Before fun setup() {
         root=kotlin.io.path.createTempDirectory("harness").toFile()
         cloud=MockWebServer()
-        cloud.dispatcher=object: Dispatcher() {
+        cloud.dispatcher=object: okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(r: RecordedRequest): MockResponse {
                 val p=r.path!!
                 if(p=="/cloudpc/status") return json(JSONObject().put("state","ready").put("features",JSONObject().put("files",features).put("agent_exec",features).put("desktop",features).put("monitor",features)))
@@ -68,7 +68,7 @@ class CloudPcHarnessTest {
             }
         };cloud.start()
         val registry=CapabilityRegistry();CloudPcToolProvider(CloudPcClient({cloud.url("/").toString()},{"cloud-token"})).install(registry)
-        loopback=MockWebServer();loopback.dispatcher=object: Dispatcher() {
+        loopback=MockWebServer();loopback.dispatcher=object: okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(r: RecordedRequest): MockResponse {
                 val token=AgentToolAccess.authorizedToken(app,r.getHeader("Authorization"),"master") ?: return MockResponse().setResponseCode(401)
                 val reply=runBlocking { McpEndpoint(registry) {token}.handle(r.getHeader("Authorization"),r.body.readUtf8()) }

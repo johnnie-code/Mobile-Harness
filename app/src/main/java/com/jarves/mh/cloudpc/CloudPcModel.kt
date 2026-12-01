@@ -70,8 +70,21 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     fun exitDesktop() { update { it.copy(desktop=false) }; desktopJob?.cancel(); desktopJob=null; desktopSocket?.close(); desktopSocket=null }
     fun attachTerminal() { if(terminalJob?.isActive!=true) terminalJob=connect("terminal") }
     fun detachTerminal() { terminalSocket?.send(JSONObject().put("type","detach")); terminalJob?.cancel(); terminalJob=null; terminalSocket?.close(); terminalSocket=null; update { it.copy(terminalConnection="Detached · session retained") } }
-    private fun connect(kind: String)=viewModelScope.launch {
-        maintainPcSession(api,kind,saved(kind),{ frame ->
+    fun openCliTerminal(agent: CloudCliAgent, login: Boolean) {
+        detachTerminal()
+        // A fresh PTY attaches the retained tmux agent; never inject a command into an unknown shell.
+        val id=UUID.randomUUID().toString()
+        save("cli-${agent.entry.id}",id)
+        var launched=false
+        terminalJob=connect("terminal",id) { socket ->
+            if(!launched) {
+                check(socket.send(JSONObject().put("type","stdin").put("data",agent.terminalCommand(login)+"\n"))) { "CLI PTY input not delivered" }
+                launched=true
+            }
+        }
+    }
+    private fun connect(kind: String, sessionId: String=saved(kind), attached: (PcSocket)->Unit = {})=viewModelScope.launch {
+        maintainPcSession(api,kind,sessionId,{ frame ->
             if(kind=="desktop") when(frame.optString("type")) {
                 "disconnected" -> update { it.copy(desktopConnection="Disconnected: ${frame.optString("reason")}") }
                 "connected" -> { framebuffer.apply(frame); update { it.copy(desktopConnection="Connected",image=null) } }
@@ -85,7 +98,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
             }
         },{ connection ->
             update { if(kind=="desktop") it.copy(desktopConnection=connection) else it.copy(terminalConnection=connection) }
-        },{ socket -> if(kind=="desktop") desktopSocket=socket else terminalSocket=socket })
+        },{ socket -> if(kind=="desktop") desktopSocket=socket else terminalSocket=socket; attached(socket) })
     }
     fun desktop(frame: JSONObject) { if(desktopSocket?.send(frame)!=true) update { it.copy(error="Desktop is disconnected; input was not delivered") } }
     fun terminal(frame: JSONObject) { if(terminalSocket?.send(frame)!=true) update { it.copy(error="Attach terminal before sending input") } }

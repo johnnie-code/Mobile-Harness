@@ -26,9 +26,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-@Composable fun CloudPcScreen(model: CloudPcModel = viewModel()) {
+@Composable fun CloudPcScreen(model: CloudPcModel = viewModel(), initialTab: String = "Control", initialCli: String = "freebuff") {
     val state by model.state.collectAsState()
-    var tab by remember { mutableStateOf("Control") }
+    var tab by remember { mutableStateOf(initialTab) }
     var confirmAction by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
@@ -37,7 +37,7 @@ import org.json.JSONObject
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","Agent","CLI agents","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
@@ -50,6 +50,7 @@ import org.json.JSONObject
             "Files" -> FilesPanel(model)
             "Monitor" -> MonitorPanel(model)
             "Agent" -> AgentPanel(model,state)
+            "CLI agents" -> CloudCliPanel(model,initialCli)
             "SSH" -> SshPanel(state.status)
         }
     }
@@ -201,7 +202,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
 
 }
 
-@Composable private fun TerminalPanel(model: CloudPcModel,state: PcState) {
+@Composable internal fun TerminalPanel(model: CloudPcModel,state: PcState) {
     var input by remember { mutableStateOf("") }
     Text(state.terminalConnection)
     Row { TextButton(onClick=model::attachTerminal) { Text("Attach") }; TextButton(onClick=model::detachTerminal) { Text("Detach") } }

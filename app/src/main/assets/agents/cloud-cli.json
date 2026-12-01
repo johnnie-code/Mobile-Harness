@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "agents": [
+    {
+      "id": "freebuff",
+      "name": "Freebuff",
+      "vendor": "Freebuff, Inc.",
+      "homepage": "https://freebuff.com",
+      "install": "npm install --prefix \"$AGENT_ROOT\" freebuff@0.2.38 >&2",
+      "binary": "node_modules/.bin/freebuff",
+      "launch": [],
+      "login": "browser_url",
+      "login_args": [
+        "login"
+      ],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Run Login; open the URL printed in its terminal on your phone. No API key. Model selection is inside Freebuff.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/CodebuffAI/freebuff/blob/main/README.md",
+        "https://github.com/CodebuffAI/freebuff/blob/main/cli/src/login/plain-login.ts",
+        "https://registry.npmjs.org/freebuff/latest"
+      ]
+    },
+    {
+      "id": "clixad",
+      "name": "Clixad",
+      "vendor": "Clixad",
+      "homepage": "https://clixad.io",
+      "install": "npm install --prefix \"$AGENT_ROOT\" clixad@0.0.1-beta.55 >&2",
+      "binary": "node_modules/.bin/clixad",
+      "launch": [],
+      "login": "browser_url",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Early beta; sign into the GitHub account requested in its terminal. Free allowance/credits are service-controlled. Installed clixad@0.0.1-beta.55 in a scratch prefix and ran --help successfully during verification (no login performed).",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/clixad/cli",
+        "https://registry.npmjs.org/clixad/latest"
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "vendor": "Anomaly",
+      "homepage": "https://opencode.ai",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @opencode/cli@2.4.3 >&2",
+      "binary": "node_modules/.bin/opencode",
+      "launch": [],
+      "login": "provider_login",
+      "login_args": [
+        "auth",
+        "login"
+      ],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Use auth login inside the terminal; provider account/API key depends on the selected model.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/anomalyco/opencode/blob/dev/README.md",
+        "https://registry.npmjs.org/@opencode%2fcli/latest"
+      ]
+    },
+    {
+      "id": "kilo",
+      "name": "Kilo CLI",
+      "vendor": "Kilo",
+      "homepage": "https://kilo.ai/cli",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @kilocode/cli@7.8.40 >&2",
+      "binary": "node_modules/.bin/kilo",
+      "launch": [],
+      "login": "browser_url",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Follow Kilo account/provider setup in the actual CLI; pricing and model availability depend on that account.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/Kilo-Org/kilocode",
+        "https://registry.npmjs.org/@kilocode%2fcli/latest"
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot CLI",
+      "vendor": "GitHub",
+      "homepage": "https://github.com/github/copilot-cli",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @github/copilot@1.0.117 >&2",
+      "binary": "node_modules/.bin/copilot",
+      "launch": [],
+      "login": "device_code",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Requires Node 22+ and an eligible GitHub Copilot account. Follow /login in its terminal and authorize on your phone.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://docs.github.com/en/copilot/how-tos/copilot-cli/install-copilot-cli",
+        "https://registry.npmjs.org/@github%2fcopilot/latest"
+      ]
+    },
+    {
+      "id": "ob1",
+      "name": "OB-1",
+      "vendor": "Overbrilliant",
+      "homepage": "https://github.com/Overbrilliant/ob-1",
+      "install": "curl -fsSL https://github.com/Overbrilliant/ob-1/releases/latest/download/install.sh -o \"$AGENT_ROOT/install-vendor.sh\"\nOB1_INSTALL_DIR=\"$AGENT_ROOT/bin\" sh \"$AGENT_ROOT/install-vendor.sh\" >&2",
+      "binary": "bin/ob1",
+      "launch": [],
+      "login": "none",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Keyless free models; optional provider keys inside the machine. Upstream in maintenance mode since 2026-11-18. Native installer avoids npm Bun dependency.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/Overbrilliant/ob-1/blob/main/README.md",
+        "https://github.com/Overbrilliant/ob-1/blob/main/scripts/install.sh"
+      ]
+    },
+    {
+      "id": "mirror",
+      "name": "Mirror CLI",
+      "vendor": "Unverified",
+      "homepage": "",
+      "install": null,
+      "binary": null,
+      "launch": [],
+      "login": "unverified",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "unverified",
+      "reason": "No coding-agent CLI identity confirmed. npm mirror-cli is a GitHub repository cloning utility, not an AI agent. Checked npm and GitHub coding-agent repository search; a vendor link is needed.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://registry.npmjs.org/mirror-cli/latest",
+        "https://github.com/therebelrobot/mirror-cli",
+        "https://api.github.com/search/repositories?q=mirror+CLI+coding+agent"
+      ]
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "vendor": "Earendil Works",
+      "homepage": "https://pi.dev",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @earendil-works/pi-coding-agent@1.7.0 >&2",
+      "binary": "node_modules/.bin/pi",
+      "launch": [],
+      "login": "provider_login",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Requires Node 22.19+. Use /login inside Pi to connect a subscription or provider API key.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/README.md",
+        "https://registry.npmjs.org/@earendil-works%2fpi-coding-agent/latest"
+      ]
+    },
+    {
+      "id": "crush",
+      "name": "Crush",
+      "vendor": "Charm",
+      "homepage": "https://charm.sh/crush",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @charmland/crush@0.104.0 >&2",
+      "binary": "node_modules/.bin/crush",
+      "launch": [],
+      "login": "provider_login",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Choose/configure the provider in its interactive terminal; account/API key requirements depend on that provider.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/charmbracelet/crush",
+        "https://registry.npmjs.org/@charmland%2fcrush/latest"
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro CLI",
+      "vendor": "Amazon Web Services",
+      "homepage": "https://kiro.dev/docs/cli/",
+      "install": "curl -fsSL https://cli.kiro.dev/install -o \"$AGENT_ROOT/install-vendor.sh\"\nbash \"$AGENT_ROOT/install-vendor.sh\" --no-modify-path >&2",
+      "binary": "home/.local/bin/kiro-cli",
+      "launch": [],
+      "login": "browser_url",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Use the login instructions in Kiro. Account/subscription requirements apply. Vendor installer runs with a persistent /data HOME.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://kiro.dev/docs/cli/",
+        "https://cli.kiro.dev/install"
+      ]
+    },
+    {
+      "id": "clai",
+      "name": "Clai",
+      "vendor": "Pentoshi",
+      "homepage": "https://github.com/pentoshi007/clai",
+      "install": "npm install --prefix \"$AGENT_ROOT\" @pentoshi/clai@5.10.1 >&2",
+      "binary": "node_modules/.bin/clai",
+      "launch": [],
+      "login": "none",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Keyless free tier: no account to start. Node 22+ for npm. Native installer returned HTTP 403 in verification; using the verified npm package instead. Optional provider sign-ins inside CLI.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/pentoshi007/clai",
+        "https://registry.npmjs.org/@pentoshi%2fclai/latest"
+      ]
+    },
+    {
+      "id": "alphacode",
+      "name": "AlphaCode",
+      "vendor": "dragonked2",
+      "homepage": "https://github.com/dragonked2/alphacode",
+      "install": "curl -fsSL https://raw.githubusercontent.com/dragonked2/alphacode/main/scripts/install.sh -o \"$AGENT_ROOT/install-vendor.sh\"\nALPHACODE_VERSION=v1.1.28 ALPHACODE_BIN_DIR=\"$AGENT_ROOT/bin\" bash \"$AGENT_ROOT/install-vendor.sh\" >&2",
+      "binary": "bin/alphacode",
+      "launch": [],
+      "login": "none",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "Built-in free AI needs no account or key. Optional provider logins may use a callback on the machine; use its desktop browser if required. Native release v1.1.28 and installer verified.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/dragonked2/alphacode",
+        "https://raw.githubusercontent.com/dragonked2/alphacode/main/scripts/install.sh",
+        "https://api.github.com/repos/dragonked2/alphacode/releases/latest"
+      ]
+    },
+    {
+      "id": "githook",
+      "name": "Githook",
+      "vendor": "Githook",
+      "homepage": "https://githook.ai",
+      "install": null,
+      "binary": null,
+      "launch": [],
+      "login": "wallet_sign_in",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "unverified",
+      "reason": "Requires wallet sign-in in a browser before use. Repo exists, but https://githook.ai/install.sh timed out during verification; install path and persistent prefix remain unverified. No install offered.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/githookai/Open-Githook-Kline",
+        "https://githook.ai/install.sh"
+      ]
+    },
+    {
+      "id": "free-code",
+      "name": "Free-code",
+      "vendor": "Free.ai",
+      "homepage": "https://free.ai/code/cli/",
+      "install": "curl -fsSL https://free.ai/install.sh -o \"$AGENT_ROOT/install-vendor.sh\"\nFREE_CODE_VERSION=0.3.1 FREE_CODE_INSTALLER=venv sh \"$AGENT_ROOT/install-vendor.sh\" >&2",
+      "binary": "home/.local/bin/free-code",
+      "launch": [],
+      "login": "none",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "No account for the advertised daily free allowance; optional account increases it (service-controlled). Requires Python 3.9+ with venv. Installer HTTP 200 and PyPI freeai-code 0.3.1 verified.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://free.ai/code/cli/",
+        "https://free.ai/install.sh",
+        "https://pypi.org/pypi/freeai-code/0.3.1/json"
+      ]
+    },
+    {
+      "id": "miii",
+      "name": "Miii CLI",
+      "vendor": "maruakshay",
+      "homepage": "https://github.com/maruakshay/miii-cli",
+      "install": "npm install --prefix \"$AGENT_ROOT\" miii-agent@3.14.1 >&2",
+      "binary": "node_modules/.bin/miii",
+      "launch": [],
+      "login": "local_or_api_key",
+      "login_args": [],
+      "tty": true,
+      "desktop": true,
+      "state": "available",
+      "reason": "No account for local Ollama/LM Studio models; the model server must run on or be reachable from the Cloud PC. Hosted models require provider API keys entered only on the machine.",
+      "verified_at": "2026-12-01",
+      "sources": [
+        "https://github.com/maruakshay/miii-cli",
+        "https://registry.npmjs.org/miii-agent/latest"
+      ]
+    }
+  ]
+}

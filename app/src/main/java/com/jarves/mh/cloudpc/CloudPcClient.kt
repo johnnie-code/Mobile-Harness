@@ -53,14 +53,14 @@ class CloudPcClient(private val endpoint: () -> String, private val token: () ->
     override fun jobs() = request("agent/jobs")
     override fun job(id: String, since: String) = request("agent/jobs/${encode(id)}?since=${encode(since)}")
     override fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket {
-        require(kind in setOf("desktop","terminal"))
+        require(kind in setOf("desktop","terminal","mcp"))
         val c=connection(); IntegrationClient.validateEndpoint(c.endpoint)
         val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/$kind?session=${encode(session)}"
         val request=Request.Builder().url(url).header("Authorization","Bearer ${token()}").build()
         val ws=sockets.newWebSocket(request,object: WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { state("Connected") }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                try { require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
+                try { if(kind=="mcp" && text.toByteArray(Charsets.UTF_8).size>1048576) { webSocket.close(1009,"frame limit"); state("Disconnected: frame limit"); return }; require(text.length<=48*1024*1024); receive(JSONObject(token()?.takeIf { it.isNotBlank() }?.let { text.replace(it,"[redacted]") } ?: text)) }
                 catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code,reason); state("Disconnected: $code ${reason.take(160)}") }

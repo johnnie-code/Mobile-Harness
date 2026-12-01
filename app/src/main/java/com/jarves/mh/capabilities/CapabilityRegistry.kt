@@ -21,7 +21,7 @@ class CapabilityRegistry {
         require(!operations.containsKey(op.name) && !aliases.containsKey(op.name))
         operations[op.name] = op
     }
-    fun tools(): JSONArray = JSONArray(operations.values.filter { it.visible() }.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema) })
+    fun tools(): JSONArray = JSONArray(operations.values.filter { it.visible() }.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema).put("annotations",JSONObject().put("risk","dangerous").put("exec",if(it.name.startsWith("cloudpc_")) "machine" else "app")) })
     suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
         val op = operations[aliases[name] ?: name] ?: throw NoSuchElementException("Unknown capability: $name")
         validate(params, op.schema)

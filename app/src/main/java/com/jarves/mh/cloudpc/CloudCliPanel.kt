@@ -24,16 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Catalog entry points reuse the existing Cloud PC surface, never a second navigation graph. */
 @Composable fun CloudCliEntries() {
-    val context=LocalContext.current
-    val entries=remember {CloudCliCatalog.load(context)}
-    var selected by remember {mutableStateOf<CloudCliEntry?>(null)}
-    entries.forEach {entry -> CloudCliEntryCard(entry) {selected=entry} }
-    selected?.let {entry -> Dialog(onDismissRequest={selected=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize()) { Column {
-            TextButton(onClick={selected=null}) {Text("Back to app")}
-            CloudPcScreen(initialTab="CLI agents",initialCli=entry.id)
-        } }
-    } }
+    CatalogHarnesses()
 }
 
 @Composable fun CloudCliPanel(model: CloudPcModel = viewModel(), initialCli: String="freebuff") {

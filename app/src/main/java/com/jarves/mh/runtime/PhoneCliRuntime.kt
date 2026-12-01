@@ -61,8 +61,8 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         val rt=installer.installedRuntime()
         progress("Installing ${cli.name} on this phone…")
         val log=File(context.cacheDir,"install-${cli.id}.log")
-        val command=if(cli.id=="crush") "mkdir -p /opt/mh-agents/crush/bin && curl -fL --retry 3 https://github.com/charmbracelet/crush/releases/download/v0.104.0/crush_0.104.0_Linux_arm64.tar.gz -o /tmp/mh-crush.tar.gz && echo 'f89ae37cb2dd525692c324f8c6010ff19e1fd11eddf9a0228677e0270b5cdbc0  /tmp/mh-crush.tar.gz' | sha256sum -c - && tar -xzf /tmp/mh-crush.tar.gz -C /opt/mh-agents/crush/bin --strip-components=1 crush_0.104.0_Linux_arm64/crush && rm /tmp/mh-crush.tar.gz && ${cli.executable} --help"
-            else "npm install --prefix /opt/mh-agents/${cli.id} --no-audit --no-fund ${cli.npm} && ${cli.executable} --help"
+        val command=if(cli.id=="crush") "mkdir -p /opt/mh-agents/crush/bin && curl -fL --retry 3 https://github.com/charmbracelet/crush/releases/download/v0.104.0/crush_0.104.0_Linux_arm64.tar.gz -o /tmp/mh-crush.tar.gz && echo 'f89ae37cb2dd525692c324f8c6010ff19e1fd11eddf9a0228677e0270b5cdbc0  /tmp/mh-crush.tar.gz' | sha256sum -c - && tar -xzf /tmp/mh-crush.tar.gz -C /opt/mh-agents/crush/bin --strip-components=1 crush_0.104.0_Linux_arm64/crush && rm /tmp/mh-crush.tar.gz && ${cli.executable} --version"
+            else "npm install --prefix /opt/mh-agents/${cli.id} --no-audit --no-fund ${cli.npm} && ${cli.executable} --version"
         val p=installer.process(rt.proot,rt.rootfs,File(context.filesDir,"agent-setup"),emptyMap(),listOf("/bin/bash","-lc",command),outputFile=log,emulateHardLinks=false)
         try {
             withTimeout(600_000) { while(p.isAlive) delay(250) }

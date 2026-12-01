@@ -98,6 +98,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
         newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",
     )
+    BackHandler(destination!="Chat" && !drawer.isOpen) {resumeChat()}
     BackHandler(drawer.isOpen) {closeDrawer()}
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(modifier=Modifier.fillMaxHeight().fillMaxWidth(.85f),drawerShape=RoundedCornerShape(topEnd=24.dp,bottomEnd=24.dp),drawerContainerColor=MaterialTheme.colorScheme.surface) {
@@ -133,10 +134,10 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 item {KageListItem("NEX","Connections and workspace tools",Icons.Default.AutoAwesome,onClick={destination="NEX";closeDrawer()})}
                 item {KageListItem("Activity","Recent agent and device events",Icons.Default.History,onClick={destination="Activity";closeDrawer()})}
                 item {Text("Projects",Modifier.padding(12.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                items(state.projects,key={"project-${it.id}"}) {project ->
+                state.projects.forEach {project ->
                     val chats=entries.filter {it.project.id==project.id && store.visible(it.chat.id)}
-                    KageListItem(project.name,"${chats.size} chats",Icons.Default.Folder,onClick={expandedProject=if(expandedProject==project.id)"" else project.id},trailing={Icon(Icons.Default.ExpandMore,null)})
-                    if(expandedProject==project.id)chats.forEach {entry ->Box(Modifier.padding(start=16.dp)) {KageListItem(entry.title,onClick={open(entry)})}}
+                    item(key="project-${project.id}") {KageListItem(project.name,"${chats.size} chats",Icons.Default.Folder,onClick={expandedProject=if(expandedProject==project.id)"" else project.id},trailing={Icon(Icons.Default.ExpandMore,null)})}
+                    if(expandedProject==project.id)items(chats,key={"project-chat-${project.id}-${it.chat.id}"}) {entry ->Box(Modifier.padding(start=16.dp)) {KageListItem(entry.title,onClick={open(entry)})}}
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
@@ -168,13 +169,15 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                         }
                     }
                 }
-            }) {padding ->Box(Modifier.fillMaxSize().padding(padding)) {
+            }) {padding ->Column(Modifier.fillMaxSize().padding(padding)) {
+                KageOfflineBanner()
+                Box(Modifier.weight(1f)) {
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(200)) togetherWith fadeOut(tween(150))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
                     } else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;"NEX"->RootScreen.NEX;"Activity"->RootScreen.ACTIVITY;else->RootScreen.PROJECTS},embedded=true)
                 }
-            }}
+            }}}
         }
     }
     if(addSheet)KageSheet(onDismiss={addSheet=false}) {

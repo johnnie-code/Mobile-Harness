@@ -88,3 +88,28 @@ object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp }
         }
     }
 }
+
+@Composable fun KageOfflineBanner() {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var online by remember {mutableStateOf(true)}
+    DisposableEffect(context) {
+        val manager=context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        fun refresh() {
+            if(manager!=null)online=manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true
+        }
+        val callback=object:android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network:android.net.Network)=refresh()
+            override fun onLost(network:android.net.Network)=refresh()
+            override fun onCapabilitiesChanged(network:android.net.Network,capabilities:android.net.NetworkCapabilities)=refresh()
+        }
+        refresh()
+        runCatching {manager?.registerDefaultNetworkCallback(callback)}
+        onDispose {runCatching {manager?.unregisterNetworkCallback(callback)}}
+    }
+    if(!online)Surface(color=MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.WifiOff,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Offline · agent replies and Cloud PC need a connection",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

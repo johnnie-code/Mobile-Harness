@@ -59,14 +59,7 @@ import java.util.Date
         Text("A little space for what’s next.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             NexStore.kinds.forEach { key -> FilterChip(section==key,{section=key;filter="all"},label={Text(key.replaceFirstChar { it.uppercase() } + if(key=="inbox") " $inboxCount" else "")}) }
-            FilterChip(section=="agents",{section="agents"},label={Text("Agents")})
-        }
-        if(section=="agents") {
-            Text("Existing app harnesses",style=MaterialTheme.typography.titleMedium)
-            com.jarves.mh.model.AgentKind.entries.forEach {Text(it.title)}
-            Text("Cloud PC terminal agents",style=MaterialTheme.typography.titleMedium)
-            com.jarves.mh.cloudpc.CloudCliEntries()
-            return@Column
+
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)

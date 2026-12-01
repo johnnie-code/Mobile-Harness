@@ -3,6 +3,7 @@ package com.jarves.mh.ui
 import android.app.Application
 import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,6 +30,15 @@ import org.json.JSONObject
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("App tools",style=MaterialTheme.typography.titleMedium)
             Text("Loopback MCP · tools: $count")
+            var showTools by remember {mutableStateOf(false)}
+            TextButton(onClick={showTools=!showTools}) {Text(if(showTools) "Hide plugin tools" else "Tools this plugin adds")}
+            if(showTools) {
+                val tools=remember {AppCapabilities.get(context.applicationContext as Application).tools()}
+                Column(Modifier.heightIn(max=280.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    for(i in 0 until tools.length()) {val tool=tools.getJSONObject(i);Text(tool.optString("name"),style=MaterialTheme.typography.labelMedium);Text(tool.optString("description"),style=MaterialTheme.typography.bodySmall)}
+                }
+            }
+
             Text("$state · http://127.0.0.1:8765/mcp",style=MaterialTheme.typography.bodySmall)
             Text("Off by default. Enabling grants selected agents access to app tools, including starting/stopping the shared Cloud PC, running commands, writing files, terminating owned processes and controlling its desktop. These runtimes currently auto-approve tools; this switch grants that authority. The listener shares the Router/API service and stops when Android ends it. Start again here after a restart.",style=MaterialTheme.typography.bodySmall)
             fun start() {

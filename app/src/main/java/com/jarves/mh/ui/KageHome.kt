@@ -28,7 +28,7 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
-    val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
+    val detailVisibility:(Boolean)->Unit={},val repositories:()->Unit={},val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
     val rename:()->Unit={},val pin:()->Unit={},val delete:()->Unit={},val projects:()->Unit={},
     val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",val projectId:String="",
 )
@@ -43,6 +43,8 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     var revision by remember {mutableIntStateOf(0)}
     var destination by rememberSaveable {mutableStateOf(initialDestination)}
     val drawer=rememberDrawerState(if(initialDrawerOpen)DrawerValue.Open else DrawerValue.Closed);val scope=rememberCoroutineScope();val snackbar=remember {SnackbarHostState()}
+    var nestedDetail by remember {mutableStateOf(false)}
+    var repositoryPicker by remember {mutableStateOf(false)}
     var addSheet by remember {mutableStateOf(false)};var picker by remember {mutableStateOf(false)};var search by remember {mutableStateOf(false)}
     var query by rememberSaveable {mutableStateOf("")};var showArchived by rememberSaveable {mutableStateOf(false)}
     var renameEntry by remember {mutableStateOf<HistoryEntry?>(null)};var titleDraft by remember {mutableStateOf("")}
@@ -75,6 +77,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         if(entry.chat.id==state.activeChatId && field in setOf("deleted","archived") && value)viewModel.createChat()
     }
     LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.openAgent(selectedAgent?.id?:"claude-code")}}
+    LaunchedEffect(state.activeProject?.id) {if(repositoryPicker && !state.gitCloneRunning) {repositoryPicker=false;destination="Chat"}}
     LaunchedEffect(state.activeChatId) {
         if(state.activeChatId!=null && destination in setOf("Projects","New project")) destination="Chat"
     }
@@ -92,7 +95,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
-        openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
+        detailVisibility={nestedDetail=it},repositories={repositoryPicker=true;viewModel.refreshGitHubRepositories()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
@@ -154,7 +157,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(showKageBottomBar(destination, state.activeChatId != null, addSheet || picker || search || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
+                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
                     Surface(color=MaterialTheme.colorScheme.background,tonalElevation=2.dp) {
                         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1f),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
@@ -178,6 +181,32 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                     } else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;"NEX"->RootScreen.NEX;"Activity"->RootScreen.ACTIVITY;else->RootScreen.PROJECTS},embedded=true)
                 }
             }}}
+        }
+    }
+    if(repositoryPicker) KageSheet(onDismiss={repositoryPicker=false}) {
+        Text("GitHub repositories",style=MaterialTheme.typography.titleLarge)
+        Text("Choose a repository to open its local project, or clone it into a new project. Running turns keep their existing workspace.",style=MaterialTheme.typography.bodySmall)
+        if(state.githubAuthStatus != GitHubAuthStatus.CONNECTED) {
+            Text(state.githubMessage ?: "Connect GitHub from Projects to browse your repositories.")
+            Button(onClick={repositoryPicker=false;destination="Projects"}) {Text("Open Projects · connect GitHub")}
+        } else {
+            var repoQuery by remember {mutableStateOf("")}
+            OutlinedTextField(repoQuery,{repoQuery=it},label={Text("Find repository")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(state.githubRepositoriesLoading || state.gitCloneRunning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.gitCloneMessage?.let {Text(it,style=MaterialTheme.typography.bodySmall)}
+            TextButton(onClick=viewModel::refreshGitHubRepositories,enabled=!state.githubRepositoriesLoading) {Text("Refresh repositories")}
+            LazyColumn(Modifier.heightIn(max=440.dp)) {
+                items(state.githubRepositories.filter {it.fullName.contains(repoQuery,true)},key={it.fullName}) {repo ->
+                    KageListItem(repo.fullName,"${if(repo.private) "Private" else "Public"} · ${repo.defaultBranch}",onClick={
+                        if(!state.isRunning && !state.gitCloneRunning) {
+                            val existing=state.projects.firstOrNull {it.description=="GitHub · ${repo.fullName}"}
+                            if(existing!=null) {viewModel.openProject(existing);destination="Chat";repositoryPicker=false}
+                            else viewModel.cloneGitHubRepository(repo)
+                        }
+                    })
+                }
+            }
+            if(state.isRunning) Text("Stop or finish this turn before changing repositories.",color=MaterialTheme.colorScheme.error)
         }
     }
     if(addSheet)KageSheet(onDismiss={addSheet=false}) {

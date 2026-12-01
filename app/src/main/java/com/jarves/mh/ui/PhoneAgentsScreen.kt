@@ -157,6 +157,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     val context=LocalContext.current
     var page by rememberSaveable { mutableStateOf("") }
     val nav=LocalKageNavigation.current
+    DisposableEffect(page) {nav.detailVisibility(page.isNotBlank());onDispose {nav.detailVisibility(false)}}
     if(page.isNotBlank()) {
         androidx.activity.compose.BackHandler {page=""}
         when(page) {

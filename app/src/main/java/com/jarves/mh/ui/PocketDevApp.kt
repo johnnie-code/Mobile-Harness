@@ -4615,6 +4615,7 @@ private fun WorkspaceScreen(
                             else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
                         }
                     }
+                    IconButton(onClick=kageNavigation.repositories) {Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_github),"GitHub repositories")}
                     KageAgentMark(kageNavigation.agentId,28)
                     IconButton(onClick = kageNavigation.search) { Icon(Icons.Default.Search, "Search everything") }
                     var toolsOpen by remember { mutableStateOf(false) }

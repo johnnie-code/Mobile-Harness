@@ -31,12 +31,12 @@ class KageScreensTest {
     private lateinit var renderedView: android.view.View
     private val project=Project(name="Weekend studio",description="A personal workspace",language="General",slug="weekend-studio")
     private val chat=ProjectChat(title="A place for new ideas")
-    private fun render(destination:String="Chat",drawer:Boolean=false,empty:Boolean=true) {
+    private fun render(destination:String="Chat",drawer:Boolean=false,empty:Boolean=true,repositories:Boolean=false) {
         val app=RuntimeEnvironment.getApplication()
         AppPreferences(app).saveProjectChats(project.id,listOf(chat))
         val model=MainViewModel(app)
         val messages=if(empty)emptyList() else listOf(ChatMessage(fromUser=true,text="Help me plan a small reading app."),ChatMessage(fromUser=false,text="Let's start with a focused first version.\n\n### Your reading space\n- Save a book and your progress\n- Keep notes next to each title\n- A calm, offline-first library\n\nWhat would you like to build first?"))
-        val state=AppUiState(projects=listOf(project),activeProject=project,activeChatId=chat.id,projectChats=listOf(chat),messages=messages,phoneAgentName="Claude Code")
+        val state=AppUiState(projects=listOf(project),activeProject=project,activeChatId=chat.id,projectChats=listOf(chat),messages=messages,phoneAgentName="Claude Code",githubAuthStatus=if(repositories)GitHubAuthStatus.CONNECTED else GitHubAuthStatus.DISCONNECTED,githubLogin=if(repositories)"sample-owner" else null,githubRepositories=if(repositories)listOf(com.jarves.mh.network.GitHubRepository("sample-owner/reading-app","https://github.com/sample-owner/reading-app.git",false,"dev","Reading app",""),com.jarves.mh.network.GitHubRepository("sample-owner/notes","https://github.com/sample-owner/notes.git",true,"main","Notes","")) else emptyList())
         compose.setContent { renderedView=androidx.compose.ui.platform.LocalView.current; KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize().testTag("screen")) {
             KageHome(state,model,rememberLazyListState(),initialDestination=destination,initialDrawerOpen=drawer,restoreLastChat=false) {
                 WorkspaceDestination(state,model)
@@ -100,6 +100,15 @@ class KageScreensTest {
         compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {com.jarves.mh.cloudpc.DesktopSurface(com.jarves.mh.cloudpc.PcState(desktopConnection="Disconnected · preview fixture"),{},{})}}
         compose.onNodeWithTag("desktop-surface").assertExists();shot("10-cloud-desktop")
         compose.onNodeWithText("Hide controls").performClick();compose.onNodeWithText("Keyboard").assertDoesNotExist();shot("11-cloud-desktop-hidden-controls")
+    }
+    @Test fun githubMenuFiltersConnectedAccountRepositories() {
+        render(repositories=true)
+        compose.onNodeWithContentDescription("GitHub repositories").performClick()
+        compose.onNodeWithText("sample-owner/reading-app").assertExists()
+        compose.onNodeWithText("sample-owner/notes").assertExists();shot("12-github-repositories")
+        compose.onNode(hasSetTextAction()).performTextReplacement("reading")
+        compose.onNodeWithText("sample-owner/notes").assertDoesNotExist()
+        compose.onNodeWithText("sample-owner/reading-app").assertExists()
     }
     @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Connection").assertIsDisplayed();shot("06-settings")}
 }

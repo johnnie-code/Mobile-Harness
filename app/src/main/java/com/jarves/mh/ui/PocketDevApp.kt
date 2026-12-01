@@ -3585,7 +3585,7 @@ private fun ProjectsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier,
                 title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text("kage", fontWeight = FontWeight.Bold) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -3594,7 +3594,7 @@ private fun ProjectsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -3781,71 +3781,20 @@ private fun ProjectsScreen(
             }
         }
     }
-    if (showCreate) AlertDialog(
-        onDismissRequest = { showCreate = false },
-        title = { Text(stringResource(R.string.an_create_project)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ws_project_name)) }, singleLine = true)
-                Text(stringResource(R.string.project_type), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(
-                        onClick = { androidTemplate = null },
-                        label = { Text(stringResource(R.string.project_type_general)) },
-                        leadingIcon = { if (androidTemplate == null) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.COMPOSE },
-                        label = { Text(stringResource(R.string.project_type_compose)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.COMPOSE) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.XML },
-                        label = { Text(stringResource(R.string.project_type_xml)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.XML) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                }
-                Text(
-                    stringResource(
-                        when (androidTemplate) {
-                            AndroidTemplate.COMPOSE -> R.string.project_type_compose_desc
-                            AndroidTemplate.XML -> R.string.project_type_xml_desc
-                            null -> R.string.project_type_general_desc
-                        },
-                    ),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (androidTemplate != null) {
-                    Text(
-                        stringResource(R.string.an_template_info, 28, 36),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (name.isNotBlank()) {
-                    Text(
-                        stringResource(R.string.ws_terminal_folder, "/workspace/${projectSlug(name)}"),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    if (showCreate) ModalBottomSheet(onDismissRequest={showCreate=false},containerColor=MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.an_create_project),style=MaterialTheme.typography.titleLarge)
+            OutlinedTextField(name,{name=it},label={Text(stringResource(R.string.ws_project_name))},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            Text(stringResource(R.string.project_type),style=MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=androidTemplate==null,onClick={androidTemplate=null},label={Text(stringResource(R.string.project_type_general))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.COMPOSE,onClick={androidTemplate=AndroidTemplate.COMPOSE},label={Text(stringResource(R.string.project_type_compose))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.XML,onClick={androidTemplate=AndroidTemplate.XML},label={Text(stringResource(R.string.project_type_xml))})
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    androidTemplate?.let { onCreateAndroid(name, it) } ?: onCreate(name)
-                    showCreate = false
-                    name = ""
-                    androidTemplate = null
-                },
-                enabled = name.isNotBlank(),
-            ) { Text(stringResource(R.string.ws_create)) }
-        },
-        dismissButton = { TextButton(onClick = { showCreate = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
+            Text(stringResource(when(androidTemplate) {AndroidTemplate.COMPOSE->R.string.project_type_compose_desc;AndroidTemplate.XML->R.string.project_type_xml_desc;null->R.string.project_type_general_desc}),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick={androidTemplate?.let {onCreateAndroid(name,it)} ?: onCreate(name);showCreate=false;name="";androidTemplate=null},enabled=name.isNotBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(stringResource(R.string.ws_create))}
+        }
+    }
     if (showGitDialog) AlertDialog(
         onDismissRequest = { if (!state.gitCloneRunning) showGitDialog = false },
         icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
@@ -4139,7 +4088,7 @@ private fun ProjectCard(
     var showRename by rememberSaveable(project.id) { mutableStateOf(false) }
     var showDelete by rememberSaveable(project.id) { mutableStateOf(false) }
     var renameText by rememberSaveable(project.id) { mutableStateOf(project.name) }
-    Card(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onOpen() }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onOpen() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(
@@ -4181,7 +4130,7 @@ private fun ProjectCard(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                 )
-                Text("/workspace/${project.slug}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(4.dp))
                 Text("${project.language} · ${project.localizedUpdatedAt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Box {
@@ -5866,7 +5815,7 @@ private fun FilesTab(
     val hasSelection = files.any { !it.isDirectory && exportSelection.includes(it.path) } ||
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
 
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -6937,22 +6886,23 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(if (message.fromUser) .82f else .92f),
+            shape = RoundedCornerShape(topStart=16.dp,topEnd=16.dp,bottomStart=if(message.fromUser) 16.dp else 4.dp,bottomEnd=if(message.fromUser) 4.dp else 16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp,if(message.fromUser) MaterialTheme.colorScheme.primary.copy(alpha=.18f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f)),
+            modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
         ) {
             Column(Modifier.padding(top = 12.dp)) {
                 SelectionContainer {
                     if (message.fromUser) {
                         Text(
                             text = message.text,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )
@@ -7034,7 +6984,7 @@ private fun ApprovalCard(request: ToolRequest, onApproval: (Boolean) -> Unit) {
 
 @Composable
 private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ws_project_files), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -7084,7 +7034,7 @@ private fun ChangesTab(
     onKeepFile: (String) -> Unit,
 ) {
     var expandedPath by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),

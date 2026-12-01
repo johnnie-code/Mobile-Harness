@@ -160,13 +160,36 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     var token by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(prefs.getString("device-name",android.os.Build.MODEL).orEmpty()) }
     var saved by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Text("Settings",style=MaterialTheme.typography.headlineLarge); Text("kage · ${com.jarves.mh.BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.bodySmall) }
-        item { OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},modifier=Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth()) }
-        item { OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},modifier=Modifier.fillMaxWidth()) }
-        item { Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true}) {Text("Save")}; if(saved) Text("Saved") }
-        item { Text("Appearance",style=MaterialTheme.typography.titleLarge) }
-        items(AppThemeMode.entries) { mode -> Row { RadioButton(state.themeMode==mode,{model.setThemeMode(mode)}); Text(mode.name.lowercase().replaceFirstChar {it.uppercase()}) } }
+    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item { Text("Settings",style=MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(8.dp));Text("Make kage yours.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SettingsSection("Connection", "Your server and access key") {
+            OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+        } }
+        item { SettingsSection("Device", "The name shown to your server") {
+            OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(if(saved) "Changes saved" else "Save changes")}
+        } }
+        item { SettingsSection("Appearance", "Choose how kage looks") {
+            AppThemeMode.entries.forEach { mode ->
+                Surface(onClick={model.setThemeMode(mode)},shape=RoundedCornerShape(12.dp),color=if(state.themeMode==mode) MaterialTheme.colorScheme.primary.copy(alpha=.08f) else MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal=12.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(mode.name.lowercase().replaceFirstChar {it.uppercase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        if(state.themeMode==mode) Icon(Icons.Default.Check,"Selected appearance",tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+                    }
+                }
+            }
+        } }
+        item { Text("kage  ·  ${com.jarves.mh.BuildConfig.VERSION_NAME}",modifier=Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable internal fun SettingsSection(title: String,subtitle: String,content: @Composable ColumnScope.()->Unit) {
+    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(0.dp));content()
+        }
     }
 }

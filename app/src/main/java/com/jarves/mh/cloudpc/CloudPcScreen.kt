@@ -30,7 +30,7 @@ import org.json.JSONObject
     val state by model.state.collectAsState()
     var tab by remember { mutableStateOf(initialTab) }
     var confirmAction by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text("Cloud PC",style=MaterialTheme.typography.headlineMedium)
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
         CloudPcConnection(model, state)
@@ -42,8 +42,19 @@ import org.json.JSONObject
         }
         when(tab) {
             "Control" -> {
-                Row { listOf("start","stop","restart").forEach { action -> TextButton(onClick={if(action=="start") model.action(action) else confirmAction=action}) { Text(action.replaceFirstChar { it.uppercase() }) } } }
-                listOf("machine_id","runner_id","ready_at","last_heartbeat","uptime","disk_use","last_error").forEach { key -> Text("${key.replace('_',' ')}: ${state.status.opt(key) ?: "Unavailable"}") }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={model.action("start")},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Start")}
+                    OutlinedButton(onClick={confirmAction="stop"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Stop")}
+                    OutlinedButton(onClick={confirmAction="restart"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Restart")}
+                }
+                com.jarves.mh.ui.SettingsSection("Machine", "Live server status") {
+                    listOf("state","uptime","disk_use","last_heartbeat","last_error").forEach { key ->
+                        Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                            Text(key.replace('_',' ').replaceFirstChar {it.uppercase()},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+                            Text(state.status.opt(key)?.toString() ?: "—",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                        }
+                    }
+                }
                 Text("SSH uses the Cloud PC control-plane tunnel; no direct host/port is available. See SSH for server support and key-only access.")
                 Text("Leaving the desktop keeps your machine and agents running.",style=MaterialTheme.typography.bodySmall)
             }

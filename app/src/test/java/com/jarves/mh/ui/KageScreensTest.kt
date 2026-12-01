@@ -106,7 +106,7 @@ class KageScreensTest {
         compose.onNodeWithContentDescription("GitHub repositories").performClick()
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
         compose.onNodeWithText("sample-owner/notes").assertExists();shot("12-github-repositories")
-        compose.onNode(hasSetTextAction()).performTextReplacement("reading")
+        compose.onNodeWithText("Find repository").performTextReplacement("reading")
         compose.onNodeWithText("sample-owner/notes").assertDoesNotExist()
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
     }

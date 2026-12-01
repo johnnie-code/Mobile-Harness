@@ -288,6 +288,7 @@ private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVecto
     PROJECTS(R.string.tab_projects, Icons.Default.Folder),
     AGENT(R.string.tab_agent, Icons.Default.SmartToy),
     NEX(R.string.nav_nex, Icons.Default.AutoAwesome),
+    CLOUD_PC(R.string.nav_cloud_pc, Icons.Default.DesktopWindows),
     ACTIVITY(R.string.nav_activity, Icons.Default.History),
     SETTINGS(R.string.tab_settings, Icons.Default.Settings),
 }
@@ -2531,6 +2532,7 @@ private fun RootScreenHost(
             when (destination) {
                 RootScreen.ACTIVITY -> DeviceDestination("Activity", "Agent Activity")
                 RootScreen.NEX -> NexScreen()
+                RootScreen.CLOUD_PC -> com.jarves.mh.cloudpc.CloudPcScreen()
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,

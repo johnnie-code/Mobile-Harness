@@ -1,0 +1,110 @@
+package com.jarves.mh.cloudpc
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.util.Base64
+import com.jarves.mh.connections.Connection
+import com.jarves.mh.connections.IntegrationClient
+import okhttp3.*
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/** All Cloud PC wire shapes live here. HTTP uses the app integration transport; OkHttp supplies
+ * the WebSocket support missing from HttpURLConnection. No machine credentials are accepted. */
+interface CloudPcApi {
+    fun status(): JSONObject
+    fun control(action: String): JSONObject
+    fun exec(body: JSONObject): JSONObject
+    fun jobs(): JSONObject
+    fun job(id: String, since: String = ""): JSONObject
+    fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket
+}
+interface PcSocket { fun send(frame: JSONObject): Boolean; fun close() }
+class CloudPcClient(private val endpoint: () -> String, private val token: () -> String?) : CloudPcApi {
+    private val http = IntegrationClient { _: String -> token() }
+    private fun connection(): Connection {
+        check(!token().isNullOrBlank()) { "Save your PocketForge session token in Connections → PocketForge" }
+        val origin = java.net.URI(endpoint())
+        return Connection(id="cloudpc",name="Cloud PC",kind="cloudpc",endpoint="${origin.scheme}://${origin.rawAuthority}")
+    }
+    private fun request(path: String, method: String = "GET", body: JSONObject? = null) =
+        http.request(connection(), "/cloudpc/$path", method, body)
+    override fun status() = request("status")
+    override fun control(action: String): JSONObject {
+        require(action in setOf("start", "stop", "restart"))
+        return request(action,"POST",JSONObject())
+    }
+    override fun exec(body: JSONObject) = request("agent/exec","POST",body)
+    override fun jobs() = request("agent/jobs")
+    override fun job(id: String, since: String) = request("agent/jobs/${encode(id)}?since=${encode(since)}")
+    override fun socket(kind: String, session: String, receive: (JSONObject) -> Unit, state: (String) -> Unit): PcSocket {
+        require(kind in setOf("desktop","terminal"))
+        val c=connection(); IntegrationClient.validateEndpoint(c.endpoint)
+        val url=c.endpoint.replaceFirst("https:","wss:").replaceFirst("http:","ws:")+"/cloudpc/$kind?session=${encode(session)}"
+        val request=Request.Builder().url(url).header("Authorization","Bearer ${token()}").build()
+        val ws=sockets.newWebSocket(request,object: WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { state("Connected") }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try { require(text.length<=48*1024*1024); receive(JSONObject(text)) }
+                catch(e: Exception) { state("Invalid $kind frame: ${e.javaClass.simpleName}"); webSocket.close(1003,"Invalid frame") }
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { state("Disconnected: $code ${reason.take(160)}") }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { state("Disconnected: ${response?.code ?: t.javaClass.simpleName}") }
+        })
+        return object: PcSocket {
+            override fun send(frame: JSONObject)=ws.send(frame.toString())
+            override fun close() { ws.close(1000,"detach viewer") }
+        }
+    }
+    companion object {
+        private val sockets=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).pingInterval(20,TimeUnit.SECONDS).build()
+        fun encode(s: String)=URLEncoder.encode(s,"UTF-8")
+        fun pointer(x: Int,y: Int,buttons: Int)=JSONObject().put("type","pointer").put("x",x).put("y",y).put("buttons",buttons)
+    }
+}
+
+/** Copy-on-update keeps Compose from drawing a mutable bitmap while the socket decodes. */
+class PcFramebuffer {
+    var bitmap: Bitmap? = null; private set
+    @Synchronized fun apply(frame: JSONObject): Bitmap? {
+        when(frame.getString("type")) {
+            "connected", "resolution" -> {
+                val w=frame.getInt("width"); val h=frame.getInt("height")
+                require(w in 1..8192 && h in 1..8192 && w.toLong()*h<=16_777_216)
+                bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            }
+            "frame" -> {
+                val previous=bitmap ?: throw IllegalArgumentException("connected/resolution required before framebuffer")
+                val next=previous.copy(Bitmap.Config.ARGB_8888,true)
+                val rects=frame.getJSONArray("rects"); require(rects.length()<=4096)
+                for(i in 0 until rects.length()) {
+                    val r=rects.getJSONObject(i); val x=r.getInt("x"); val y=r.getInt("y")
+                    val w=r.getInt("width"); val h=r.getInt("height")
+                    require(x>=0 && y>=0 && w>0 && h>0 && x.toLong()+w<=next.width && y.toLong()+h<=next.height)
+                    val data=Base64.decode(r.getString("data"),Base64.DEFAULT)
+                    when(r.optString("encoding","rgba")) {
+                        "png", "jpeg" -> {
+                            val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                            BitmapFactory.decodeByteArray(data,0,data.size,options)
+                            require(options.outWidth==w && options.outHeight==h)
+                            val tile=requireNotNull(BitmapFactory.decodeByteArray(data,0,data.size))
+                            Canvas(next).drawBitmap(tile,x.toFloat(),y.toFloat(),null); tile.recycle()
+                        }
+                        "rgba", "raw" -> {
+                            require(data.size.toLong()==w.toLong()*h*4)
+                            val pixels=IntArray(w*h) { p -> val o=p*4
+                                ((data[o+3].toInt() and 255) shl 24) or ((data[o].toInt() and 255) shl 16) or ((data[o+1].toInt() and 255) shl 8) or (data[o+2].toInt() and 255)
+                            }
+                            next.setPixels(pixels,0,w,x,y,w,h)
+                        }
+                        else -> error("Unsupported framebuffer encoding")
+                    }
+                }
+                bitmap=next
+            }
+        }
+        return bitmap
+    }
+}

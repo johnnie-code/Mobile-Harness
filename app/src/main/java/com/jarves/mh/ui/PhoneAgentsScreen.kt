@@ -163,7 +163,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         when(page) {
             "instructions" -> OwnerInstructionsScreen {page=""}
             "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
-            "plugins" -> Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {TextButton(onClick={page=""}) {Text("Back to Settings")};AgentToolsContent()}
+            "plugins" -> PluginsScreen(nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
             else -> RestoredSettings(state,model) {page=""}
         }
         return
@@ -197,7 +197,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
             KageListItem("Skills","Browse, import and enable per agent",onClick={page="skills"})
             KageListItem("Owner instructions","Global AGENTS.md and USER.md · version history",onClick={page="instructions"})
-            KageListItem("Plugins","Built-in app tools · permissions per agent",onClick={page="plugins"})
+            KageListItem("Plugins","MCP servers · tools and permissions per agent",onClick={page="plugins"})
             KageListItem("All settings","Connections, automation, backup, runtime, language and diagnostics",onClick={page="advanced"})
         } }
         item { SettingsSection("About", "kage · ${com.jarves.mh.BuildConfig.VERSION_NAME} (${com.jarves.mh.BuildConfig.VERSION_CODE})") {Text("A workspace that goes with you.",style=MaterialTheme.typography.bodyMedium)} }

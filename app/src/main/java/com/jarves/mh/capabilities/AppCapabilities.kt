@@ -34,6 +34,7 @@ object AppCapabilities {
         }
         val promotionMutex=Mutex()
         NexCapabilities.install(r,nex)
+        com.jarves.mh.plugins.PluginCapabilities.install(r,app)
         val pcSettings=PocketforgeSettings(app)
         val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
         com.jarves.mh.cloudpc.CloudPcToolProvider(pc).install(r)

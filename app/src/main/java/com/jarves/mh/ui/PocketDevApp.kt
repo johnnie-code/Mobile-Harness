@@ -6356,7 +6356,7 @@ internal fun ChatTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
-                    var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf(false) }
+                    var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
                     KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
                     ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext) {pluginContext=it}
 
@@ -6458,9 +6458,11 @@ internal fun ChatTab(
                                         onClick = {
                                             if (canSend) {
                                                 val pluginAgent=when(kageNavigation.agentId) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->kageNavigation.agentId}
-                                                val pluginPrefix=if(pluginContext && com.jarves.mh.capabilities.AgentToolAccess.enabled(draftContext,pluginAgent)) "[Plugin context: App tools. Discover available tools with mh tools or the configured mobile-harness MCP server.]\n\n" else ""
+                                                val externalStore=com.jarves.mh.plugins.McpPluginStore(draftContext)
+                                                val externalPlugin=externalStore.list().firstOrNull {it.id==pluginContext && externalStore.enabled(pluginAgent,it)}
+                                                val pluginPrefix=if(pluginContext=="app-tools" && com.jarves.mh.capabilities.AgentToolAccess.enabled(draftContext,pluginAgent)) "[Plugin context: App tools. Discover available tools with mh tools or the configured mobile-harness MCP server.]\n\n" else if(externalPlugin!=null) "[Plugin context: ${externalPlugin.name}, pluginId=${externalPlugin.id}. Discover granted schemas with plugins.tools, then use plugins.call. Only granted tools are available.]\n\n" else ""
                                                 onSend(pluginPrefix + prompt)
-                                                pluginContext=false
+                                                pluginContext=null
                                                 prompt = ""
                                             }
                                         },

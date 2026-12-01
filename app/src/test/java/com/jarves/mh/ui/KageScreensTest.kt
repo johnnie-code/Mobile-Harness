@@ -110,5 +110,26 @@ class KageScreensTest {
         compose.onNodeWithText("sample-owner/notes").assertDoesNotExist()
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
     }
-    @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Connection").assertIsDisplayed();shot("06-settings")}
+    @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Connection").assertIsDisplayed();shot("06-settings")
+        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher("onscreen scroll area") {it.boundsInRoot.left>=0f && it.boundsInRoot.right>0f}).performScrollToNode(hasText("All settings"))
+        compose.onNodeWithText("All settings").assertIsDisplayed();shot("13-settings-agent-workspace")
+        compose.onNodeWithText("All settings").performClick()
+        compose.onNodeWithText("Your workspace, your way").assertExists();shot("14-restored-settings")
+    }
+    @Test fun pluginsShowRealSchemasAndPerAgentGrants() {
+        val context=RuntimeEnvironment.getApplication()
+        File(context.filesDir,"mcp-plugins.json").delete()
+        val store=com.jarves.mh.plugins.McpPluginStore(context)
+        store.add(com.jarves.mh.plugins.McpImport("Documentation","https://example.com/mcp",emptyMap()),org.json.JSONArray("""[{"name":"search_docs","description":"Search connected documentation","inputSchema":{"type":"object","properties":{"query":{"type":"string"}}}}]"""))
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {PluginsScreen("claude",listOf("claude" to "Claude Code","codex" to "Codex"),{})}}}
+        compose.onNodeWithText("Add MCP server by URL / JSON").assertExists();shot("15-plugins")
+        compose.onNodeWithText("Documentation").performClick()
+        compose.onNodeWithText("search_docs").assertExists();compose.onNodeWithText("Show input schema").performClick()
+        shot("16-plugin-permissions")
+        compose.onNodeWithText("Back to Plugins").performClick()
+        compose.onNodeWithText("Add MCP server by URL / JSON").performClick()
+        compose.onNodeWithText("Connect and import tools").assertExists();shot("17-add-mcp")
+        store.list().forEach {store.remove(it.id)}
+    }
+
 }

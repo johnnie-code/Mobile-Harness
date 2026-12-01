@@ -99,7 +99,7 @@ private fun java.io.Reader.readTextBounded(): String {
     return String(text,0,count)
 }
 
-@Composable internal fun ComposerContextTools(agent: String, project: String?, selectedPlugin: Boolean, selectPlugin: (Boolean)->Unit) {
+@Composable internal fun ComposerContextTools(agent: String, project: String?, selectedPlugin: String?, selectPlugin: (String?)->Unit) {
     val context=LocalContext.current
     val store=remember {AgentContextStore(context)}
     var panel by remember {mutableStateOf("")}
@@ -107,16 +107,22 @@ private fun java.io.Reader.readTextBounded(): String {
     val skills=remember(revision,project) {store.skills(project)}
     val count=skills.count {store.enabled(agent,it)}
     val toolAgent=when(agent) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->agent}
+    val plugins=com.jarves.mh.plugins.McpPluginStore(context)
+    val external=plugins.list()
     val toolsEnabled=com.jarves.mh.capabilities.AgentToolAccess.enabled(context,toolAgent)
     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         TextButton(onClick={panel="plugins"}) {Text("@")}
         TextButton(onClick={panel="skills"}) {Text("Skills · $count")}
-        if(selectedPlugin) InputChip(selected=true,onClick={selectPlugin(false)},label={Text("App tools ×")})
+        if(selectedPlugin!=null) InputChip(selected=true,onClick={selectPlugin(null)},label={Text((external.firstOrNull {it.id==selectedPlugin}?.name ?: "App tools")+" ×")})
     }
     if(panel=="plugins") KageSheet(onDismiss={panel=""}) {
         Text("Plugin context",style=MaterialTheme.typography.titleLarge)
         Text("App tools expose the local MCP tools. Access must first be enabled for this agent in Settings → Plugins. A context chip does not grant permission.",style=MaterialTheme.typography.bodySmall)
-        KageListItem("App tools",if(toolsEnabled) "Enabled for this agent · add context to this prompt" else "Not enabled · configure in Settings → Plugins",onClick={if(toolsEnabled) {selectPlugin(true);panel=""}})
+        KageListItem("App tools",if(toolsEnabled) "Enabled for this agent · add context to this prompt" else "Not enabled · configure in Settings → Plugins",onClick={if(toolsEnabled) {selectPlugin("app-tools");panel=""}})
+        external.forEach { plugin ->
+            val enabled=plugins.enabled(toolAgent,plugin)
+            KageListItem(plugin.name,if(enabled) "Enabled · add context" else "Disabled for this agent",onClick={if(enabled) {selectPlugin(plugin.id);panel=""}})
+        }
     }
     if(panel=="skills") KageSheet(onDismiss={panel=""}) {
         Text("Skills for this agent",style=MaterialTheme.typography.titleLarge)

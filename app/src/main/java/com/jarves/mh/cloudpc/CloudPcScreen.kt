@@ -44,7 +44,7 @@ import org.json.JSONObject
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
@@ -97,20 +97,24 @@ import org.json.JSONObject
 }
 
 @Composable fun DesktopSurface(state: PcState,send: (JSONObject)->Unit,exit: ()->Unit) {
-    var controls by remember { mutableStateOf(true) }
+    var controls by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var desktopView by remember { mutableStateOf<DesktopView?>(null) }
     val context=LocalContext.current
     val view=androidx.compose.ui.platform.LocalView.current
     DisposableEffect(view) {
         val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).apply { systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
-        onDispose { window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+        window?.let { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it,false); androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).apply { systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+        val focusListener=android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused -> if(focused && window!=null) androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+        onDispose { if(view.viewTreeObserver.isAlive)view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener); window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
     }
     BackHandler(onBack=exit)
     Surface(color=androidx.compose.ui.graphics.Color.Black,modifier=Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory={ DesktopView(it,send).also { v -> desktopView=v } },update={it.frame=state.image; it.invalidate()},modifier=Modifier.fillMaxSize().testTag("desktop-surface"))
             Column(Modifier.statusBarsPadding().padding(12.dp)) {
+                if(!controls) FilledTonalButton(onClick={controls=true},modifier=Modifier.align(Alignment.End)) { Text("Controls") }
+                if(controls) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick=exit) { Text("Exit desktop") }
                     OutlinedButton(onClick={controls=!controls}) { Text(if(controls) "Hide controls" else "Controls") }
@@ -134,6 +138,7 @@ import org.json.JSONObject
                     Text("Tap click · hold right click · drag · two fingers scroll · pinch zoom",color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.bodySmall)
                 }
                 if(state.image==null) Text("Waiting for a real framebuffer. ${state.desktopConnection}",color=androidx.compose.ui.graphics.Color.White)
+                }
             }
         }
     }

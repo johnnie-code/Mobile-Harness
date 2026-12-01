@@ -6355,7 +6355,10 @@ internal fun ChatTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
+                    var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf(false) }
                     KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
+                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext) {pluginContext=it}
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -6453,7 +6456,10 @@ internal fun ChatTab(
                                         enabled = canSend,
                                         onClick = {
                                             if (canSend) {
-                                                onSend(prompt)
+                                                val pluginAgent=when(kageNavigation.agentId) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->kageNavigation.agentId}
+                                                val pluginPrefix=if(pluginContext && com.jarves.mh.capabilities.AgentToolAccess.enabled(draftContext,pluginAgent)) "[Plugin context: App tools. Discover available tools with mh tools or the configured mobile-harness MCP server.]\n\n" else ""
+                                                onSend(pluginPrefix + prompt)
+                                                pluginContext=false
                                                 prompt = ""
                                             }
                                         },

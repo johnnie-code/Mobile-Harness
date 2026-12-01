@@ -41,7 +41,7 @@ import org.json.JSONObject
             }
             Row { Text("Enable app tools",Modifier.weight(1f)); Switch(enabled,{value -> if(value) start() else {prefs.edit().putBoolean("enabled",false).apply();enabled=false} }) }
             if(enabled) TextButton(onClick={start()}) {Text("Start / restart listener")}
-            listOf("claude" to "Claude Code · native MCP (--mcp-config)","deepseek" to "DeepSeek · shell → MCP HTTP bridge","antigravity" to "Antigravity · shell → MCP HTTP bridge").forEach { (key,label) ->
+            listOf("claude" to "Claude Code · native MCP (--mcp-config)","deepseek" to "DeepSeek · shell → MCP HTTP bridge","antigravity" to "Antigravity · shell → MCP HTTP bridge").plus(com.jarves.mh.runtime.PhoneClis.all.map {it.id to "${it.name} · shell → MCP HTTP bridge"}).forEach { (key,label) ->
                 val selected=remember(revision) { prefs.getBoolean(key,false) }
                 Row { Column(Modifier.weight(1f)) { Text(label); Text("tools: ${if(enabled && selected) count else 0} · applies to next agent turn",style=MaterialTheme.typography.bodySmall)
                     Text(remember(revision) { prefs.getString("status:$key","Not injected yet; start an agent turn")!! },style=MaterialTheme.typography.bodySmall) }; Switch(selected,{prefs.edit().putBoolean(key,it).apply();revision++},enabled=enabled) }

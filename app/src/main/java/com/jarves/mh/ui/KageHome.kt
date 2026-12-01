@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 internal data class KageNavigation(
     val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
     val rename:()->Unit={},val pin:()->Unit={},val delete:()->Unit={},val projects:()->Unit={},
-    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",
+    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",val projectId:String="",
 )
 internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 
@@ -96,7 +96,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
-        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",
+        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",projectId=state.activeProject?.id.orEmpty(),
     )
     BackHandler(destination!="Chat" && !drawer.isOpen) {resumeChat()}
     BackHandler(drawer.isOpen) {closeDrawer()}
@@ -154,7 +154,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
+                if(showKageBottomBar(destination, state.activeChatId != null, addSheet || picker || search || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
                     Surface(color=MaterialTheme.colorScheme.background,tonalElevation=2.dp) {
                         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1f),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
@@ -218,3 +218,6 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         Button(onClick={store.put(entry.chat.id,"title",titleDraft.trim());revision++;renameEntry=null},enabled=titleDraft.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=12.dp).heightIn(min=48.dp)) {Text("Save")}
     }}
 }
+
+internal fun showKageBottomBar(destination: String, chatOpen: Boolean, modalOpen: Boolean, keyboardOpen: Boolean): Boolean =
+    !keyboardOpen && !modalOpen && destination != "Cloud PC" && !(destination == "Chat" && chatOpen)

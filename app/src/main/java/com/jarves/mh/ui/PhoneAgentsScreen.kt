@@ -2,6 +2,7 @@ package com.jarves.mh.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -154,6 +155,18 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 
 @Composable fun AppWideSettings(state: AppUiState, model: MainViewModel) {
     val context=LocalContext.current
+    var page by rememberSaveable { mutableStateOf("") }
+    val nav=LocalKageNavigation.current
+    if(page.isNotBlank()) {
+        androidx.activity.compose.BackHandler {page=""}
+        when(page) {
+            "instructions" -> OwnerInstructionsScreen {page=""}
+            "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
+            "plugins" -> Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {TextButton(onClick={page=""}) {Text("Back to Settings")};AgentToolsContent()}
+            else -> RestoredSettings(state,model) {page=""}
+        }
+        return
+    }
     val settings=remember { PocketforgeSettings(context) }
     val prefs=remember {context.getSharedPreferences("app-wide",0)}
     var endpoint by remember { mutableStateOf(settings.endpoint) }
@@ -180,6 +193,12 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
         } }
+        item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
+            KageListItem("Skills","Browse, import and enable per agent",onClick={page="skills"})
+            KageListItem("Owner instructions","Global AGENTS.md and USER.md · version history",onClick={page="instructions"})
+            KageListItem("Plugins","Built-in app tools · permissions per agent",onClick={page="plugins"})
+            KageListItem("All settings","Connections, automation, backup, runtime, language and diagnostics",onClick={page="advanced"})
+        } }
         item { SettingsSection("About", "kage · ${com.jarves.mh.BuildConfig.VERSION_NAME} (${com.jarves.mh.BuildConfig.VERSION_CODE})") {Text("A workspace that goes with you.",style=MaterialTheme.typography.bodyMedium)} }
     }
 }
@@ -189,5 +208,26 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
             Text(title,style=MaterialTheme.typography.titleMedium)
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(0.dp));content()
+    }
+}
+
+@Composable private fun RestoredSettings(state: AppUiState, model: MainViewModel, back: ()->Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick=back,modifier=Modifier.statusBarsPadding()) {Text("Back to Settings")}
+        SettingsScreen(
+            state=state,onOpenAgents=LocalKageNavigation.current.pickAgent,
+            onSaveProvider=model::updateProvider,onDiscoverModels=model::discoverModels,onValidateProvider=model::validateProvider,
+            onSetThemeMode=model::setThemeMode,onSetLanguage=model::setLanguage,onPing=model::pingApi,onClearTerminal=model::clearTerminal,
+            getSavedApiKey=model::getSavedApiKey,getSavedApiKeys=model::getSavedApiKeys,
+            onAddApiKey=model::addApiKey,onActivateApiKey=model::activateApiKey,onRemoveApiKey=model::removeApiKey,
+            onInstallDevStack={model.installDevStack(it)},onRemoveDevStack=model::removeDevStack,
+            onInstallAgent=model::installAgent,onCheckAgentUpdates=model::checkAgentUpdates,onUpdateAgent=model::updateAgent,
+            onStartAntigravityLogin=model::startAntigravityLogin,onSubmitAntigravityCode=model::submitAntigravityCode,
+            onLogoutAntigravity=model::logoutAntigravity,onRefreshAntigravityModels=model::refreshAntigravityModels,
+            onSetAntigravityModel=model::setAntigravityModel,onSetAntigravityEffort=model::setAntigravityEffort,
+            initialDebugUpdateManifestUrl=model.debugUpdateManifestUrl(),onSetDebugUpdateManifestUrl=model::setDebugUpdateManifestUrl,
+            onClearDebugUpdateManifestUrl=model::clearDebugUpdateManifestUrl,onRefreshDiagnostics=model::refreshDeveloperDiagnostics,
+            onStopInactiveProcesses=model::stopInactiveDeveloperProcesses,onClearRuntimeCache=model::clearDeveloperRuntimeCache,
+        )
     }
 }

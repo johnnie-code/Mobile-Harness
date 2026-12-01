@@ -58,7 +58,7 @@ class KageScreensTest {
                 canvas.save();canvas.translate(location[0].toFloat(),location[1].toFloat());root.draw(canvas);canvas.restore()
             }
         }
-        val file=File("../docs/releases/1.0.24/screenshots/$name.png").canonicalFile
+        val file=File("../docs/releases/1.0.25/screenshots/$name.png").canonicalFile
         file.parentFile.mkdirs();file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
     @Test fun drawerKeepsHistoryProjectsAndCreateChoicesReachable() {
@@ -76,5 +76,30 @@ class KageScreensTest {
         compose.onAllNodesWithText("Mirror",substring=true).assertCountEquals(0)
     }
     @Test fun chatShowsRealMarkdownAndMessageActions() {render(empty=false);compose.onNodeWithText("Your reading space").assertExists();shot("05-chat")}
+    @Test fun instructionsEditorShowsDiffAndSavesVersion() {
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {OwnerInstructionsScreen()}}}
+        compose.onNodeWithText("Owner instructions").assertExists()
+        compose.onAllNodesWithText("USER.md",useUnmergedTree=true).assertCountEquals(2)
+        compose.onNode(hasSetTextAction()).performTextReplacement("Call me Morgan. Keep explanations concise.")
+        compose.onNodeWithText("Review changes").performClick()
+        compose.onNodeWithText("Save version").assertExists();shot("07-owner-instructions-diff")
+        compose.onNodeWithText("Save version").performClick()
+        assertEquals("Call me Morgan. Keep explanations concise.",com.jarves.mh.instructions.AgentContextStore(RuntimeEnvironment.getApplication()).read("USER.md"))
+        shot("08-owner-instructions")
+    }
+    @Test fun skillsAreToggledPerAgentOnTheProductionScreen() {
+        val store=com.jarves.mh.instructions.AgentContextStore(RuntimeEnvironment.getApplication())
+        store.importSkill("Android checks","Run the relevant Android unit tests. Report what was tested.")
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {SkillsScreen(project.id,"claude-code",listOf("claude-code" to "Claude Code","codex" to "Codex"))}}}
+        compose.onNodeWithText("Android checks").assertExists()
+        compose.onNodeWithText("Read instructions").performClick()
+        compose.onNodeWithText("Run the relevant Android unit tests. Report what was tested.").assertExists()
+        shot("09-skills")
+    }
+    @Test fun cloudDesktopControlsOverlayCanBeHidden() {
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {com.jarves.mh.cloudpc.DesktopSurface(com.jarves.mh.cloudpc.PcState(desktopConnection="Disconnected · preview fixture"),{},{})}}
+        compose.onNodeWithTag("desktop-surface").assertExists();shot("10-cloud-desktop")
+        compose.onNodeWithText("Hide controls").performClick();compose.onNodeWithText("Keyboard").assertDoesNotExist();shot("11-cloud-desktop-hidden-controls")
+    }
     @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Connection").assertIsDisplayed();shot("06-settings")}
 }

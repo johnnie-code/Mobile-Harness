@@ -5259,7 +5259,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         touchProject(project.id)
         persistMessages()
         val history = state.value.messages // includes all messages up to now
-        val runtimePrompt = if (attachments.isEmpty()) requestText else buildString {
+        val instructionStore = com.jarves.mh.instructions.AgentContextStore(getApplication<Application>())
+        val instructionAgent = state.value.guestAgentId ?: state.value.agentKind.stableId
+        val instructionContext = instructionStore.prompt(instructionAgent, project.id)
+        val instructionSources = instructionStore.sources(instructionAgent, project.id)
+        if (instructionSources.isNotEmpty()) _state.update { it.copy(liveProcess = it.liveProcess + instructionSources.map { (source, _) -> ActivityItem("Instructions", source, true) }) }
+        val runtimePrompt = instructionContext + if (attachments.isEmpty()) requestText else buildString {
             appendLine(requestText)
             appendLine()
             appendLine("<attached_files>")

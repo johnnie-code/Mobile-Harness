@@ -26,6 +26,7 @@ object AgentToolAccess {
         }
     }
     fun prepare(context: Context, agent: String, rootfs: java.io.File): java.io.File? {
+        com.jarves.mh.instructions.AgentContextStore(context).prepareGlobalFiles(rootfs)
         if(!enabled(context,agent)) return null
         if(agent=="claude") {
             val dir=java.io.File(rootfs,"tmp").apply { mkdirs() }

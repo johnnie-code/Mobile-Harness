@@ -37,6 +37,17 @@ elif op=='write':
     p=path(); data=base64.b64decode(a['data'],validate=True)
     if len(data)>limit: raise ValueError('Upload exceeds 512 KiB')
     p.write_bytes(data); emit({'written':len(data)})
+elif op=='write_chunk':
+    p=path(); transfer=a['transfer']
+    if not transfer or any(c not in '0123456789abcdef-' for c in transfer): raise ValueError('Invalid transfer id')
+    temp=p.parent/('.cloudpc-'+transfer+'.part'); data=base64.b64decode(a['data'],validate=True); offset=int(a['offset'])
+    if len(data)>32768 or offset<0 or offset+len(data)>limit: raise ValueError('Upload exceeds 512 KiB or chunk limit')
+    with temp.open('xb' if offset==0 else 'r+b') as f:
+        f.seek(0,2)
+        if f.tell()!=offset: raise ValueError('Upload offset mismatch; restart upload')
+        f.write(data); f.flush(); os.fsync(f.fileno())
+    if a['final']: temp.replace(p)
+    emit({'written':offset+len(data),'complete':a['final']})
 elif op=='rename':
     p=path(); target=path('target')
     if target.exists(): raise ValueError('Destination exists')

@@ -36,7 +36,7 @@ import org.json.JSONObject
             val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192)
             while(true) { val n=input.read(buffer); if(n<0) break; check(out.size()+n<=CloudPcTools.LIMIT) { "Upload exceeds 512 KiB" }; out.write(buffer,0,n) }; out.toByteArray()
         } }
-        operation("write",JSONObject().put("path",path).put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))); message="Uploaded ${bytes.size} bytes"
+        model.upload(path,bytes); message="Uploaded ${bytes.size} bytes"
     } }
     Text("Transfers and text edits: 512 KiB maximum. Directories: 500 entries. Secret paths protected.",style=MaterialTheme.typography.bodySmall)
     OutlinedTextField(path,{path=it},label={Text("Remote path")},modifier=Modifier.fillMaxWidth())
@@ -63,7 +63,7 @@ import org.json.JSONObject
     Text(message)
     if(pending.isNotBlank()) AlertDialog(onDismissRequest={pending=""},title={Text("Confirm $pending")},text={Text(if(pending=="save") "Overwrite $loadedPath?" else "$pending $path${if(pending=="rename") " to $target" else ""}?")},confirmButton={TextButton(onClick={val op=pending; pending=""; model.run {
         when(op) {
-            "save" -> operation("write",JSONObject().put("path",loadedPath).put("data",Base64.encodeToString(content.toByteArray(),Base64.NO_WRAP)))
+            "save" -> model.upload(loadedPath,content.toByteArray())
             "rename" -> operation("rename",JSONObject().put("path",path).put("target",target))
             else -> operation("delete")
         }; message="$op succeeded"

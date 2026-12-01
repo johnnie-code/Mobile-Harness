@@ -117,6 +117,17 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
             @Suppress("UNREACHABLE_CODE") ""
         } } catch(e: TimeoutCancellationException) { throw IllegalStateException("Cloud job $id did not finish within 60 seconds; it may still be running. Check Agent jobs.") }
     }
+    suspend fun upload(path: String,bytes: ByteArray) {
+        require(bytes.size<=CloudPcTools.LIMIT) { "Upload exceeds 512 KiB" }
+        val transfer=UUID.randomUUID().toString()
+        val offsets=if(bytes.isEmpty()) listOf(0) else (bytes.indices step 32768).toList()
+        for(offset in offsets) {
+            val end=(offset+32768).coerceAtMost(bytes.size)
+            val args=JSONObject().put("path",path).put("transfer",transfer).put("offset",offset).put("final",end==bytes.size)
+                .put("data",android.util.Base64.encodeToString(bytes.copyOfRange(offset,end),android.util.Base64.NO_WRAP))
+            result(CloudPcTools.command("write_chunk",args))
+        }
+    }
     fun submit(cmd: String,cwd: String)=run {
         val id=execute(cmd,cwd,3600000); withContext(Dispatchers.IO) { save("job",id) }; follow(id)
     }

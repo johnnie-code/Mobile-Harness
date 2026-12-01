@@ -67,16 +67,16 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().testTag("agents-screen")) {
         Column(Modifier.padding(horizontal=16.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Agents",style=MaterialTheme.typography.headlineMedium)
-            Text("Choose your agent. Build in Projects.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Choose your agent. Bring your ideas to Chat.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxSize().testTag("agent-list"),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if(selected!=null) item(key="selection") {
                 Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.08f),border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.3f))) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("${selected.name} selected",style=MaterialTheme.typography.titleMedium)
-                        Text("For your next task in any project.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        FilledTonalButton(onClick=onProjects,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {
-                            Text("Go to Projects"); Spacer(Modifier.width(8.dp));Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            KageAgentMark(selected.id,36)
+                            Column(Modifier.weight(1f)) {Text(selected.name,style=MaterialTheme.typography.titleMedium);Text("Selected for Chat",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                            TextButton(onClick=onProjects,modifier=Modifier.heightIn(min=48.dp)) {Text("Chat");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
                         }
                         setup()
                     }
@@ -132,7 +132,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 }
 
 @Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel) {
-    if(state.phoneAgentName==null) return
+    if(state.phoneAgentName==null || (!state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
     var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(state.phoneAgentName,style=MaterialTheme.typography.titleMedium)
@@ -180,16 +180,14 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
         } }
-        item { Text("kage  ·  ${com.jarves.mh.BuildConfig.VERSION_NAME}",modifier=Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SettingsSection("About", "kage · ${com.jarves.mh.BuildConfig.VERSION_NAME} (${com.jarves.mh.BuildConfig.VERSION_CODE})") {Text("A workspace that goes with you.",style=MaterialTheme.typography.bodyMedium)} }
     }
 }
 
 @Composable internal fun SettingsSection(title: String,subtitle: String,content: @Composable ColumnScope.()->Unit) {
-    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
-        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    KageCard(Modifier.fillMaxWidth()) {
             Text(title,style=MaterialTheme.typography.titleMedium)
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(0.dp));content()
-        }
     }
 }

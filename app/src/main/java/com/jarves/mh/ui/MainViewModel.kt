@@ -2470,6 +2470,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectChatAgent(id: String) {
+        val current=_state.value
+        if(current.isRunning || current.phoneInstalling)return
+        val name=agentRows(current).firstOrNull {it.id==id}?.name ?: return
+        val store=com.jarves.mh.data.ChatHistoryStore(getApplication<Application>())
+        store.lastAgent=id
+        current.activeChatId?.let {store.put(it,"agent",id)}
+        current.activeProject?.let {store.put("project:${it.id}","agent",id)}
+        if((current.guestAgentId ?: current.agentKind.stableId)!=id) {
+            _state.update {it.copy(messages=it.messages+ChatMessage(fromUser=false,text="Switched to $name."))}
+            persistMessages()
+        }
+        openAgent(id)
+    }
+
     fun openAgent(id: String) {
         if(_state.value.isRunning || _state.value.phoneInstalling) return
         val cli=com.jarves.mh.runtime.PhoneClis.all.firstOrNull { it.id==id }

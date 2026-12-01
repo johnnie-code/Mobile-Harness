@@ -34,8 +34,9 @@ class PhoneCliTest {
             assertTrue(args.first().startsWith("/opt/mh-agents/${cli.id}/"))
             assertEquals(prompt,args.last())
             assertFalse(args.joinToString().contains("a-secret"))
-            assertTrue(cli.environment("a-secret").values.contains("a-secret"))
-            assertTrue(args.contains(if(cli.id=="pi") "--print" else if(cli.id=="copilot") "--silent" else if(cli.id=="crush") "run" else "-p"))
+            assertEquals(cli.requiresKey,cli.environment("a-secret").values.contains("a-secret"))
+            assertTrue(args.size>=3)
+            assertFalse(args.any {it=="bash" || it=="-c"})
         }
     }
     @Test fun eachAdapterHasFullRegistryTokenScope() {

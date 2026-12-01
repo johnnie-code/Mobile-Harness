@@ -15,7 +15,7 @@ class PhoneAgentsTest {
     @get:Rule val compose=createComposeRule()
     @Test fun builtInsLeadAndOnlyGuestAdaptersFollow() {
         assertEquals(listOf("claude-code","antigravity","deepseek-harness","pocketforge"),phoneBuiltIns.map { it.stableId })
-        assertTrue(PhoneClis.all.none { it.id in setOf("githook","mirror","ob1","antigravity-cli","kilo") })
+        assertTrue(PhoneClis.all.none { it.id in setOf("githook","mirror","ob1","antigravity-cli") })
         assertEquals(PhoneClis.all.size,PhoneClis.all.map { it.id }.distinct().size)
     }
     @Test fun rowOpensSessionWithoutConfigurationForm() {

@@ -89,7 +89,7 @@ val unavailablePhoneAgents = listOf(
     var name by remember { mutableStateOf(prefs.getString("device-name",android.os.Build.MODEL).orEmpty()) }
     var saved by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Text("Settings",style=MaterialTheme.typography.headlineLarge) }
+        item { Text("Settings",style=MaterialTheme.typography.headlineLarge); Text("kage · ${com.jarves.mh.BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.bodySmall) }
         item { OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},modifier=Modifier.fillMaxWidth()) }
         item { OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth()) }
         item { OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},modifier=Modifier.fillMaxWidth()) }

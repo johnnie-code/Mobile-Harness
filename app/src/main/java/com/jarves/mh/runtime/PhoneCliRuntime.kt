@@ -33,8 +33,21 @@ object PhoneClis {
     )
 }
 
+interface PhoneGuestLauncher {
+    val rootfs: File
+    fun launch(workspace: File, guestPath: String, environment: Map<String,String>, command: List<String>, output: File): Process
+}
+private class InstalledPhoneGuest(context: Context): PhoneGuestLauncher {
+    private val installer=RuntimeInstaller(context)
+    override val rootfs get()=installer.installedRuntime().rootfs
+    override fun launch(workspace: File, guestPath: String, environment: Map<String,String>, command: List<String>, output: File): Process {
+        val rt=installer.installedRuntime()
+        return installer.process(rt.proot,rt.rootfs,workspace,environment,command,guestWorkspacePath=guestPath,outputFile=output,emulateHardLinks=false)
+    }
+}
+
 /** Uses exactly the same PRoot launcher, workspace, events and change review as built-ins. */
-class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge): RuntimeBridge by review {
+class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge, private val guest: PhoneGuestLauncher = InstalledPhoneGuest(context)): RuntimeBridge by review {
     private val installer=RuntimeInstaller(context)
     private val checkpoints=WorkspaceCheckpoints(context.filesDir,context)
     private val bus=MutableSharedFlow<RuntimeEvent>(extraBufferCapacity=64)
@@ -42,7 +55,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     @Volatile private var process: Process?=null
     @Volatile private var stopped=false
     fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
-    fun installed(): Boolean=runCatching { File(installer.installedRuntime().rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
+    fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
     suspend fun install(progress: (String)->Unit)=withContext(Dispatchers.IO) {
         if(installed()) return@withContext
         val rt=installer.installedRuntime()
@@ -67,13 +80,13 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             val key=secret().orEmpty(); check(key.isNotBlank()) { "Sign in above before starting ${cli.name}." }
             ContextCompat.startForegroundService(context,Intent(context,RuntimeExecutionService::class.java).setAction(RuntimeExecutionService.ACTION_START).putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME,cli.name))
             RuntimeTaskController.stopAction={ stopped=true; process?.destroyForcibly() }
-            val rt=installer.installedRuntime(); val workspace=checkpoints.ensureWorkspace(projectId)
+            val workspace=checkpoints.ensureWorkspace(projectId)
             checkpoints.createCheckpoint(projectId,workspace); val before=checkpoints.snapshot(workspace)
-            AgentToolAccess.prepare(context,cli.id,rt.rootfs)
+            AgentToolAccess.prepare(context,cli.id,guest.rootfs)
             val history=conversationHistory.recentWithinCharacterBudget(100_000).joinToString("\n") { (if(it.fromUser) "User: " else "Assistant: ")+it.text }
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
-            val p=installer.process(rt.proot,rt.rootfs,workspace,cli.environment(key)+AgentToolAccess.environment(context,cli.id),cli.command(fullPrompt),guestWorkspacePath="/workspace/$projectSlug",outputFile=log,emulateHardLinks=false)
+            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id),cli.command(fullPrompt),log)
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             RandomAccessFile(log,"r").use { output ->
                 var carry=ByteArray(0)

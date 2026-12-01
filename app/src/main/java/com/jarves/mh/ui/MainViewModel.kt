@@ -4173,7 +4173,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "GH_PROMPT_DISABLED" to "1",
         "GH_NO_UPDATE_NOTIFIER" to "1",
         // Android PRoot has no Secret Service. This keeps the official gh-owned
-        // credential in PocketDev's private Linux home instead of exporting it.
+        // credential in kage's private Linux home instead of exporting it.
         "BROWSER" to "/bin/false",
     )
 

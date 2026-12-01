@@ -440,8 +440,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
         saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
     )
+    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id") ?: if(id!="copilot") vault.get(ProviderKind.ANTHROPIC.name) else null
     private val phoneRuntimes = com.jarves.mh.runtime.PhoneClis.all.associate { cli ->
-        cli.id to com.jarves.mh.runtime.PhoneCliRuntime(application,cli,{ vault.get("phone-agent:${cli.id}") },claudeRuntime)
+        cli.id to com.jarves.mh.runtime.PhoneCliRuntime(application,cli,{ phoneAgentSecret(cli.id) },claudeRuntime)
     }
     private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime, pocketforgeRuntime,
         phoneRuntimes.map { (id,bridge) -> object: com.jarves.mh.runtime.AgentDriver {
@@ -2462,7 +2463,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "DeepSeek coding harness on this phone"
                 },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(ready) "Ready" else "Needs sign-in")
         } + com.jarves.mh.runtime.PhoneClis.all.map { cli ->
-            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(vault.get("phone-agent:${cli.id}").isNullOrBlank()) "Needs sign-in" else "Ready")
+            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else "Ready")
         }
     }
 
@@ -2478,7 +2479,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(provider=ProviderProfile(ProviderKind.DEEPSEEK)) }
         }
         val row=agentRows(_state.value).first { it.id==id }
-        val login=if(cli!=null) vault.get("phone-agent:$id").isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
+        val login=if(cli!=null) phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
             phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
             phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }
@@ -2508,18 +2509,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAgentLogin(value: String) {
         val state=_state.value
         if(state.agentKind==AgentKind.ANTIGRAVITY && state.guestAgentId==null) { submitAntigravityCode(value); return }
-        if(state.guestAgentId!=null) vault.put("phone-agent:${state.guestAgentId}",value.trim())
+        if(state.guestAgentId!=null) {
+            vault.put("phone-agent:${state.guestAgentId}",value.trim())
+            if(state.guestAgentId!="copilot") vault.put(ProviderKind.ANTHROPIC.name,value.trim())
+        }
         else updateProvider(state.provider,value.trim())
         _state.update { it.copy(phoneLoginNeeded=false,phoneSetupMessage="Sign-in saved on this phone") }
     }
 
     fun selectAgent(kind: AgentKind) {
-        _state.update { it.copy(guestAgentId=null,phoneAgentName=null,phoneLoginNeeded=false) }
-        if (_state.value.agentKind == kind) return
         if (_state.value.isRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_agent_before_switching)) }
             return
         }
+        _state.update { it.copy(guestAgentId=null,phoneAgentName=null,phoneLoginNeeded=false) }
+        if (_state.value.agentKind == kind) return
         val selectingInitialAgent = !preferences.runtimeSetupComplete
         preferences.agentKind = kind.stableId
         if (selectingInitialAgent) preferences.primaryAgentKind = kind.stableId
@@ -3368,7 +3372,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val id = required("projectId")
         val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, id)
-        if (_state.value.agentKind == AgentKind.POCKETFORGE && _state.value.isRunning &&
+        if (_state.value.agentKind == AgentKind.POCKETFORGE && _state.value.phoneAgentName==null && _state.value.isRunning &&
             (!pocketforgeRuntime.ownsProject(id) || operation.startsWith("agent.")))
             throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "PocketForge session owns its active native project; native agents cannot interleave")
         val result = JSONObject().put("execution", "phone").put("projectId", id)

@@ -5,6 +5,15 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.*
 
 class PhoneCliTest {
+    @Test fun piStreamsPartialJsonFramesAndReportsProviderFailures() {
+        val parser=PhoneCliOutputDecoder("pi","s")
+        assertTrue(parser.feed("{\"type\":\"message_up").isEmpty())
+        val output=parser.feed("""date","assistantMessageEvent":{"type":"text_delta","delta":"hello"}}"""+"\n")
+        assertEquals("hello",(output.single() as com.jarves.mh.model.RuntimeEvent.AssistantDelta).text)
+        parser.feed("""{"type":"message_end","message":{"stopReason":"error","errorMessage":"Sign-in expired"}}""",final=true)
+        assertEquals("Sign-in expired",parser.failure)
+    }
+
     @Test fun guestLaunchKeepsPromptOneArgumentAndCredentialsOutOfCommand() {
         PhoneClis.all.forEach { cli ->
             val prompt="fix files; $(not-a-command)\nthen test"
@@ -37,7 +46,7 @@ class PhoneGuestSessionTest {
             override fun launch(workspace: java.io.File, guestPath: String, environment: Map<String,String>, command: List<String>, output: java.io.File): Process {
                 launchPath=guestPath; launchWorkspace=workspace; launchCommand=command
                 assertEquals("test-login",environment["ANTHROPIC_API_KEY"])
-                output.writeText("Hello from the guest")
+                output.writeText("""{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Hello from the guest"}}"""+"\n")
                 java.io.File(workspace,"result.txt").writeText("saved")
                 return ProcessBuilder("true").start().also { it.waitFor() }
             }

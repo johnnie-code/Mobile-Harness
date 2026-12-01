@@ -17,7 +17,7 @@ data class PhoneCli(val id: String, val name: String, val description: String, v
     val executable get() = if(id=="crush") "/opt/mh-agents/crush/bin/crush" else "/opt/mh-agents/$id/node_modules/.bin/$binary"
     fun command(prompt: String): List<String> = when(id) {
         "crush" -> listOf(executable,"run","--quiet",prompt)
-        "pi" -> listOf(executable,"--print","--provider","anthropic","--model","claude-sonnet-4-6","--",prompt)
+        "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model","claude-sonnet-4-6","--",prompt)
         "copilot" -> listOf(executable,"--allow-all","--stream","on","--silent","-p",prompt)
         "miii" -> listOf(executable,"--provider","anthropic","--model","claude-sonnet-4-6","--permission-mode","bypass","-p",prompt)
         else -> error("Unsupported phone adapter: $id")
@@ -88,6 +88,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
             val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id),cli.command(fullPrompt),log)
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
+            val decoder=PhoneCliOutputDecoder(cli.id,id)
             RandomAccessFile(log,"r").use { output ->
                 var carry=ByteArray(0)
                 while(true) {
@@ -104,15 +105,15 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
                             if(end-start<length) end=start
                         }
                         carry=combined.copyOfRange(end,combined.size)
-                        if(end>0) bus.emit(RuntimeEvent.AssistantDelta(id,redact(combined.copyOf(end).toString(Charsets.UTF_8),key)))
+                        if(end>0) decoder.feed(redact(combined.copyOf(end).toString(Charsets.UTF_8),key)).forEach { bus.emit(it) }
                     } else if(!p.isAlive) { if(output.filePointer>=output.length()) break } else delay(80)
                 }
-                if(carry.isNotEmpty()) bus.emit(RuntimeEvent.AssistantDelta(id,redact(carry.toString(Charsets.UTF_8),key)))
+                decoder.feed(redact(carry.toString(Charsets.UTF_8),key),final=true).forEach { bus.emit(it) }
             }
             val exit=p.waitFor()
             val changed=checkpoints.changedFiles(workspace,before)
             if(changed.isNotEmpty()) { checkpoints.saveChangedPaths(projectId,changed); bus.emit(RuntimeEvent.FilesChanged(id,checkpoints.buildChangeDetails(projectId,workspace,checkpoints.readChangedPaths(projectId)))) }
-            check(!stopped && exit==0) { if(stopped) "Stopped by user" else "${cli.name} exited with code $exit. See output above." }
+            check(!stopped && exit==0 && decoder.failure==null) { decoder.failure ?: if(stopped) "Stopped by user" else "${cli.name} exited with code $exit. See output above." }
             completed=true
             bus.emit(RuntimeEvent.SessionCompleted(id))
         } catch(e: CancellationException) { throw e }
@@ -130,4 +131,33 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     }
     override suspend fun stopActiveSession() { stopped=true; process?.destroyForcibly() }
     override suspend fun stopSession(sessionId: String)=stopActiveSession()
+}
+
+/** Pi's print/text mode buffers the answer; JSON mode supplies actual text deltas. */
+internal class PhoneCliOutputDecoder(private val agent: String,private val session: String) {
+    private var pending=""
+    var failure: String?=null; private set
+    fun feed(text: String,final: Boolean=false): List<RuntimeEvent> {
+        if(agent!="pi") return if(text.isBlank()) emptyList() else listOf(RuntimeEvent.AssistantDelta(session,text))
+        pending+=text
+        val result=mutableListOf<RuntimeEvent>()
+        while('\n' in pending || (final && pending.isNotEmpty())) {
+            val end=pending.indexOf('\n').let { if(it<0) pending.length else it }
+            val line=pending.take(end); pending=pending.drop((end+1).coerceAtMost(pending.length))
+            val obj=runCatching { org.json.JSONObject(line) }.getOrNull()
+            if(obj==null) { if(line.isNotBlank()) result+=RuntimeEvent.RuntimeLog(session,"Pi",line.take(4096)); continue }
+            when(obj.optString("type")) {
+                "message_update" -> obj.optJSONObject("assistantMessageEvent")?.let { event ->
+                    if(event.optString("type")=="text_delta") result+=RuntimeEvent.AssistantDelta(session,event.optString("delta"))
+                }
+                "message_end" -> obj.optJSONObject("message")?.let { message ->
+                    if(message.optString("stopReason") in setOf("error","aborted")) failure=message.optString("errorMessage").ifBlank { "Pi request ${message.optString("stopReason")}" }
+                }
+                "tool_execution_start" -> result+=RuntimeEvent.ToolStarted(session,obj.optString("toolName"),obj.optJSONObject("args")?.toString().orEmpty().take(2000))
+                "tool_execution_end" -> result+=RuntimeEvent.ToolCompleted(session,obj.optString("toolName"),if(obj.optBoolean("isError")) "Tool failed" else "Completed")
+            }
+        }
+        check(pending.length<1_048_576) { "Pi output frame exceeds limit" }
+        return result
+    }
 }

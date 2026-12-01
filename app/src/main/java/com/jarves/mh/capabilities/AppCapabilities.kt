@@ -34,6 +34,14 @@ object AppCapabilities {
         }
         val promotionMutex=Mutex()
         NexCapabilities.install(r,nex)
+        val pcSettings=PocketforgeSettings(app)
+        val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
+        op("cloudpc.status","Read Cloud PC state without exposing machine credentials") { withContext(Dispatchers.IO) { pc.status() } }
+        listOf("start","stop","restart").forEach { action -> op("cloudpc.$action","Request Cloud PC $action") { withContext(Dispatchers.IO) { pc.control(action) } } }
+        op("cloudpc.exec","Submit an asynchronous command on the shared Cloud PC", "cmd" to "string", "cwd?" to "string", "env?" to "object", "timeout_ms?" to "integer", "tty?" to "boolean") { p -> withContext(Dispatchers.IO) { pc.exec(p) } }
+        op("cloudpc.jobs","List Cloud PC jobs") { withContext(Dispatchers.IO) { pc.jobs() } }
+        op("cloudpc.job","Poll Cloud PC job logs", "id" to "string", "since?" to "string") { p -> withContext(Dispatchers.IO) { pc.job(p.getString("id"),p.optString("since")) } }
+
         op("nex.projects.promote","Promote idea using the existing code project registry", "id" to "string") { params -> withContext(NonCancellable) { promotionMutex.withLock {
             val idea=nex.get("projects",params.getString("id"))
             check(idea.optString("codeProjectId").isBlank()) { "Idea already promoted" }
@@ -110,7 +118,9 @@ object AppCapabilities {
         } }
         op("channels.send","Send a message through configured channel", "connectionId" to "string", "text" to "string") { ChannelGateway.send(connection(it),vault,it.getString("text")) }
         op("worker.capabilities","List this phone's available tools") { r.tools() }
-        op("worker.acceptJobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }
+        op("worker.accept_jobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }
+        // Keep pf11 callers working without advertising a name rejected by pf12 transports.
+        r.registerAlias("worker.acceptJobs", "worker.accept_jobs")
         return r
     }
     private fun quote(s: String)="'"+s.replace("'","'\\''")+"'"

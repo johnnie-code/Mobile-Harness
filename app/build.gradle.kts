@@ -25,6 +25,25 @@ val hasUploadSigning = listOf(
     uploadKeyAlias,
     uploadKeyPassword,
 ).all { !it.isNullOrBlank() }
+
+// Debug builds normally fall back to the ambient ~/.android/debug.keystore, and AGP quietly
+// generates a throwaway key when that file is absent. CI needs a stable identity instead: the
+// key that signed the builds already installed on the user's phone, so an APK from CI updates
+// the app in place. All four variables must be set together; a partial set is a build error
+// rather than a silently different signer.
+val debugStorePath = providers.environmentVariable("MH_DEBUG_STORE_FILE").orNull
+val debugStorePassword = providers.environmentVariable("MH_DEBUG_STORE_PASSWORD").orNull
+val debugKeyAlias = providers.environmentVariable("MH_DEBUG_KEY_ALIAS").orNull
+val debugKeyPassword = providers.environmentVariable("MH_DEBUG_KEY_PASSWORD").orNull
+val debugSigningValues = listOf(debugStorePath, debugStorePassword, debugKeyAlias, debugKeyPassword)
+val hasDebugSigning = debugSigningValues.all { !it.isNullOrBlank() }
+if (!hasDebugSigning && debugSigningValues.any { !it.isNullOrBlank() }) {
+    error(
+        "Debug signing is partially configured. Set all of MH_DEBUG_STORE_FILE, " +
+            "MH_DEBUG_STORE_PASSWORD, MH_DEBUG_KEY_ALIAS and MH_DEBUG_KEY_PASSWORD, or none.",
+    )
+}
+
 val runtimeReleaseBaseUrl =
     "https://github.com/techjarves/Mobile-Harness/releases/download/runtime-2026.09.4"
 val appUpdateManifestUrl =
@@ -74,6 +93,14 @@ android {
                 enableV2Signing = true
             }
         }
+        if (hasDebugSigning) {
+            create("debugKeystore") {
+                storeFile = rootProject.file(checkNotNull(debugStorePath))
+                storePassword = checkNotNull(debugStorePassword)
+                keyAlias = checkNotNull(debugKeyAlias)
+                keyPassword = checkNotNull(debugKeyPassword)
+            }
+        }
     }
 
     defaultConfig {
@@ -84,8 +111,8 @@ android {
         targetSdk = if (playBuild) 36 else 28
         // Keep literal defaults so F-Droid's static manifest parser can detect
         // the tagged release. Gradle properties may still override Play builds.
-        versionCode = 17
-        versionName = "1.0.16-pf11"
+        versionCode = 20
+        versionName = "1.0.20-cloudpc-ssh"
         providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
 
@@ -127,6 +154,10 @@ android {
 
     buildTypes {
         debug {
+            // Only overrides AGP's default debug keystore when the variables are present.
+            if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugKeystore")
+            }
             buildConfigField(
                 "String",
                 "TEST_OPENROUTER_API_KEY",
@@ -150,6 +181,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions.jvmTarget = "17"
+    testOptions.unitTests.isIncludeAndroidResources = true
     buildFeatures {
         compose = true
         buildConfig = true
@@ -208,9 +240,14 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.github.luben:zstd-jni:1.5.7-12@aar")
 
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("junit:junit:4.13.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.mwiede:jsch:0.2.24")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20250107")
+    testImplementation("org.apache.sshd:sshd-core:2.14.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -68,6 +68,7 @@ class PocketforgeWorkerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!ready) return START_NOT_STICKY
+        if (WorkerExecutionState.quarantined.get()) { stopSelf(); return START_NOT_STICKY }
         if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
         if (poller?.isActive == true) return START_NOT_STICKY
         running.value = true
@@ -76,7 +77,7 @@ class PocketforgeWorkerService : Service() {
                 status.value = "Starting phone worker ($workerId)"
                 heartbeat(false)
                 recover()
-                while (isActive) {
+                while (isActive && !WorkerExecutionState.quarantined.get()) {
                     heartbeat(false)
                     if (!ledger.accepting()) { status.value = "Connected · not accepting new jobs"; delay(3000); continue }
                     val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
@@ -154,73 +155,75 @@ class PocketforgeWorkerService : Service() {
             job.optString("workerId") != workerId || job.optString("status") != "leased")
             throw WorkerFailure("INVALID_INPUT", "Server returned a job not leased to this worker")
         if (!journal.begin(id)) {
-            sendCompletion(id, failure("INTERRUPTED", "Job already started on this installation; duplicate execution suppressed"))
+            // Recovery owns any durable completion; never send a second result for a duplicate claim.
             return@coroutineScope
         }
-        val payload = job.getJSONObject("payload")
+        val payload = job.optJSONObject("payload") ?: JSONObject()
         val key = "$namespace-$id"
         val agent = job.optString("agentId", payload.optString("agent", "PocketForge"))
-        ledger.begin(key, id, payload, agent)
         activeTask.value = key
-        if (job.optBoolean("cancelRequested", false)) {
-            val cancelled = cancelledCompletion()
-            journal.finish(id, cancelled.toString())
-            ledger.result(key, cancelled)
-            activeTask.value = null
-            sendCompletion(id, cancelled)
-            return@coroutineScope
-        }
         status.value = "Executing $id"
         val completion = try {
-            heartbeat(true)
-            // Confirm lease ownership before the first native side effect.
-            if (checkpoint(id, "starting")) throw RemoteCancellation(true)
-            validateWorkerPayload(payload)
-            model.phoneSnapshot(ledger, key, payload)
-            if (checkpoint(id, "prepared")) throw RemoteCancellation(true)
-            ledger.event(key, "executing")
-            val result = coroutineScope {
-                val executor = async(Dispatchers.Main.immediate) {
-                    model.executePhoneProject(payload) { process ->
-                        if (ledger.control(key) == "cancel") throw RemoteCancellation(process == null || model.stopPhoneJob(payload.optString("projectId")))
-                        if (ledger.control(key) == "pause") {
-                            val native = process as? com.jarves.mh.runtime.NativeSpawnProcess
-                            if (process != null && native == null) throw WorkerFailure("UNSUPPORTED", "Cannot safely pause this process")
-                            native?.pauseWorker(true)
-                            try {
-                                ledger.event(key, "paused")
-                                while (ledger.control(key) == "pause") delay(200)
-                            } finally { if (native?.isAlive == true) native.pauseWorker(false) }
+            val timeout = if (payload.optString("operation") == "capability.invoke")
+                capabilityTimeout(payload).coerceAtMost(WORKER_WATCHDOG_MS) else WORKER_WATCHDOG_MS
+            boundedWorkerExecution(timeout) {
+                ledger.begin(key, id, payload, agent)
+                currentCoroutineContext().ensureActive()
+                validateWorkerPayload(payload)
+                if (job.optBoolean("cancelRequested", false)) throw RemoteCancellation(true)
+                heartbeat(true)
+                currentCoroutineContext().ensureActive()
+                // Confirm lease ownership before the first native side effect.
+                if (checkpoint(id, "starting")) throw RemoteCancellation(true)
+                model.phoneSnapshot(ledger, key, payload)
+                if (checkpoint(id, "prepared")) throw RemoteCancellation(true)
+                ledger.event(key, "executing")
+                val result = coroutineScope {
+                    val executor = async(Dispatchers.Main.immediate) {
+                        currentCoroutineContext().ensureActive()
+                        model.executePhoneProject(payload) { process ->
+                            currentCoroutineContext().ensureActive()
                             if (ledger.control(key) == "cancel") throw RemoteCancellation(process == null || model.stopPhoneJob(payload.optString("projectId")))
-                            ledger.event(key, "executing")
+                            if (ledger.control(key) == "pause") {
+                                val native = process as? com.jarves.mh.runtime.NativeSpawnProcess
+                                if (process != null && native == null) throw WorkerFailure("UNSUPPORTED", "Cannot safely pause this process")
+                                native?.pauseWorker(true)
+                                try {
+                                    ledger.event(key, "paused")
+                                    while (ledger.control(key) == "pause") delay(200)
+                                } finally { if (native?.isAlive == true) native.pauseWorker(false) }
+                                if (ledger.control(key) == "cancel") throw RemoteCancellation(process == null || model.stopPhoneJob(payload.optString("projectId")))
+                                ledger.event(key, "executing")
+                            }
                         }
                     }
-                }
-                val checkpointer = launch {
-                    var ticks = 0
-                    while (isActive) {
-                        delay(1000)
-                        val state = model.state.value
-                        val tail = if (payload.optString("operation").startsWith("agent.")) state.messages.lastOrNull()?.text.orEmpty().takeLast(8192) else state.projectTerminalLiveOutput.takeLast(8192)
-                        val phase = ledger.rows("tasks").first { it.optString("key") == key }.optString("status")
-                        if (ticks++ % 3 == 0) ledger.event(key, phase, tail)
-                        if (ledger.control(key) == "cancel") throw RemoteCancellation(model.stopPhoneJob(payload.optString("projectId")))
-                        if (ticks % 15 == 0 && checkpoint(id, "executing")) {
-                            val confirmed = model.stopPhoneJob(job.getJSONObject("payload").optString("projectId"))
-                            throw RemoteCancellation(confirmed)
-                        }
+                    val checkpointer = launch {
+                        var ticks = 0
+                        while (isActive) {
+                            delay(1000)
+                            val state = model.state.value
+                            val tail = if (payload.optString("operation").startsWith("agent.")) state.messages.lastOrNull()?.text.orEmpty().takeLast(8192) else state.projectTerminalLiveOutput.takeLast(8192)
+                            val phase = ledger.rows("tasks").first { it.optString("key") == key }.optString("status")
+                            if (ticks++ % 3 == 0) ledger.event(key, phase, tail)
+                            if (ledger.control(key) == "cancel") throw RemoteCancellation(model.stopPhoneJob(payload.optString("projectId")))
+                            if (ticks % 15 == 0 && checkpoint(id, "executing")) {
+                                val confirmed = model.stopPhoneJob(job.getJSONObject("payload").optString("projectId"))
+                                throw RemoteCancellation(confirmed)
+                            }
 
+                        }
                     }
+                    try { executor.await() } finally { checkpointer.cancelAndJoin() }
                 }
-                try { executor.await() } finally { checkpointer.cancelAndJoin() }
+                if (payload.optString("operation") == "build") runCatching { model.capturePhoneBuild(payload.optString("projectId"), agent) }
+                    .onFailure { result.put("artifactWarning", it.message) }
+                if (payload.optString("operation").startsWith("preview.")) runCatching {
+                    val output = File(cacheDir, "preview-result.json").apply { writeText(result.toString(2)) }
+                    ledger.capture(output, payload.optString("projectId"), agent, payload.optString("operation"))
+                }.onFailure { result.put("artifactWarning", it.message) }
+                currentCoroutineContext().ensureActive()
+                JSONObject().put("workerId", workerId).put("result", boundWorkerResult(result))
             }
-            if (payload.optString("operation") == "build") runCatching { model.capturePhoneBuild(payload.optString("projectId"), agent) }
-                .onFailure { result.put("artifactWarning", it.message) }
-            if (payload.optString("operation").startsWith("preview.")) runCatching {
-                val output = File(cacheDir, "preview-result.json").apply { writeText(result.toString(2)) }
-                ledger.capture(output, payload.optString("projectId"), agent, payload.optString("operation"))
-            }.onFailure { result.put("artifactWarning", it.message) }
-            JSONObject().put("workerId", workerId).put("result", boundWorkerResult(result))
         } catch (cancelled: RemoteCancellation) {
             if (cancelled.confirmed) cancelledCompletion()
             else failure("INTERRUPTED", "Cancellation requested but native termination could not be confirmed")
@@ -231,10 +234,13 @@ class PocketforgeWorkerService : Service() {
             failure((error as? WorkerFailure)?.code ?: "EXECUTION_FAILED", error.message ?: "Phone execution failed", (error as? WorkerFailure)?.details)
         }
         journal.finish(id, completion.toString())
-        ledger.result(key, completion)
         activeTask.value = null
         sendCompletion(id, completion)
-        status.value = "Connected · waiting for phone project jobs ($workerId)"
+        // Persist UI history after replying: a stalled ledger must not hold the network completion.
+        runCatching { ledger.result(key, completion) }
+        status.value = if (WorkerExecutionState.quarantined.get())
+            "Stopped after execution timeout; restart the app before accepting more jobs"
+        else "Connected · waiting for phone project jobs ($workerId)"
     }
 
     override fun onDestroy() {

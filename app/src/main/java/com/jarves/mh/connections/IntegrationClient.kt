@@ -75,7 +75,7 @@ class IntegrationClient(private val secret: (String) -> String?) {
     }
     fun test(c: Connection): String {
         if(c.kind=="webhook") { request(c,"/hooks/${c.id}","POST",JSONObject().put("event","connection-test")); return "Webhook workflow executed; inspect delivery log" }
-        if(c.kind in setOf("telegram","slack","discord","whatsapp")) return ChannelGateway.send(c,secret,"Mobile Harness connection test")
+        if(c.kind in setOf("telegram","slack","discord","whatsapp")) return ChannelGateway.send(c,secret,"kage connection test")
         if(c.kind=="device") { request(c,"/health"); return "Remote bridge health request succeeded; native adb/SSH require separate tests" }
         if(c.kind in setOf("vercel","render","supabase","cloud")) { request(c,CloudIntegration.projects(c.kind)); return "Authenticated project-list request succeeded" }
         if(c.kind in setOf("github","gitlab","bitbucket")) { request(c,GitIntegration.listPath(c.kind)); return "Authenticated repository list request succeeded" }

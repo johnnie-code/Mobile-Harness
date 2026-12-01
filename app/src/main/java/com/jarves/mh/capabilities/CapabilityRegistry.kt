@@ -72,7 +72,7 @@ class McpEndpoint(private val registry: CapabilityRegistry, private val secret: 
             val request=JSONObject(body); id=request.opt("id") ?: JSONObject.NULL
             require(request.optString("jsonrpc")=="2.0")
             val result: Any = when(request.getString("method")) {
-                "initialize" -> JSONObject().put("protocolVersion","2024-11-05").put("capabilities",JSONObject().put("tools",JSONObject())).put("serverInfo",JSONObject().put("name","Mobile Harness").put("version","pf11"))
+                "initialize" -> JSONObject().put("protocolVersion","2024-11-05").put("capabilities",JSONObject().put("tools",JSONObject())).put("serverInfo",JSONObject().put("name","kage").put("version","pf11"))
                 "notifications/initialized", "ping" -> JSONObject()
                 "tools/list" -> { registry.refreshTools(); JSONObject().put("tools",registry.tools()) }
                 "tools/call" -> {

@@ -28,7 +28,7 @@ class LocalApiService: Service() {
         try {
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("local-api","Local API",NotificationManager.IMPORTANCE_LOW))
-            startForeground(906,Notification.Builder(this,"local-api").setContentTitle("Mobile Harness local API")
+            startForeground(906,Notification.Builder(this,"local-api").setContentTitle("kage local API")
                 .setContentText("Listening on loopback port 8765; stop in Connections")
                 .setSmallIcon(android.R.drawable.stat_notify_sync).build())
             val server=ServerSocket().apply { reuseAddress=true; bind(InetSocketAddress("127.0.0.1",8765),4) }

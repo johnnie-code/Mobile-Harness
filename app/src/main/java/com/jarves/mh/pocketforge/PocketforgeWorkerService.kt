@@ -117,7 +117,7 @@ class PocketforgeWorkerService : Service() {
 
     private fun heartbeat(busy: Boolean) {
         client.workerPost("/api/workers/heartbeat", JSONObject().put("id", workerId)
-            .put("name", "Mobile Harness Android").put("platform", "android").put("busy", !ledger.accepting() || activeTask.value != null || busy || model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
+            .put("name", "kage Android").put("platform", "android").put("busy", !ledger.accepting() || activeTask.value != null || busy || model.state.value.let { (it.isRunning && it.agentKind != com.jarves.mh.model.AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning })
             .put("capabilities", JSONObject().apply {
                 listOf("projects", "shell", "git", "build", "browser").forEach { put(it, true) }
             }))

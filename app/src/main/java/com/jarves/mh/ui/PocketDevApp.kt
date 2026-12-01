@@ -2547,8 +2547,8 @@ internal fun RootScreenHost(
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,
-                    onOpen = viewModel::openProject,
-                    onCreate = viewModel::createProject,
+                    onOpen = {viewModel.openProject(it);kageNavigation.showChat()},
+                    onCreate = {viewModel.createProject(it);kageNavigation.showChat()},
                     onCreateAndroid = viewModel::createAndroidProject,
                     onCreateQuickProject = viewModel::createQuickProject,
                     onImportZip = viewModel::importZipProject,
@@ -4615,6 +4615,7 @@ private fun WorkspaceScreen(
                             else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
                         }
                     }
+                    KageAgentMark(kageNavigation.agentId,28)
                     IconButton(onClick = kageNavigation.search) { Icon(Icons.Default.Search, "Search everything") }
                     var toolsOpen by remember { mutableStateOf(false) }
                     Box {
@@ -6185,6 +6186,7 @@ internal fun ChatTab(
     val draftStore = remember(draftContext) { com.jarves.mh.data.ChatHistoryStore(draftContext) }
     var prompt by rememberSaveable(kageNavigation.chatKey) { mutableStateOf(draftStore.text(kageNavigation.chatKey,"draft")) }
     LaunchedEffect(prompt,kageNavigation.chatKey) { draftStore.put(kageNavigation.chatKey,"draft",prompt) }
+    val visibleMessages=remember(messages) {messages.filterNot {it.text=="Hi! Tell me what you want to build or change."}}
     val chatScope = rememberCoroutineScope()
     // True while the newest item (message, live panel, or approval card) is on screen.
     val readerAtBottom by remember {
@@ -6204,8 +6206,8 @@ internal fun ChatTab(
                 if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
                     item(key="greeting") { KageChatGreeting(kageNavigation.agentName,kageNavigation.agentId) { prompt=it } }
                 }
-                itemsIndexed(messages.filterNot { it.text=="Hi! Tell me what you want to build or change." }, key = { _,it -> it.id }) { index,message ->
-                    val previous=messages.filterNot { it.text=="Hi! Tell me what you want to build or change." }.getOrNull(index-1)
+                itemsIndexed(visibleMessages, key = { _,it -> it.id }) { index,message ->
+                    val previous=visibleMessages.getOrNull(index-1)
                     val date=message.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                     if(previous==null || previous.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()!=date) {
                         Text(date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -6227,6 +6229,8 @@ internal fun ChatTab(
                         )
                     }
                 }
+                if(isRunning) item(key="streaming-control") {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {Text("Working ▍",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton(onClick=onStop) {Text("Stop")}}}
+                if(!isRunning && messages.lastOrNull()?.workItems?.any {it.title=="Task stopped"}==true) item(key="retry-failure") {OutlinedButton(onClick={messages.lastOrNull {it.fromUser}?.let(kageNavigation.retry)},modifier=Modifier.fillMaxWidth()) {Text("Retry last request")}}
                 approval?.let { request -> item { ApprovalCard(request, onApproval) } }
             }
             if (!readerAtBottom) {
@@ -6351,7 +6355,7 @@ internal fun ChatTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
-                    KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent)
+                    KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -6924,7 +6928,7 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
             modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
         ) {
             Column(Modifier.padding(top = 12.dp)) {
-                SelectionContainer {
+                Box {
                     if (message.fromUser) {
                         Text(
                             text = message.text,

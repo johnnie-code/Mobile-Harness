@@ -28,9 +28,9 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
-    val openDrawer:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
+    val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
     val rename:()->Unit={},val pin:()->Unit={},val delete:()->Unit={},val projects:()->Unit={},
-    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude",val agentName:String="Claude Code",
+    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",
 )
 internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 
@@ -85,12 +85,18 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             if(saved.isNotBlank() && saved!=selectedAgent?.id && !state.isRunning)viewModel.openAgent(saved)
         }
     }
+    LaunchedEffect(destination,state.messages.lastOrNull()?.text,state.isRunning) {
+        state.activeChatId?.let {id ->
+            val unread=destination!="Chat" && state.messages.lastOrNull()?.let {!it.fromUser && !it.text.startsWith("Hi! Tell me")}==true
+            if(store.flag(id,"unread")!=unread){store.flag(id,"unread",unread);revision++}
+        }
+    }
     val nav=KageNavigation(
-        openDrawer={scope.launch {drawer.open()}},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
+        openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
-        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",
+        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",
     )
     BackHandler(drawer.isOpen) {closeDrawer()}
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
@@ -124,6 +130,8 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                         }
                     }
                 }
+                item {KageListItem("NEX","Connections and workspace tools",Icons.Default.AutoAwesome,onClick={destination="NEX";closeDrawer()})}
+                item {KageListItem("Activity","Recent agent and device events",Icons.Default.History,onClick={destination="Activity";closeDrawer()})}
                 item {Text("Projects",Modifier.padding(12.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                 items(state.projects,key={"project-${it.id}"}) {project ->
                     val chats=entries.filter {it.project.id==project.id && store.visible(it.chat.id)}
@@ -156,7 +164,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                                     }
                                 }
                             }
-                            KageChatBubble(state.isRunning) {resumeChat()}
+                            KageChatBubble(state.isRunning || entries.any {store.flag(it.chat.id,"unread")}) {resumeChat()}
                         }
                     }
                 }
@@ -164,7 +172,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(200)) togetherWith fadeOut(tween(150))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;else->RootScreen.PROJECTS},embedded=true)
+                    } else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;"NEX"->RootScreen.NEX;"Activity"->RootScreen.ACTIVITY;else->RootScreen.PROJECTS},embedded=true)
                 }
             }}
         }
@@ -183,15 +191,22 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                     viewModel.selectChatAgent(agent.id)
                     store.lastAgent=agent.id;state.activeChatId?.let {store.put(it,"agent",agent.id)};state.activeProject?.let {store.put("project:${it.id}","agent",agent.id)}
                 }
-            },trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
+            },leading={KageAgentMark(agent.id)},trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
         }}
     }
     if(search)KageSheet(onDismiss={search=false}) {
         OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("Search chats, projects and messages")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
-        val results=remember(query,entries) {if(query.isBlank())entries.take(20) else entries.mapNotNull {entry ->
+        var results by remember {mutableStateOf<List<HistoryEntry>>(emptyList())}
+        var searching by remember {mutableStateOf(false)}
+        LaunchedEffect(query,entries) {
+            searching=true
+            results=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {if(query.isBlank())entries.filter {store.visible(it.chat.id)}.take(20) else entries.filter {store.visible(it.chat.id)}.mapNotNull {entry ->
             val message=prefs.loadMessages(entry.project.id,entry.chat.id).firstOrNull {it.text.contains(query,true)}?.text
             if(entry.title.contains(query,true)||entry.project.name.contains(query,true)||message!=null)entry.copy(match=message?.replace('\n',' ')?.take(100).orEmpty()) else null
         }}
+            searching=false
+        }
+        if(searching)KageSkeleton(Modifier.fillMaxWidth().padding(12.dp))
         LazyColumn(Modifier.heightIn(max=520.dp)) {items(results,key={it.project.id+it.chat.id}) {entry ->KageListItem(entry.title,entry.match.ifBlank {entry.project.name},onClick={search=false;open(entry)})};if(results.isEmpty())item {KageEmptyState("No matches","Try a chat title, project or something you wrote.",Icons.Default.Search)}}
     }
     renameEntry?.let {entry ->KageSheet(onDismiss={renameEntry=null}) {

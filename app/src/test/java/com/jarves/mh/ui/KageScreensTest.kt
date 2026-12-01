@@ -28,15 +28,16 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KageScreensTest {
     @get:Rule val compose=createComposeRule()
+    private lateinit var renderedView: android.view.View
     private val project=Project(name="Weekend studio",description="A personal workspace",language="General",slug="weekend-studio")
     private val chat=ProjectChat(title="A place for new ideas")
     private fun render(destination:String="Chat",drawer:Boolean=false,empty:Boolean=true) {
-        val app=RuntimeEnvironment.getApplication<android.app.Application>()
+        val app=RuntimeEnvironment.getApplication()
         AppPreferences(app).saveProjectChats(project.id,listOf(chat))
         val model=MainViewModel(app)
         val messages=if(empty)emptyList() else listOf(ChatMessage(fromUser=true,text="Help me plan a small reading app."),ChatMessage(fromUser=false,text="Let's start with a focused first version.\n\n### Your reading space\n- Save a book and your progress\n- Keep notes next to each title\n- A calm, offline-first library\n\nWhat would you like to build first?"))
         val state=AppUiState(projects=listOf(project),activeProject=project,activeChatId=chat.id,projectChats=listOf(chat),messages=messages,phoneAgentName="Claude Code")
-        compose.setContent { KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize().testTag("screen")) {
+        compose.setContent { renderedView=androidx.compose.ui.platform.LocalView.current; KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize().testTag("screen")) {
             KageHome(state,model,rememberLazyListState(),initialDestination=destination,initialDrawerOpen=drawer,restoreLastChat=false) {
                 Column {
                     KageTopBar("A place for new ideas",navigation={TextButton(onClick=LocalKageNavigation.current.openDrawer){Text("☰")}})
@@ -47,12 +48,24 @@ class KageScreensTest {
         compose.waitForIdle()
     }
     private fun shot(name:String) {
-        val image=compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
+        lateinit var image: Bitmap
+        compose.runOnIdle {
+            val view=renderedView.rootView
+            image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+            val canvas=android.graphics.Canvas(image)
+            val globalClass=Class.forName("android.view.WindowManagerGlobal")
+            val global=globalClass.getDeclaredMethod("getInstance").invoke(null)
+            val roots=globalClass.getDeclaredField("mViews").apply {isAccessible=true}.get(global) as List<*>
+            roots.filterIsInstance<android.view.View>().filter {it.visibility==android.view.View.VISIBLE}.forEach {root ->
+                val location=IntArray(2);root.getLocationOnScreen(location)
+                canvas.save();canvas.translate(location[0].toFloat(),location[1].toFloat());root.draw(canvas);canvas.restore()
+            }
+        }
         val file=File("../docs/releases/1.0.24/screenshots/$name.png").canonicalFile
         file.parentFile.mkdirs();file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
     @Test fun drawerKeepsHistoryProjectsAndCreateChoicesReachable() {
-        render(drawer=true);compose.onNodeWithText("Create new").assertIsDisplayed();compose.onNodeWithText(chat.title,substring=false).assertExists();shot("01-drawer")
+        render(drawer=true);compose.onNodeWithText("Create new").assertIsDisplayed();compose.onAllNodesWithText(chat.title,substring=false).assertCountEquals(2);shot("01-drawer")
         compose.onNodeWithText("Create new").performClick();compose.onNodeWithText("New chat").assertIsDisplayed();compose.onNodeWithText("New project").assertIsDisplayed()
     }
     @Test fun emptyChatHasSuggestionsAndAgentChipOpensPicker() {

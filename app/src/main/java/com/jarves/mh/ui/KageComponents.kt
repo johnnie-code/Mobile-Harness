@@ -44,10 +44,10 @@ object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp }
         Box(Modifier.size(6.dp).background(color,CircleShape));Text(text,style=MaterialTheme.typography.labelSmall,color=color)
     } }
 }
-@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,trailing:@Composable () ->Unit={}) {
+@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,leading:(@Composable () -> Unit)?=null,trailing:@Composable () ->Unit={}) {
     Surface(onClick=onClick,color=if(selected)MaterialTheme.colorScheme.primary.copy(alpha=.10f) else Color.Transparent,shape=RoundedCornerShape(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Icon(icon,null,Modifier.size(20.dp),tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            if(leading!=null)leading() else Icon(icon,null,Modifier.size(20.dp),tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                 if(subtitle.isNotBlank())Text(subtitle,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             };trailing()
@@ -60,11 +60,11 @@ object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp }
 @Composable fun KageSkeleton(modifier:Modifier=Modifier) {Box(modifier.height(20.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp)))}
 @Composable fun KageSnackbar(host:SnackbarHostState) {SnackbarHost(host)}
 @Composable fun KageAgentMark(id:String,size:Int=36) {val(mark,color)=agentMark(id);Surface(shape=RoundedCornerShape(12.dp),color=color.copy(alpha=.13f)) {Box(Modifier.size(size.dp),contentAlignment=Alignment.Center) {Text(mark,color=color,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}}
-@Composable fun KageComposerAgent(name:String,id:String,running:Boolean,onClick:()->Unit) {
+@Composable fun KageComposerAgent(name:String,id:String,running:Boolean,onClick:()->Unit,status:String="Ready") {
     Row(Modifier.padding(start=12.dp,top=8.dp,bottom=2.dp)) {
         Surface(onClick=onClick,enabled=!running,shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant) {
             Row(Modifier.heightIn(min=48.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                KageAgentMark(id,28);Text(name,style=MaterialTheme.typography.labelLarge);Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary,CircleShape));Icon(Icons.Default.ExpandMore,"Switch agent",Modifier.size(18.dp))
+                KageAgentMark(id,28);Text(name,style=MaterialTheme.typography.labelLarge);Box(Modifier.size(6.dp).background(if(status=="Ready")Color(0xFF69D69E) else MaterialTheme.colorScheme.onSurfaceVariant,CircleShape));Icon(Icons.Default.ExpandMore,"Switch agent",Modifier.size(18.dp))
             }
         }
     }
@@ -74,7 +74,7 @@ object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp }
         KageAgentMark(id,56);Text("Build something with $name",style=MaterialTheme.typography.headlineMedium)
         Text("Your ideas. Your workspace. On your phone.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").forEach { suggestion ->
-            KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)})
+            Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f))) {KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)})}
         }
     }
 }

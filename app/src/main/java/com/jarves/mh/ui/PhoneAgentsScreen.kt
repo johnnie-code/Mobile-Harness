@@ -111,11 +111,11 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         border=BorderStroke(1.dp,if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
         Row(Modifier.padding(start=16.dp,end=12.dp,top=16.dp,bottom=16.dp).heightIn(min=72.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Surface(shape=RoundedCornerShape(14.dp),color=accent.copy(alpha=.12f),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
-                Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {Text(mark,color=accent,fontWeight=FontWeight.Bold,fontSize=if(mark.length==1) 25.sp else 16.sp)}
+                Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,fontSize=if(mark.length==1) 25.sp else 16.sp)}
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(row.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(row.name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(6.dp)) {
                         Row(Modifier.padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -133,11 +133,37 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 }
 
 @Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel) {
-    if(state.phoneAgentName==null || (!state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
+    if(state.phoneAgentName==null || (!state.phoneModelPicker && !state.phoneSetupFailed && !state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
+    var diagnostics by remember(state.phoneAgentName) { mutableStateOf<String?>(null) }
     var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(state.phoneAgentName,style=MaterialTheme.typography.titleMedium)
         state.phoneSetupMessage?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+        if(state.phoneSetupFailed && !state.phoneInstalling) {
+            TextButton(onClick=model::retryPhoneAgentSetup,modifier=Modifier.heightIn(min=48.dp)) { Text("Try again") }
+        }
+        if(state.phoneSetupFailed && !state.phoneInstalling) {
+            TextButton(onClick={diagnostics=model.phoneSetupDiagnostics()},modifier=Modifier.heightIn(min=48.dp)) { Text("View install log") }
+        }
+        if(state.phoneInstalling && state.phoneCanCancelSetup) {
+            TextButton(onClick=model::cancelPhoneAgentSetup,modifier=Modifier.heightIn(min=48.dp)) { Text("Cancel installation") }
+        }
+        if(state.phoneModelPicker && !state.phoneLoginNeeded && !state.phoneInstalling) {
+            TextButton(onClick=model::editPhoneAgentLogin,enabled=!state.isRunning,modifier=Modifier.heightIn(min=48.dp)) { Text("Change API key") }
+        }
+        if(state.phoneModelPicker && state.phoneModels.isNotEmpty() && !state.phoneInstalling) {
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick={expanded=true},enabled=!state.isRunning,modifier=Modifier.heightIn(min=48.dp)) {
+                    Text("Model: " + (state.phoneModels.firstOrNull {it.first==state.phoneSelectedModel}?.second ?: "Choose model"))
+                }
+                DropdownMenu(expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=320.dp)) {
+                    state.phoneModels.forEach { (key,name) ->
+                        DropdownMenuItem(text={Text(name)},onClick={model.selectPhoneModel(key);expanded=false},modifier=Modifier.heightIn(min=48.dp))
+                    }
+                }
+            }
+        }
         if(state.phoneInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
         if((if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) state.antigravityAuth.status!=com.jarves.mh.runtime.AntigravityAuthStatus.SIGNED_IN else state.phoneLoginNeeded) && !state.phoneInstalling) {
             if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) {
@@ -151,8 +177,14 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
             Button(enabled=value.isNotBlank(),onClick={model.saveAgentLogin(value);value=""}) { Text("Sign in") }
         }
     }
-}
+    diagnostics?.let { log ->
+        AlertDialog(onDismissRequest={diagnostics=null},title={Text("Install log")},
+            text={androidx.compose.foundation.text.selection.SelectionContainer { Text(log,style=MaterialTheme.typography.bodySmall,
+                modifier=Modifier.heightIn(max=320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) }},
+            confirmButton={TextButton(onClick={diagnostics=null},modifier=Modifier.heightIn(min=48.dp)) {Text("Close")}})
+    }
 
+}
 @Composable fun AppWideSettings(state: AppUiState, model: MainViewModel) {
     val context=LocalContext.current
     var page by rememberSaveable { mutableStateOf("") }

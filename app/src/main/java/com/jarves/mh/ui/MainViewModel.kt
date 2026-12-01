@@ -111,6 +111,9 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import com.jarves.mh.runtime.readTailText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -282,6 +285,13 @@ data class AppUiState(
     val phoneLoginNeeded: Boolean = false,
     val phoneInstalling: Boolean = false,
     val phoneSetupMessage: String? = null,
+    val phoneSetupFailed: Boolean = false,
+    val phoneSetupStage: String = "Checking",
+    val phoneSetupCancelled: Boolean = false,
+    val phoneModels: List<Pair<String,String>> = emptyList(),
+    val phoneSelectedModel: String? = null,
+    val phoneModelPicker: Boolean = false,
+    val phoneCanCancelSetup: Boolean = false,
     val startupStage: StartupStage = StartupStage.CHECKING,
     val startupProgress: Float = 0f,
     val startupMessage: String = "Checking this device…",
@@ -441,15 +451,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
     )
     private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id") ?: if(id !in setOf("copilot","kiro")) vault.get(ProviderKind.ANTHROPIC.name) else null
-    private val phoneRuntimes = com.jarves.mh.runtime.PhoneClis.all.associate { cli ->
+    private val mimoRuntime = com.jarves.mh.runtime.MimoRuntimeBridge(application, { phoneAgentSecret("mimo") }, claudeRuntime,
+        conversation = { projectId -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).getString("$projectId:$it",null) } },
+        saveConversation = { projectId, remote -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).edit().putString("$projectId:$it",remote).apply() } })
+    private var phoneSetupJob: Job? = null
+    private val phoneRuntimes: Map<String, com.jarves.mh.runtime.PhoneAgentRuntime> = com.jarves.mh.runtime.PhoneClis.all.associate { cli ->
         cli.id to com.jarves.mh.runtime.PhoneCliRuntime(application,cli,{ phoneAgentSecret(cli.id) },claudeRuntime)
-    }
+    } + ("mimo" to mimoRuntime)
     private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime, pocketforgeRuntime,
         phoneRuntimes.map { (id,bridge) -> object: com.jarves.mh.runtime.AgentDriver {
             override val kind=AgentKind.CLAUDE_CODE
             override val id=id
             override val runtime=bridge
-            override val capabilities=setOf(com.jarves.mh.runtime.AgentCapability.RESUME)
+            override val capabilities=bridge.capabilities
         } })
     private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = when {
         _state.value.guestAgentId != null -> agentRegistry.require(_state.value.guestAgentId!!).runtime
@@ -2294,7 +2308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val chosen=getApplication<Application>().getSharedPreferences("phone-agent-choice",0).getString("id",null)
-            if(chosen!=null && (com.jarves.mh.runtime.PhoneClis.all.any {it.id==chosen} || phoneBuiltIns.any {it.stableId==chosen})) openAgent(chosen)
+            if(chosen!=null && (com.jarves.mh.runtime.PhoneAgents.all.any {it.id==chosen} || phoneBuiltIns.any {it.stableId==chosen})) openAgent(chosen)
             autoPingApi()
             checkForAppUpdate()
         } else {
@@ -2465,8 +2479,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "DeepSeek coding harness on this phone"
                 },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
                 selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling)
-        } + com.jarves.mh.runtime.PhoneClis.all.map { cli ->
-            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling)
+        } + com.jarves.mh.runtime.PhoneAgents.all.map { cli ->
+            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneSetupFailed && state.guestAgentId==cli.id) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==cli.id) "Stopped" else if(state.phoneInstalling && state.guestAgentId==cli.id) state.phoneSetupStage else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else if(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER in phoneRuntimes.getValue(cli.id).capabilities && (state.guestAgentId!=cli.id || state.phoneModels.isEmpty())) "Installed" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling)
         }
     }
 
@@ -2487,7 +2501,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openAgent(id: String) {
         if(_state.value.isRunning || _state.value.phoneInstalling) return
-        val cli=com.jarves.mh.runtime.PhoneClis.all.firstOrNull { it.id==id }
+        val cli=com.jarves.mh.runtime.PhoneAgents.all.firstOrNull { it.id==id }
+        val phoneRuntime=phoneRuntimes[id]
+        val discoversModels=phoneRuntime?.capabilities?.contains(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER)==true
+        val cancellable=phoneRuntime?.supportsSetupCancellation==true
         val kind=if(cli!=null) AgentKind.CLAUDE_CODE else AgentKind.fromStored(id)
         selectAgent(kind)
         if(cli==null && kind==AgentKind.POCKETFORGE) {
@@ -2499,11 +2516,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val row=agentRows(_state.value).first { it.id==id }
         val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
-            phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
+            phoneModelPicker=discoversModels,phoneCanCancelSetup=cancellable,phoneSetupFailed=false,phoneSetupCancelled=false,phoneSetupStage="Checking",phoneModels=emptyList(),phoneSelectedModel=null,phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
             phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }
         getApplication<Application>().getSharedPreferences("phone-agent-choice",0).edit().putString("id",id).apply()
-        viewModelScope.launch {
+        phoneSetupJob = viewModelScope.launch {
             val result=runCatching {
+                if(cancellable) {
+                    val app=getApplication<Application>()
+                    com.jarves.mh.runtime.RuntimeTaskController.stopAction={ phoneSetupJob?.cancel() }
+                    androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.runtime.RuntimeExecutionService::class.java)
+                        .setAction(com.jarves.mh.runtime.RuntimeExecutionService.ACTION_START)
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_TITLE,"Preparing ${row.name}")
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_PROJECT_NAME,row.name))
+                }
                 withContext(Dispatchers.IO) {
                     val app=getApplication<Application>()
                     val tools=app.getSharedPreferences("capability-tools",0)
@@ -2511,11 +2536,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if(vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN).isNullOrBlank()) vault.put(com.jarves.mh.capabilities.AgentToolAccess.TOKEN,java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString())
                     tools.edit().putBoolean("enabled",true).putBoolean(toolId,true).apply()
                     androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.connections.LocalApiService::class.java))
-                    if(cli!=null) phoneRuntimes.getValue(id).install { text -> _state.update { it.copy(phoneSetupMessage=text) } }
+                    if(cli!=null) phoneRuntimes.getValue(id).install { progress -> _state.update { it.copy(phoneSetupMessage=progress.message,phoneSetupStage=if(progress.stage==com.jarves.mh.runtime.PhoneSetupStage.INSTALLING) "Installing" else "Checking") } }
                     else installer.ensureAgentInstalled(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind) { progress -> _state.update { it.copy(phoneSetupMessage=progress.message) } }
+                    if(discoversModels && !phoneAgentSecret(id).isNullOrBlank()) {
+                        _state.update { it.copy(phoneSetupMessage="Checking ${row.name} models…",phoneSetupStage="Checking") }
+                        val models=checkNotNull(phoneRuntime).discoverModels()
+                        check(models.isNotEmpty()) { "No connected models" }
+                        val selected=models.firstOrNull {it.first==phoneRuntime.selectedModel()}?.first ?: models.first().first
+                        phoneRuntime.selectModel(selected)
+                        _state.update { it.copy(phoneModels=models,phoneSelectedModel=selected) }
+                    }
                 }
             }
-            _state.update { it.copy(phoneInstalling=false,installedAgentVersions=installer.installedAgentVersions(),phoneSetupMessage=result.exceptionOrNull()?.message ?: if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code." else "Ready on this phone") }
+            if(cancellable) {
+                com.jarves.mh.runtime.RuntimeTaskController.stopAction=null
+                runCatching { getApplication<Application>().startService(Intent(getApplication<Application>(),com.jarves.mh.runtime.RuntimeExecutionService::class.java)
+                    .setAction(if(result.exceptionOrNull() is CancellationException) com.jarves.mh.runtime.RuntimeExecutionService.ACTION_CANCELLED
+                        else if(result.isFailure) com.jarves.mh.runtime.RuntimeExecutionService.ACTION_FAILED else com.jarves.mh.runtime.RuntimeExecutionService.ACTION_COMPLETE)
+                    .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_DETAIL,if(result.isSuccess) "${row.name} preparation finished" else "${row.name} needs attention in Agents")) }
+            }
+            _state.update { it.copy(phoneInstalling=false,installedAgentVersions=installer.installedAgentVersions(),phoneSetupCancelled=result.exceptionOrNull() is CancellationException,phoneSetupFailed=result.isFailure && result.exceptionOrNull() !is CancellationException,phoneSetupMessage=if(result.exceptionOrNull() is CancellationException) "Setup cancelled. Tap the agent to try again." else if(result.isFailure) (result.exceptionOrNull() as? com.jarves.mh.runtime.PhoneAgentSetupException)?.recoveryMessage ?: "${row.name} could not be prepared. Check your connection or sign-in and retry." else if(login) "Sign in to use ${row.name}." else if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code." else "Ready on this phone") }
+        }
+    }
+
+    fun phoneSetupDiagnostics(): String {
+        val id=_state.value.guestAgentId ?: return "No install log is available for this agent."
+        val names=phoneRuntimes[id]?.diagnosticsFiles.orEmpty()
+        var text=names.mapNotNull { name -> File(getApplication<Application>().cacheDir,name).takeIf {it.isFile}?.let {"$name\n"+it.readTailText(4096)} }.joinToString("\n\n").ifBlank {"No install log has been recorded yet."}
+        (listOfNotNull(phoneAgentSecret(id),vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))+com.jarves.mh.capabilities.AgentToolAccess.environment(getApplication<Application>(),id).values).filter {it.isNotBlank()}.forEach {text=text.replace(it,"[redacted]")}
+        return text.replace(Regex("\u001B\\[[0-9;]*[A-Za-z]"),"")
+    }
+
+    fun editPhoneAgentLogin() {
+        if(!_state.value.isRunning && !_state.value.phoneInstalling) _state.update {it.copy(phoneLoginNeeded=true,phoneSetupFailed=false,phoneSetupMessage="Enter the API key to use for this agent.")}
+    }
+
+    fun retryPhoneAgentSetup() { openAgent(_state.value.guestAgentId ?: _state.value.agentKind.stableId) }
+    fun cancelPhoneAgentSetup() { phoneSetupJob?.cancel() }
+    fun selectPhoneModel(key: String) {
+        val bridge=_state.value.guestAgentId?.let {phoneRuntimes[it]}
+        if(bridge!=null && _state.value.phoneModels.any {it.first==key}) {
+            bridge.selectModel(key)
+            _state.update {it.copy(phoneSelectedModel=key)}
         }
     }
 
@@ -2528,6 +2590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         else updateProvider(state.provider,value.trim())
         _state.update { it.copy(phoneLoginNeeded=false,phoneSetupMessage="Sign-in saved on this phone") }
+        if(state.phoneModelPicker) state.guestAgentId?.let {openAgent(it)}
     }
 
     fun selectAgent(kind: AgentKind) {

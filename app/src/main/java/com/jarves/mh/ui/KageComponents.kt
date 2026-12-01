@@ -59,7 +59,7 @@ object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp }
 @Composable fun KageEmptyState(title:String,body:String,icon:ImageVector=Icons.Default.ChatBubbleOutline) {Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {Icon(icon,null,Modifier.size(40.dp),tint=MaterialTheme.colorScheme.primary);Text(title,style=MaterialTheme.typography.titleLarge);Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)} }
 @Composable fun KageSkeleton(modifier:Modifier=Modifier) {Box(modifier.height(20.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp)))}
 @Composable fun KageSnackbar(host:SnackbarHostState) {SnackbarHost(host)}
-@Composable fun KageAgentMark(id:String,size:Int=36) {val(mark,color)=agentMark(id);Surface(shape=RoundedCornerShape(12.dp),color=color.copy(alpha=.13f)) {Box(Modifier.size(size.dp),contentAlignment=Alignment.Center) {Text(mark,color=color,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}}
+@Composable fun KageAgentMark(id:String,size:Int=36) {val(mark,color)=agentMark(id);Surface(shape=RoundedCornerShape(12.dp),color=color.copy(alpha=.13f)) {Box(Modifier.size(size.dp),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}}
 @Composable fun KageComposerAgent(name:String,id:String,running:Boolean,onClick:()->Unit,status:String="Ready") {
     Row(Modifier.padding(start=12.dp,top=8.dp,bottom=2.dp)) {
         Surface(onClick=onClick,enabled=!running,shape=CircleShape,color=MaterialTheme.colorScheme.surfaceVariant) {

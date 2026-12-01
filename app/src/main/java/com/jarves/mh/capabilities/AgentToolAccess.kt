@@ -15,7 +15,7 @@ object AgentToolAccess {
     }
     fun environment(context: Context, agent: String): Map<String,String> = if(transportEnabled(context,agent))
         ApiKeyVault(context).get(TOKEN)?.let { mapOf("MH_TOOLS_TOKEN" to scopedToken(it,agent)) } ?: emptyMap() else emptyMap()
-    val harnesses = listOf("claude","antigravity","deepseek") + com.jarves.mh.runtime.PhoneClis.all.map { it.id }
+    val harnesses = listOf("claude","antigravity","deepseek") + com.jarves.mh.runtime.PhoneAgents.all.map { it.id }
     fun scopedToken(secret: String, agent: String): String {
         require(agent in harnesses)
         val mac=javax.crypto.Mac.getInstance("HmacSHA256")

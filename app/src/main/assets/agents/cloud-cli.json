@@ -16,7 +16,7 @@
       "tty": true,
       "desktop": true,
       "state": "available",
-      "reason": "Run Login; open the URL printed in its terminal on your phone. No API key. Model selection is inside Freebuff.",
+      "reason": "Free coding agent · ad-supported Cloud PC terminal. No phone chat adapter: login, models, ads and approvals stay in freebuff’s own terminal.",
       "verified_at": "2026-12-01",
       "sources": [
         "https://github.com/CodebuffAI/freebuff/blob/main/README.md",

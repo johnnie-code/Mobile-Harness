@@ -99,6 +99,9 @@ android {
                 storePassword = checkNotNull(debugStorePassword)
                 keyAlias = checkNotNull(debugKeyAlias)
                 keyPassword = checkNotNull(debugKeyPassword)
+                // Match the upload configuration's OEM installer compatibility.
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

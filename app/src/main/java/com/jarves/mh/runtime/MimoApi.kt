@@ -15,7 +15,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** MiMo Code's public local-server API. Never uses the CLI's permission-bypass flags. */
-internal class MimoApi(baseUrl: String, password: String) {
+internal class MimoApi(baseUrl: String, password: String) : MimoTurnTransport {
     private val base = baseUrl.toHttpUrl().also {
         require(it.scheme == "http" && it.host == "127.0.0.1" && it.username.isEmpty() && it.password.isEmpty()) {
             "MiMo server must use IPv4 loopback"
@@ -30,7 +30,8 @@ internal class MimoApi(baseUrl: String, password: String) {
     fun health(): JSONObject = json("GET", listOf("global", "health"))
     fun providers(): JSONObject = json("GET", listOf("provider"))
     fun createSession(): String = json("POST", listOf("session"), JSONObject()).getString("id")
-    fun prompt(session: String, text: String, model: MimoModel) {
+    fun session(id: String): JSONObject = json("GET", listOf("session", id))
+    override fun prompt(session: String, text: String, model: MimoModel) {
         json("POST", listOf("session", session, "prompt_async"), JSONObject()
             .put("model", JSONObject().put("providerID", model.provider).put("modelID", model.id))
             .put("parts", JSONArray().put(JSONObject().put("type", "text").put("text", text))))
@@ -39,10 +40,10 @@ internal class MimoApi(baseUrl: String, password: String) {
         json("POST", listOf("permission", id, "reply"), JSONObject().put("reply", if (approved) "once" else "reject"))
     }
     fun abort(session: String) { json("POST", listOf("session", session, "abort"), JSONObject()) }
-    fun cancel() { calls.forEach { it.cancel() } }
+    override fun cancel() { calls.forEach { it.cancel() } }
 
     /** Returns when the consumer has seen a terminal state; disconnects are errors, never success. */
-    fun events(consume: (JSONObject) -> Boolean) {
+    override fun events(consume: (JSONObject) -> Boolean) {
         val call = client.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
             .newCall(request("GET", listOf("event"), null).header("Accept", "text/event-stream").build())
         calls.add(call)
@@ -173,6 +174,7 @@ internal class MimoEventDecoder(private val remoteSession: String, private val l
         }
         if (p.optString("sessionID") != remoteSession) return emptyList()
         when (type) {
+            "question.asked" -> failure = "MiMo Code needs a question answered. Question forms are not supported yet; describe your decision in Chat and retry."
             "permission.asked" -> return listOf(RuntimeEvent.ToolRequested(localSession, ToolRequest(
                 approvalId = p.getString("id"), sessionId = localSession, toolName = p.getString("permission"),
                 explanation = "MiMo Code requests permission for ${p.optJSONArray("patterns") ?: JSONArray()}",

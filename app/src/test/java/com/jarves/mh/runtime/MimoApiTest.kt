@@ -31,8 +31,10 @@ class MimoApiTest {
             val api = MimoApi(server.url("/").newBuilder().host("127.0.0.1").build().toString(), "private")
             assertEquals("ses_1", api.createSession())
             api.prompt("ses_1", "Work here", MimoModel("custom", "vendor/model", "Model"))
+            server.enqueue(MockResponse().setResponseCode(204))
             api.permission("per_1", true); api.permission("per_2", false)
-            val requests = (1..4).map { server.takeRequest() }
+            api.abort("ses_1")
+            val requests = (1..5).map { server.takeRequest() }
             requests.forEach { assertEquals(Credentials.basic("mimocode", "private"), it.getHeader("Authorization")) }
             assertEquals("/session", requests[0].path)
             assertEquals("/session/ses_1/prompt_async", requests[1].path)
@@ -41,6 +43,7 @@ class MimoApiTest {
             assertEquals("Work here", body.getJSONArray("parts").getJSONObject(0).getString("text"))
             assertEquals("once", JSONObject(requests[2].body.readUtf8()).getString("reply"))
             assertEquals("reject", JSONObject(requests[3].body.readUtf8()).getString("reply"))
+            assertEquals("/session/ses_1/abort", requests[4].path)
         }
     }
     @Test fun refusesRemoteEndpointsRedirectsAndUnexpectedResponseShapes() {
@@ -94,4 +97,32 @@ class MimoApiTest {
         event("session.error", """{"sessionID":"ses_1","error":{"name":"APIError","data":{"message":"No API key"}}}""")
         assertEquals("No API key", d.failure)
     }
+    @Test fun verifiesResumeSessionAndSurfacesMissingSessionWithoutCreatingAnother() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"id":"ses_existing"}"""))
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.start()
+            val api=MimoApi(server.url("/").newBuilder().host("127.0.0.1").build().toString(),"secret")
+            assertEquals("ses_existing",api.session("ses_existing").getString("id"))
+            assertThrows(IllegalStateException::class.java) {api.session("ses_missing")}
+            assertEquals("/session/ses_existing",server.takeRequest().path)
+            assertEquals("/session/ses_missing",server.takeRequest().path)
+            assertEquals(2,server.requestCount)
+        }
+    }
+    @Test fun cancellationInterruptsAnActiveHttpStream() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            server.start()
+            val api=MimoApi(server.url("/").newBuilder().host("127.0.0.1").build().toString(),"secret")
+            val worker=java.util.concurrent.Executors.newSingleThreadExecutor()
+            try {
+                val future=worker.submit<Throwable?> {runCatching {api.events {true}}.exceptionOrNull()}
+                assertNotNull(server.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS))
+                api.cancel()
+                assertNotNull(future.get(5,java.util.concurrent.TimeUnit.SECONDS))
+            } finally {api.cancel();worker.shutdownNow()}
+        }
+    }
+
 }

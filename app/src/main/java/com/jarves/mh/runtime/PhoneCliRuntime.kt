@@ -13,7 +13,7 @@ import java.io.RandomAccessFile
 import java.util.UUID
 
 /** Only adapters with an ARM64 guest launch check belong in the phone list. */
-data class PhoneCli(val id: String, val name: String, val description: String, val npm: String, val binary: String, val loginLabel: String, val requiresKey: Boolean = true) {
+data class PhoneCli(override val id: String, override val name: String, override val description: String, val npm: String, val binary: String, override val loginLabel: String, override val requiresKey: Boolean = true): PhoneAgentDescription {
     val executable get() = when(id) {
         "crush" -> "/opt/mh-agents/crush/bin/crush"
         "opencode" -> "/opt/mh-agents/opencode/node_modules/@opencode/cli-linux-arm64/bin/opencode"
@@ -85,19 +85,20 @@ private class InstalledPhoneGuest(context: Context): PhoneGuestLauncher {
 }
 
 /** Uses exactly the same PRoot launcher, workspace, events and change review as built-ins. */
-class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge, private val guest: PhoneGuestLauncher = InstalledPhoneGuest(context)): RuntimeBridge by review {
+class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge, private val guest: PhoneGuestLauncher = InstalledPhoneGuest(context)): RuntimeBridge by review, PhoneAgentRuntime {
+    override val diagnosticsFiles get()=listOf("install-${cli.id}.log")
     private val installer=RuntimeInstaller(context)
     private val checkpoints=WorkspaceCheckpoints(context.filesDir,context)
     private val bus=MutableSharedFlow<RuntimeEvent>(extraBufferCapacity=64)
     override val events=bus.asSharedFlow()
     @Volatile private var process: Process?=null
     @Volatile private var stopped=false
-    fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
-    fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
-    suspend fun install(progress: (String)->Unit)=withContext(Dispatchers.IO) {
+    override fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
+    override fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
+    override suspend fun install(progress: (PhoneAgentProgress)->Unit)=withContext(Dispatchers.IO) {
         if(installed()) return@withContext
         val rt=installer.installedRuntime()
-        progress("Installing ${cli.name} on this phone…")
+        progress(PhoneAgentProgress(PhoneSetupStage.INSTALLING,"Installing ${cli.name} on this phone…"))
         val log=File(context.cacheDir,"install-${cli.id}.log")
         val command=cli.installationCommand()
         val p=installer.process(rt.proot,rt.rootfs,File(context.filesDir,"agent-setup"),cli.environment("").filterKeys { it !in setOf("GH_TOKEN","KIRO_API_KEY","ANTHROPIC_API_KEY") },listOf("/bin/bash","-lc",command),outputFile=log,emulateHardLinks=false)

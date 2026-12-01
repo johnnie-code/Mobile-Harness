@@ -1,6 +1,6 @@
 # 1.0.25 — agent context workspace
 
-This branch is an ongoing implementation of the owner's feature list. The first tranche restores navigation/settings and adds reusable instructions and skills. Version 1.0.25 / code 25 is reserved for the complete 30-item build. Intermediate signed builds are internal validation only and must not be uploaded or distributed. No authenticated phone or Cloud PC session is claimed by UI fixtures.
+This branch is an ongoing implementation of the owner's feature list. The first tranche restores navigation/settings and adds reusable instructions and skills. Version 1.0.25 / code 25 is reserved for the complete 30-item build. Intermediate signed builds are internal validation only. The owner explicitly requested the Phase 1 signed APK as a private Task attachment; this does not authorize public uploads, tags or releases. No authenticated phone or Cloud PC session is claimed by UI fixtures.
 
 ## First tranche
 

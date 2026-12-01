@@ -59,7 +59,7 @@ class AgentContextStore(context: Context) {
     /** Called independently of app-tools permission, before every local agent spawn. */
     fun prepareGlobalFiles(rootfs: File) {
         val block = sources("",null).joinToString("\n\n") { (source,text) -> "## $source\n$text" }
-        listOf("root/.claude/CLAUDE.md","root/.codex/AGENTS.md").forEach { path ->
+        listOf("root/.claude/CLAUDE.md","root/.codex/AGENTS.md","root/.config/mimocode/AGENTS.md").forEach { path ->
             val file = File(rootfs,path)
             val previous = file.takeIf { it.isFile }?.readText().orEmpty()
             if(block.isBlank() && !previous.contains(ManagedInstructions.START)) return@forEach

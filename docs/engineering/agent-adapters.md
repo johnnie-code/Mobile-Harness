@@ -1,6 +1,6 @@
 # Freebuff and MiMo Code integration work
 
-Six focused transport/model/event tests passed locally. Item 28 is in progress. Neither vendor is advertised as a working phone chat adapter yet.
+Item 28 remains in progress. MiMo now has a phone bridge using the existing agent registry and UI; freebuff remains on its genuine Cloud PC terminal. See the [Phase 1 report](../releases/1.0.25/phase1-report.md) for test counts, release evidence and explicit limits.
 
 ## MiMo Code
 
@@ -8,7 +8,7 @@ The official 0.1.18 executable exposes a localhost server API. Kage's transport 
 
 `tools/validation/mimo-server-smoke.py /path/to/mimo` checks an unmodified host binary in a real PTY with an isolated temporary home. It makes no model request. The 0.1.18 host binary passed authentication, health, event subscription, session creation and provider discovery checks; see `mimo-host-smoke.json`. This does not validate Android PRoot/ARM64 execution.
 
-Still required before exposing the adapter: official installer/detection, PRoot PTY lifecycle, authenticated stream subscription before prompt submission, foreground service/stop/cleanup, workspace checkpoints, model selection UI, question answers, permission card integration, owner-instruction global config and live Android validation.
+Phase 1 adds the official pinned installer/detection, PRoot PTY lifecycle, authenticated subscription before prompting, foreground service/stop/cleanup, workspace checkpoints, discovered-model choice, explicit permission cards and managed global instructions. Still missing: question-answer forms, upstream OAuth/custom-provider setup, a separate upgrade surface, and live Android/account validation. The current key entry supplies an Anthropic API key. Unsupported questions fail explicitly; they are never auto-answered.
 
 Official sources: https://github.com/XiaomiMiMo/MiMo-Code (server routes, session bus schema and installer). The install script is https://mimo.xiaomi.com/install; the same repository's `install` script is available when that origin cannot be reached.
 

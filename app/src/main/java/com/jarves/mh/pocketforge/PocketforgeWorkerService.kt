@@ -15,10 +15,18 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+/** Heartbeat cadence. The server marks a worker offline after 30s, so this must stay well under it. */
+internal const val WORKER_HEARTBEAT_MS = 10_000L
+
+/** Reconnect backoff: 2s, 4s, 8s, capped at a minute. Pure so it can be unit-tested. */
+internal fun reconnectDelayMillis(attempt: Int): Long =
+    (2_000L shl (attempt - 1).coerceIn(0, 5)).coerceAtMost(60_000L)
+
 /** User-started only. A leased job is journaled before touching the native project system. */
 class PocketforgeWorkerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var poller: Job? = null
+    private var heartbeats: Job? = null
     private lateinit var settings: PocketforgeSettings
     private lateinit var journal: WorkerJournal
     private lateinit var workerId: String
@@ -54,34 +62,62 @@ class PocketforgeWorkerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
-        if (poller?.isActive == true) return START_NOT_STICKY
-        poller = scope.launch {
-            try {
-                status.value = "Starting phone worker ($workerId)"
-                heartbeat(false)
-                recover()
-                while (isActive) {
-                    heartbeat(false)
-                    val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
-                    if (job == null) { delay(3000); continue }
-                    runJob(job)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                status.value = when ((error as? PocketforgeClient.PocketforgeException)?.httpStatus) {
-                    401 -> "Stopped: PocketForge token was rejected (401). Save a valid admin token."
-                    403 -> "Stopped: worker API requires an admin/unscoped token (403). Scoped agent tokens cannot run this worker."
-                    else -> "Stopped: ${error.message ?: error.javaClass.simpleName}. Start the worker to reconnect."
-                }
-            } finally {
-                running.value = false
-                stopSelf()
+        val prefs = getSharedPreferences("pocketforge_worker", MODE_PRIVATE)
+        if (intent?.action == STOP) {
+            prefs.edit().putBoolean("user_stopped", true).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // A null intent means Android restarted the process after a kill: respect an explicit stop.
+        if (intent == null && prefs.getBoolean("user_stopped", false)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        prefs.edit().putBoolean("user_stopped", false).apply()
+        if (poller?.isActive == true) return START_STICKY
+        heartbeats = scope.launch {
+            // Runs independently of job execution: a long build must never look like a dead phone.
+            while (isActive) {
+                runCatching { heartbeat(false) }
+                delay(WORKER_HEARTBEAT_MS)
             }
         }
+        poller = scope.launch {
+            var attempt = 0
+            while (isActive) {
+                try {
+                    status.value = "Starting phone worker ($workerId)"
+                    recover()
+                    attempt = 0
+                    while (isActive) {
+                        val job = client.workerPost("/api/workers/claim", JSONObject().put("workerId", workerId)).optJSONObject("job")
+                        if (job == null) { delay(3000); continue }
+                        runJob(job)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val http = (error as? PocketforgeClient.PocketforgeException)?.httpStatus
+                    if (http == 401 || http == 403) {
+                        status.value = if (http == 401)
+                            "Stopped: PocketForge token was rejected (401). Save a valid admin token."
+                        else
+                            "Stopped: worker API requires an admin/unscoped token (403). Scoped agent tokens cannot run this worker."
+                        // Credentials will not fix themselves, and sticky restart would loop on them.
+                        prefs.edit().putBoolean("user_stopped", true).apply()
+                        break
+                    }
+                    attempt++
+                    val wait = reconnectDelayMillis(attempt)
+                    status.value = "Reconnecting in ${wait / 1000}s: ${error.message ?: error.javaClass.simpleName}"
+                    delay(wait)
+                }
+            }
+            running.value = false
+            stopSelf()
+        }
         running.value = true
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun heartbeat(busy: Boolean) {

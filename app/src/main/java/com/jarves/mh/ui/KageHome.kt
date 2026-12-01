@@ -44,6 +44,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     var destination by rememberSaveable {mutableStateOf(initialDestination)}
     val drawer=rememberDrawerState(if(initialDrawerOpen)DrawerValue.Open else DrawerValue.Closed);val scope=rememberCoroutineScope();val snackbar=remember {SnackbarHostState()}
     var nestedDetail by remember {mutableStateOf(false)}
+    var repositoryProjectAtOpen by remember {mutableStateOf("")}
     var repositoryPicker by remember {mutableStateOf(false)}
     var addSheet by remember {mutableStateOf(false)};var picker by remember {mutableStateOf(false)};var search by remember {mutableStateOf(false)}
     var query by rememberSaveable {mutableStateOf("")};var showArchived by rememberSaveable {mutableStateOf(false)}
@@ -77,7 +78,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         if(entry.chat.id==state.activeChatId && field in setOf("deleted","archived") && value)viewModel.createChat()
     }
     LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.openAgent(selectedAgent?.id?:"claude-code")}}
-    LaunchedEffect(state.activeProject?.id) {if(repositoryPicker && !state.gitCloneRunning) {repositoryPicker=false;destination="Chat"}}
+    LaunchedEffect(state.activeProject?.id,state.gitCloneRunning) {if(repositoryPicker && !state.gitCloneRunning && state.activeProject?.id.orEmpty()!=repositoryProjectAtOpen) {repositoryPicker=false;destination="Chat"}}
     LaunchedEffect(state.activeChatId) {
         if(state.activeChatId!=null && destination in setOf("Projects","New project")) destination="Chat"
     }
@@ -95,7 +96,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
-        detailVisibility={nestedDetail=it},repositories={repositoryPicker=true;viewModel.refreshGitHubRepositories()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
+        detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},

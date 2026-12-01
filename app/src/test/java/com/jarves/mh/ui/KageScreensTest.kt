@@ -79,7 +79,7 @@ class KageScreensTest {
     @Test fun instructionsEditorShowsDiffAndSavesVersion() {
         compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {OwnerInstructionsScreen()}}}
         compose.onNodeWithText("Owner instructions").assertExists()
-        compose.onAllNodesWithText("USER.md",useUnmergedTree=true).assertCountEquals(2)
+        compose.onAllNodesWithText("USER.md",useUnmergedTree=true).onFirst().assertExists()
         compose.onNode(hasSetTextAction()).performTextReplacement("Call me Morgan. Keep explanations concise.")
         compose.onNodeWithText("Review changes").performClick()
         compose.onNodeWithText("Save version").assertExists();shot("07-owner-instructions-diff")

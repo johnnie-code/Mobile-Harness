@@ -33,8 +33,10 @@ import org.json.JSONObject
     var tab by remember { mutableStateOf(initialTab) }
     var showLogs by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf("") }
+    val navigation=com.jarves.mh.ui.LocalKageNavigation.current
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=navigation.openDrawer) {Text("History")}
             Text("Cloud PC",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
             TextButton(onClick={showLogs=true}) {Text("Logs")}
         }

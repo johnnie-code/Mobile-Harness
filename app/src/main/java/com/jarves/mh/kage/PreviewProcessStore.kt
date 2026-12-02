@@ -1,4 +1,4 @@
-package com.jarves.mh.pocketforge
+package com.jarves.mh.kage
 
 import java.io.File
 import java.util.Properties

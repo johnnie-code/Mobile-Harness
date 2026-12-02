@@ -44,11 +44,6 @@
         <service android:name=".connections.LocalApiService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started loopback model API" />
         </service>
-        <service android:name=".pocketforge.PocketforgeWorkerService" android:exported="false"
-            android:stopWithTask="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started phone project worker for PocketForge" />
-        </service>
         <service
             android:name=".runtime.RuntimeExecutionService"
             android:exported="false"

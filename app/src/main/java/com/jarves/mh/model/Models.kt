@@ -72,9 +72,6 @@ enum class AgentKind(
         "Google's official coding agent · Google account",
         "39.9 MB",
     ),
-    POCKETFORGE(
-        "pocketforge", "PocketForge", "Server orchestration with tools on this phone", "No agent CLI download",
-    ),
     ;
 
     companion object {
@@ -142,7 +139,7 @@ fun providerProtocolForAgent(profile: ProviderProfile, agent: AgentKind): Provid
 fun providersForAgent(agent: AgentKind): List<ProviderKind> = when (agent) {
     AgentKind.DEEPSEEK_HARNESS -> ProviderKind.entries.filter { it in DEEPSEEK_HARNESS_PROVIDERS }
     AgentKind.CLAUDE_CODE -> ProviderKind.entries.filterNot { it == ProviderKind.OPENCODE_ZEN }
-    AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE -> emptyList()
+    AgentKind.ANTIGRAVITY -> emptyList()
 }
 
 data class ProviderProfile(

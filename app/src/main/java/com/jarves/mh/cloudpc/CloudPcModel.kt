@@ -4,8 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.jarves.mh.pocketforge.DeviceLedger
-import com.jarves.mh.pocketforge.PocketforgeSettings
+import com.jarves.mh.kage.DeviceLedger
+import com.jarves.mh.kage.KageSettings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +21,7 @@ data class PcState(
     val terminal: String = "", val clipboard: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
 )
 class CloudPcModel(app: Application): AndroidViewModel(app) {
-    private val settings=PocketforgeSettings(app)
+    private val settings=KageSettings(app)
     val api: CloudPcApi=CloudPcClient({settings.endpoint},{settings.token()})
     private val records=DeviceLedger.at(app.filesDir)
     private val session=records.rows("cloudpc").firstOrNull() ?: JSONObject().put("id","sessions")

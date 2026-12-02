@@ -9,7 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
 import com.jarves.mh.data.AppPreferences
-import com.jarves.mh.pocketforge.*
+import com.jarves.mh.kage.*
 import kotlinx.coroutines.*
 
 @Composable fun SearchContent() {
@@ -24,7 +24,7 @@ import kotlinx.coroutines.*
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     Text("Universal local search",style=MaterialTheme.typography.titleMedium)
-    Text("Search persisted native chats, projects, tasks, commands, activity, artifacts, messages, skills, memories, scheduled jobs and orchestration. Remote PocketForge native sessions are not downloaded/indexed.")
+    Text("Search persisted native chats, projects, tasks, commands, activity, artifacts, messages, skills, memories, scheduled jobs and orchestration.")
     OutlinedTextField(query,{query=it},label={Text("Search words")})
     OutlinedTextField(type,{type=it},label={Text("Type filter; blank = all")})
     OutlinedTextField(project,{project=it},label={Text("Project ID filter; blank = all")})

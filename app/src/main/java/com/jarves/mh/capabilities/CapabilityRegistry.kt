@@ -28,7 +28,7 @@ class CapabilityRegistry {
         JSONObject().put("ok",true).put("result",op.execute(JSONObject(params.toString())))
     } catch(e: kotlinx.coroutines.CancellationException) { throw e }
       catch(e: Exception) { JSONObject().put("ok",false).put("error",JSONObject().put("code",when(e) {
-        is com.jarves.mh.pocketforge.WorkerFailure -> e.code
+        is com.jarves.mh.kage.WorkerFailure -> e.code
         is NoSuchElementException -> "NOT_FOUND"; is IllegalArgumentException, is org.json.JSONException -> "INVALID_INPUT"; else -> "EXECUTION_FAILED"
     }).put("message", e.message?.take(300) ?: e.javaClass.simpleName)) }
     companion object {

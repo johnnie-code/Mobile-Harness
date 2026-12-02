@@ -1,4 +1,4 @@
-package com.jarves.mh.pocketforge
+package com.jarves.mh.kage
 
 import android.app.Application
 import com.jarves.mh.ui.MainViewModel

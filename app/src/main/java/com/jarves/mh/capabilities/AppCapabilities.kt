@@ -35,8 +35,11 @@ object AppCapabilities {
         val promotionMutex=Mutex()
         NexCapabilities.install(r,nex)
         val pcSettings=KageSettings(app)
-        val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
-        com.jarves.mh.cloudpc.CloudPcToolProvider(pc).install(r)
+        // Cloud PC tools need a configured Kage host; without one they stay uninstalled.
+        if (pcSettings.endpoint.isNotBlank()) {
+            val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
+            com.jarves.mh.cloudpc.CloudPcToolProvider(pc).install(r)
+        }
 
         op("nex.projects.promote","Promote idea using the existing code project registry", "id" to "string") { params -> withContext(NonCancellable) { promotionMutex.withLock {
             val idea=nex.get("projects",params.getString("id"))

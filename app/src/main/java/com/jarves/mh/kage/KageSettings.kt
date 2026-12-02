@@ -16,8 +16,9 @@ class KageSettings(context: Context) {
         context.applicationContext.getSharedPreferences("kage_settings", Context.MODE_PRIVATE)
     private val vault = ApiKeyVault(context.applicationContext)
 
+    /** Blank until a Kage host is configured: the app has no cloud endpoint of its own. */
     var endpoint: String
-        get() = preferences.getString(KEY_ENDPOINT, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_ENDPOINT
+        get() = preferences.getString(KEY_ENDPOINT, "").orEmpty()
         set(value) = preferences.edit().putString(KEY_ENDPOINT, value.trim()).apply()
 
     /** Last harness session or repository used, so the forms reopen where you left them. */

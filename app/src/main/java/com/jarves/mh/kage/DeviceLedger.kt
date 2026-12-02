@@ -1,4 +1,4 @@
-package com.jarves.mh.pocketforge
+package com.jarves.mh.kage
 
 import java.io.File
 import java.io.FileOutputStream
@@ -33,6 +33,10 @@ class DeviceLedger internal constructor(private val root: File) {
         check(temp.renameTo(stateFile)) { "Cannot save device history" }
         revision.value++
     }
+    /** True while a recorded task is still running (not cancelled, not finished). */
+    @Synchronized fun isActive(key: String): Boolean =
+        rows("tasks").any { it.optString("key") == key && it.optString("control", "run") == "run" }
+
     @Synchronized fun rows(key: String): List<JSONObject> = array(key).let { a ->
         (0 until a.length()).map { JSONObject(a.getJSONObject(it).toString()) }.reversed()
     }

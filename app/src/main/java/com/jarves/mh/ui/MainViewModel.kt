@@ -435,16 +435,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.ANTIGRAVITY, projectId, it, id) }
         },
     )
-    private val pocketforgeRuntime = com.jarves.mh.pocketforge.PocketforgeRuntimeBridge(
-        application, claudeRuntime,
-        conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
-        saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
-    )
     private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id") ?: if(id !in setOf("copilot","kiro")) vault.get(ProviderKind.ANTHROPIC.name) else null
     private val phoneRuntimes = com.jarves.mh.runtime.PhoneClis.all.associate { cli ->
         cli.id to com.jarves.mh.runtime.PhoneCliRuntime(application,cli,{ phoneAgentSecret(cli.id) },claudeRuntime)
     }
-    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime, pocketforgeRuntime,
+    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime,
         phoneRuntimes.map { (id,bridge) -> object: com.jarves.mh.runtime.AgentDriver {
             override val kind=AgentKind.CLAUDE_CODE
             override val id=id
@@ -453,7 +448,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } })
     private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = when {
         _state.value.guestAgentId != null -> agentRegistry.require(_state.value.guestAgentId!!).runtime
-        _state.value.phoneAgentName != null && _state.value.agentKind==AgentKind.POCKETFORGE -> claudeRuntime
         else -> agentRegistry.require(_state.value.agentKind).runtime
     }
     private val providerApi = ProviderApiClient(application)
@@ -1508,7 +1502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onSuccess { apk ->
                 val vaultWarning = if (apk != null) withContext(Dispatchers.IO) {
-                    runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(apk, project.id, "native", "build") }.exceptionOrNull()?.message
+                    runCatching { com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir).capture(apk, project.id, "native", "build") }.exceptionOrNull()?.message
                 } else null
                 val shouldInstallAndRun = apk != null && action == AndroidAction.BUILD_AND_RUN
                 val message = (if (apk == null) str(R.string.an_project_cleaned) else str(R.string.an_debug_apk_built)) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "")
@@ -2093,14 +2087,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         claudeRuntime.configureProjectRoot(projectId, rootPath)
         dshRuntime.configureProjectRoot(projectId, rootPath)
         antigravityRuntime.configureProjectRoot(projectId, rootPath)
-        pocketforgeRuntime.configureProjectRoot(projectId, rootPath)
     }
 
     init {
         viewModelScope.launch { RuntimeSetupController.snapshot.collect(::onSetupSnapshot) }
         phoneRuntimes.values.forEach { bridge -> viewModelScope.launch { bridge.events.collect(::onRuntimeEvent) } }
         viewModelScope.launch { claudeRuntime.events.collect(::onRuntimeEvent) }
-        viewModelScope.launch { pocketforgeRuntime.events.collect(::onRuntimeEvent) }
         viewModelScope.launch { bootstrap() }
     }
 
@@ -2457,13 +2449,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val builtins=phoneBuiltIns
         return builtins.map { kind ->
             val ready=if(kind==AgentKind.ANTIGRAVITY) state.antigravityAuth.status==AntigravityAuthStatus.SIGNED_IN
-                else !vault.get(preferences.loadProvider(vault,if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind).kind.name).isNullOrBlank()
+                else !vault.get(preferences.loadProvider(vault,kind).kind.name).isNullOrBlank()
             PhoneAgentRow(kind.stableId,if(kind==AgentKind.ANTIGRAVITY) "Antigravity" else if(kind==AgentKind.DEEPSEEK_HARNESS) "DeepSeek" else kind.title,
-                if(kind==AgentKind.POCKETFORGE) "Phone workflow powered by Claude Code" else when(kind) {
+                when(kind) {
                     AgentKind.CLAUDE_CODE -> "Claude coding sessions in your phone workspace"
                     AgentKind.ANTIGRAVITY -> "Google coding agent with Google sign-in"
                     else -> "DeepSeek coding harness on this phone"
-                },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
+                },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(!state.installedAgentVersions.containsKey(kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
                 selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling)
         } + com.jarves.mh.runtime.PhoneClis.all.map { cli ->
             PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneInstalling && state.guestAgentId==cli.id) "Installing" else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling)
@@ -2490,9 +2482,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cli=com.jarves.mh.runtime.PhoneClis.all.firstOrNull { it.id==id }
         val kind=if(cli!=null) AgentKind.CLAUDE_CODE else AgentKind.fromStored(id)
         selectAgent(kind)
-        if(cli==null && kind==AgentKind.POCKETFORGE) {
-            _state.update { it.copy(provider=preferences.loadProvider(vault,AgentKind.CLAUDE_CODE)) }
-        }
         if(cli==null && kind==AgentKind.DEEPSEEK_HARNESS && _state.value.provider.kind==ProviderKind.CLAUDE) {
             _state.update { it.copy(provider=ProviderProfile(ProviderKind.DEEPSEEK)) }
         }
@@ -2500,7 +2489,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
             phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
-            phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }
+            phoneSetupMessage=null) }
         getApplication<Application>().getSharedPreferences("phone-agent-choice",0).edit().putString("id",id).apply()
         viewModelScope.launch {
             val result=runCatching {
@@ -2512,10 +2501,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     tools.edit().putBoolean("enabled",true).putBoolean(toolId,true).apply()
                     androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.connections.LocalApiService::class.java))
                     if(cli!=null) phoneRuntimes.getValue(id).install { text -> _state.update { it.copy(phoneSetupMessage=text) } }
-                    else installer.ensureAgentInstalled(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind) { progress -> _state.update { it.copy(phoneSetupMessage=progress.message) } }
+                    else installer.ensureAgentInstalled(kind) { progress -> _state.update { it.copy(phoneSetupMessage=progress.message) } }
                 }
             }
-            _state.update { it.copy(phoneInstalling=false,installedAgentVersions=installer.installedAgentVersions(),phoneSetupMessage=result.exceptionOrNull()?.message ?: if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code." else "Ready on this phone") }
+            _state.update { it.copy(phoneInstalling=false,installedAgentVersions=installer.installedAgentVersions(),phoneSetupMessage=result.exceptionOrNull()?.message ?: "Ready on this phone") }
         }
     }
 
@@ -3290,15 +3279,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val phonePreviewStore by lazy {
-        com.jarves.mh.pocketforge.PreviewProcessStore(File(getApplication<Application>().filesDir, "pocketforge-preview/owner.properties"))
+        com.jarves.mh.kage.PreviewProcessStore(File(getApplication<Application>().filesDir, "pocketforge-preview/owner.properties"))
     }
-    private var phonePreviewStarting: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
+    private var phonePreviewStarting: com.jarves.mh.kage.PreviewProcessRecord? = null
     private var phonePreviewDetection: JSONObject? = null
 
-    private fun previewAlive(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean =
-        com.jarves.mh.pocketforge.PreviewProcessIdentity.read(record.identity.pid) == record.identity
+    private fun previewAlive(record: com.jarves.mh.kage.PreviewProcessRecord): Boolean =
+        com.jarves.mh.kage.PreviewProcessIdentity.read(record.identity.pid) == record.identity
 
-    private suspend fun stopOwnedPreview(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+    private suspend fun stopOwnedPreview(record: com.jarves.mh.kage.PreviewProcessRecord): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
         fun groupPresent(): Boolean = try {
             android.system.Os.kill(-record.identity.pid, 0); true
         } catch (error: android.system.ErrnoException) {
@@ -3318,34 +3307,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun phoneBusy(): Boolean = _state.value.let {
-        (it.isRunning && it.agentKind != AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
+        (it.isRunning) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
     }
 
     fun phoneWorkerRuntimeInfo(): JSONObject = JSONObject().put("installed", installer.isInstalled())
         .put("busy", phoneBusy()).put("startupStage", _state.value.startupStage.name)
 
-    suspend fun phoneSnapshot(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, payload: JSONObject) = withContext(Dispatchers.Main.immediate) {
+    suspend fun phoneSnapshot(ledger: com.jarves.mh.kage.DeviceLedger, key: String, payload: JSONObject) = withContext(Dispatchers.Main.immediate) {
         val operation = payload.optString("operation")
         if (operation !in setOf("files.write", "files.delete", "files.rename")) return@withContext
         check(!phoneBusy()) { "Native execution is busy" }
-        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, payload.getString("projectId"))
+        val project = com.jarves.mh.kage.resolveWorkerProject(_state.value.projects, payload.getString("projectId"))
         val root = projectWorkspaceRoot(project)
         val paths = listOf(payload.getString("path")) + if (operation == "files.rename") listOf(payload.getString("destination")) else emptyList()
         withContext(Dispatchers.IO) { ledger.snapshot(key, root, paths) }
     }
 
-    suspend fun phoneRollback(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, projectId: String) = withContext(Dispatchers.Main.immediate) {
-        check(!phoneBusy() && !com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.value) { "Stop the worker and native execution before rollback" }
-        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+    suspend fun phoneRollback(ledger: com.jarves.mh.kage.DeviceLedger, key: String, projectId: String) = withContext(Dispatchers.Main.immediate) {
+        check(!phoneBusy()) { "Stop native execution before rollback" }
+        val project = com.jarves.mh.kage.resolveWorkerProject(_state.value.projects, projectId)
         val root = projectWorkspaceRoot(project)
         withContext(Dispatchers.IO) { ledger.rollback(key, root) }
         if (_state.value.activeProject?.id == projectId) refreshProjectFiles()
     }
 
     suspend fun capturePhoneBuild(projectId: String, agent: String) = withContext(Dispatchers.IO) {
-        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+        val project = com.jarves.mh.kage.resolveWorkerProject(_state.value.projects, projectId)
         val root = projectWorkspaceRoot(project)
-        val ledger = com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
+        val ledger = com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir)
         root.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.name !in setOf("node_modules", ".git", ".gradle") }
             .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.extension in setOf("apk", "aab", "zip", "jar") }
             .take(50).forEach { ledger.capture(it, projectId, agent, "build") }
@@ -3354,17 +3343,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Called only by the serialized foreground worker. All state transitions run on Main. */
     suspend fun executePhoneProject(payload: JSONObject, gate: suspend (Process?) -> Unit = {}): JSONObject = withContext(Dispatchers.Main.immediate) {
         gate(null)
-        fun invalid(message: String): Nothing = throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", message)
+        fun invalid(message: String): Nothing = throw com.jarves.mh.kage.WorkerFailure("INVALID_INPUT", message)
         fun required(key: String): String = (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }
             ?: invalid("$key is required")
         fun projectJson(p: Project) = JSONObject().put("id", p.id).put("name", p.name)
             .put("slug", p.slug).put("rootPath", p.rootPath)
-        fun idle() { if (phoneBusy()) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
+        fun idle() { if (phoneBusy()) throw com.jarves.mh.kage.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
         val operation = required("operation")
         // Reject unsupported operations before requiring a project or touching native state.
-        com.jarves.mh.pocketforge.validateWorkerPayload(payload)
+        com.jarves.mh.kage.validateWorkerPayload(payload)
         if (operation == "capability.list" || operation == "capability.invoke") return@withContext withContext(Dispatchers.IO) {
-            val capabilities = com.jarves.mh.pocketforge.WorkerCapabilities {
+            val capabilities = com.jarves.mh.kage.WorkerCapabilities {
                 com.jarves.mh.capabilities.AppCapabilities.get(getApplication())
             }
             if (operation == "capability.list") {
@@ -3376,7 +3365,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
             .put("activeProjectId", _state.value.activeProject?.id ?: JSONObject.NULL)
         if (operation == "create") {
-            if (_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Cannot create a project while a chat is running")
+            if (_state.value.isRunning) throw com.jarves.mh.kage.WorkerFailure("BUSY", "Cannot create a project while a chat is running")
             idle()
             val name = required("name").trim()
             if (name.length > 120) invalid("name exceeds 120 characters")
@@ -3384,10 +3373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return@withContext JSONObject().put("project", projectJson(_state.value.activeProject!!))
         }
         val id = required("projectId")
-        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, id)
-        if (_state.value.agentKind == AgentKind.POCKETFORGE && _state.value.phoneAgentName==null && _state.value.isRunning &&
-            (!pocketforgeRuntime.ownsProject(id) || operation.startsWith("agent.")))
-            throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "PocketForge session owns its active native project; native agents cannot interleave")
+        val project = com.jarves.mh.kage.resolveWorkerProject(_state.value.projects, id)
         val result = JSONObject().put("execution", "phone").put("projectId", id)
         val readOperations = setOf("files.list", "files.read", "preview.status", "preview.request", "agent.status", "agent.stop", "preview.stop")
         if (operation !in readOperations) idle()
@@ -3396,13 +3382,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "open" -> { openProject(project); result.put("project", projectJson(project)) }
             "files.list", "files.read", "files.write", "files.delete", "files.rename" -> {
                 val path = if (operation == "files.list") payload.optString("path", "") else required("path")
-                val file = com.jarves.mh.pocketforge.workerPath(root, path)
+                val file = com.jarves.mh.kage.workerPath(root, path)
                 withContext(Dispatchers.IO) {
                     when (operation) {
                         "files.list" -> {
                             if (!file.isDirectory) invalid("Not a directory")
                             result.put("files", JSONArray(file.listFiles().orEmpty().take(2000).map { child ->
-                                com.jarves.mh.pocketforge.workerPath(root, child.relativeTo(root).path)
+                                com.jarves.mh.kage.workerPath(root, child.relativeTo(root).path)
                                 JSONObject().put("name", child.name).put("path", child.relativeTo(root).path)
                                     .put("directory", child.isDirectory).put("size", child.length())
                             }))
@@ -3412,34 +3398,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             result.put("content", file.readText())
                         }
                         "files.delete" -> {
-                            com.jarves.mh.pocketforge.deleteWorkerPath(root, path)
+                            com.jarves.mh.kage.deleteWorkerPath(root, path)
                             result.put("deleted", true)
                         }
                         "files.rename" -> {
-                            com.jarves.mh.pocketforge.renameWorkerPath(root, path, required("destination"))
+                            com.jarves.mh.kage.renameWorkerPath(root, path, required("destination"))
                             result.put("renamed", true).put("path", required("destination"))
                         }
                         else -> {
                             val content = payload.opt("content") as? String ?: invalid("content must be a string")
                             if (content.toByteArray().size > 262144) invalid("Content exceeds 256 KiB")
                             file.parentFile?.mkdirs()
-                            com.jarves.mh.pocketforge.workerPath(root, path).writeText(content)
+                            com.jarves.mh.kage.workerPath(root, path).writeText(content)
                             result.put("written", true)
                         }
                     }
                 }
                 if (operation in setOf("files.read", "files.write", "files.rename")) withContext(Dispatchers.IO) {
-                    val artifact = if (operation == "files.rename") com.jarves.mh.pocketforge.workerPath(root, required("destination")) else file
+                    val artifact = if (operation == "files.rename") com.jarves.mh.kage.workerPath(root, required("destination")) else file
                     if (artifact.isFile) runCatching {
-                        com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
-                            .capture(artifact, id, payload.optString("agent", "PocketForge"), operation)
+                        com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir)
+                            .capture(artifact, id, payload.optString("agent", "Kage"), operation)
                     }.onFailure { result.put("artifactWarning", it.message) }
                 }
                 if (operation in setOf("files.write", "files.delete", "files.rename") && _state.value.activeProject?.id == id) refreshProjectFiles()
                 result
             }
             "terminal", "git", "build" -> {
-                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                if (!installer.isInstalled()) throw com.jarves.mh.kage.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
                 var command = required("command")
                 if (operation == "git" && !command.trimStart().startsWith("git ")) invalid("git operation requires a git command")
                 val timeout = payload.optLong("timeoutMs", 60000)
@@ -3456,12 +3442,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         deadline += android.os.SystemClock.elapsedRealtime() - gateStart
                         if (android.os.SystemClock.elapsedRealtime() >= deadline) {
                             stopProjectTerminalCommand()
-                            throw com.jarves.mh.pocketforge.WorkerFailure("TIMEOUT", "Command exceeded ${timeout}ms")
+                            throw com.jarves.mh.kage.WorkerFailure("TIMEOUT", "Command exceeded ${timeout}ms")
                         }
                         val native = projectTerminalProcess as? NativeSpawnProcess
                         if (native != null && native.outputFile.length() > 4 * 1024 * 1024) {
                             stopProjectTerminalCommand()
-                            throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exceeded 4 MiB output limit")
+                            throw com.jarves.mh.kage.WorkerFailure("EXECUTION_FAILED", "Command exceeded 4 MiB output limit")
                         }
                         kotlinx.coroutines.delay(200)
                     }
@@ -3472,18 +3458,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val line = _state.value.projectTerminalLines.lastOrNull()
                 result.put("exitCode", line?.exitCode ?: -1).put("output", line?.output.orEmpty().takeLast(65536))
                     .put("truncated", (line?.output?.length ?: 0) > 65536)
-                if (line?.exitCode != 0) throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exited with code ${line?.exitCode ?: -1}", result)
+                if (line?.exitCode != 0) throw com.jarves.mh.kage.WorkerFailure("EXECUTION_FAILED", "Command exited with code ${line?.exitCode ?: -1}", result)
                 result
             }
             "preview.start" -> {
-                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                if (!installer.isInstalled()) throw com.jarves.mh.kage.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
                 val previous = phonePreviewStore.load()
-                if (previous != null && previewAlive(previous)) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Stop the tracked preview before starting another")
+                if (previous != null && previewAlive(previous)) throw com.jarves.mh.kage.WorkerFailure("BUSY", "Stop the tracked preview before starting another")
                 val port = payload.getInt("port")
                 val occupied = withContext(Dispatchers.IO) {
                     runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
                 }
-                if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
+                if (occupied) throw com.jarves.mh.kage.WorkerFailure("BUSY", "Preview port is already occupied")
                 openProject(project)
                 val installed = installer.installedRuntime()
                 val output = File(getApplication<Application>().cacheDir, "preview-launch.log")
@@ -3495,16 +3481,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         projectGuestRoot(project), outputFile = output, detachedSession = true) as NativeSpawnProcess
                 }
                 process.outputStream.close()
-                var record: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
+                var record: com.jarves.mh.kage.PreviewProcessRecord? = null
                 try {
                     val identityDeadline = android.os.SystemClock.elapsedRealtime() + 3000
-                    var identity: com.jarves.mh.pocketforge.PreviewProcessIdentity? = null
+                    var identity: com.jarves.mh.kage.PreviewProcessIdentity? = null
                     while (identity == null && process.isAlive && android.os.SystemClock.elapsedRealtime() < identityDeadline) {
-                        identity = com.jarves.mh.pocketforge.PreviewProcessIdentity.read(process.nativePid)
+                        identity = com.jarves.mh.kage.PreviewProcessIdentity.read(process.nativePid)
                         if (identity == null) delay(25)
                     }
-                    if (identity == null) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Cannot verify detached preview process identity in /proc")
-                    val owned = com.jarves.mh.pocketforge.PreviewProcessRecord(id, port, identity)
+                    if (identity == null) throw com.jarves.mh.kage.WorkerFailure("RUNTIME_UNAVAILABLE", "Cannot verify detached preview process identity in /proc")
+                    val owned = com.jarves.mh.kage.PreviewProcessRecord(id, port, identity)
                     record = owned
                     phonePreviewStarting = owned
                     phonePreviewStore.save(owned)
@@ -3521,7 +3507,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         delay(200)
                     }
-                    throw com.jarves.mh.pocketforge.WorkerFailure(if (previewAlive(owned)) "TIMEOUT" else "EXECUTION_FAILED", "Preview did not answer before startup ended")
+                    throw com.jarves.mh.kage.WorkerFailure(if (previewAlive(owned)) "TIMEOUT" else "EXECUTION_FAILED", "Preview did not answer before startup ended")
                 } catch (error: Throwable) {
                     withContext(kotlinx.coroutines.NonCancellable) {
                         val owned = record
@@ -3543,13 +3529,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 when (operation) {
                     "preview.stop" -> {
-                        if (record != null && !stopOwnedPreview(record)) throw com.jarves.mh.pocketforge.WorkerFailure("INTERRUPTED", "Preview termination could not be confirmed")
+                        if (record != null && !stopOwnedPreview(record)) throw com.jarves.mh.kage.WorkerFailure("INTERRUPTED", "Preview termination could not be confirmed")
                         if (record != null) _state.update { it.copy(previewReady = false, previewUrl = null) }
                         result.put("running", false)
                     }
                     "preview.request" -> {
                         if (!running) invalid("No running preview for this project")
-                        val response = withContext(Dispatchers.IO) { com.jarves.mh.pocketforge.requestWorkerPreview(port!!, required("path")) }
+                        val response = withContext(Dispatchers.IO) { com.jarves.mh.kage.requestWorkerPreview(port!!, required("path")) }
                         response.keys().forEach { result.put(it, response.get(it)) }; result
                     }
                     else -> result.put("running", running).put("port", port ?: JSONObject.NULL)
@@ -3558,19 +3544,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             "agent.start" -> {
-                if (_state.value.agentKind == AgentKind.POCKETFORGE) throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", "Select an installed native agent in the app for worker agent.start; PocketForge uses the separate native-session API")
                 if (payload.has("agent") && payload.optString("agent") != _state.value.agentKind.stableId)
                     invalid("agent must match the app's selected agent (${_state.value.agentKind.stableId})")
-                if (!installer.isAgentInstalled(_state.value.agentKind)) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Selected agent is not installed")
+                if (!installer.isAgentInstalled(_state.value.agentKind)) throw com.jarves.mh.kage.WorkerFailure("RUNTIME_UNAVAILABLE", "Selected agent is not installed")
                 openProject(project)
                 sendPrompt(required("prompt"))
-                if (!_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Agent could not start; check native agent authentication and provider settings")
+                if (!_state.value.isRunning) throw com.jarves.mh.kage.WorkerFailure("RUNTIME_UNAVAILABLE", "Agent could not start; check native agent authentication and provider settings")
                 result.put("running", true).put("agent", _state.value.agentKind.stableId)
             }
             "agent.status" -> result.put("running", _state.value.activeProject?.id == id && _state.value.isRunning)
                 .put("agent", _state.value.agentKind.stableId).put("output", _state.value.messages.lastOrNull()?.text.orEmpty().takeLast(65536))
             "agent.stop" -> { if (_state.value.activeProject?.id == id) stopTask(); result.put("running", false) }
-            else -> throw com.jarves.mh.pocketforge.WorkerFailure("UNSUPPORTED", "Unsupported operation: $operation")
+            else -> throw com.jarves.mh.kage.WorkerFailure("UNSUPPORTED", "Unsupported operation: $operation")
         }
     }
 
@@ -4410,7 +4395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val output = getApplication<Application>().contentResolver.openOutputStream(uri)
                             ?: error(str(R.string.vm_export_location_failed))
                         output.use { destination -> archive.inputStream().use { it.copyTo(destination) } }
-                        vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(archive, project.id, "native", "project.export") }.exceptionOrNull()?.message
+                        vaultWarning = runCatching { com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir).capture(archive, project.id, "native", "project.export") }.exceptionOrNull()?.message
                     } finally { archive.delete() }
                 }
             }
@@ -4635,7 +4620,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } finally {
                         temporary.delete()
                     }
-                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.save") }.exceptionOrNull()?.message
+                    vaultWarning = runCatching { com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.save") }.exceptionOrNull()?.message
                     true
                 }
             }
@@ -5027,7 +5012,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     resolver.openOutputStream(destination, "wt")?.use { output ->
                         file.inputStream().buffered().use { it.copyTo(output) }
                     } ?: error(str(R.string.fm_protected))
-                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.export") }.exceptionOrNull()?.message
+                    vaultWarning = runCatching { com.jarves.mh.kage.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.export") }.exceptionOrNull()?.message
                     file.name
                 }
             }
@@ -5726,7 +5711,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun retryWithNextApiKey(event: RuntimeEvent.SessionFailed): Boolean {
         val current = _state.value
-        if (current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
+        if (current.agentKind == AgentKind.ANTIGRAVITY) return false
         if (!current.isRunning || current.activeSessionId != event.sessionId) return false
         if (!isApiKeyFailure(event.reason)) return false
         val request = activeRuntimeRequest ?: return false

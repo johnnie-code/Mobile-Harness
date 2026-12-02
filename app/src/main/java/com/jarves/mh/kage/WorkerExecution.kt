@@ -1,4 +1,4 @@
-package com.jarves.mh.pocketforge
+package com.jarves.mh.kage
 
 import com.jarves.mh.capabilities.CapabilityRegistry
 import kotlinx.coroutines.*

@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.jarves.mh.capabilities.AppCapabilities
 import com.jarves.mh.connections.WorkspaceRecords
 import com.jarves.mh.nex.NexStore
-import com.jarves.mh.pocketforge.PocketforgeSettings
+import com.jarves.mh.kage.KageSettings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -35,7 +35,7 @@ class HarnessEvents {
     }
 }
 class HarnessSessions(app: Application): AndroidViewModel(app) {
-    private val settings=PocketforgeSettings(app)
+    private val settings=KageSettings(app)
     private val api=CloudPcClient({settings.endpoint},{settings.token()})
     private val records=WorkspaceRecords.at(app.filesDir)
     val defaultChannel=settings.lastSessionId

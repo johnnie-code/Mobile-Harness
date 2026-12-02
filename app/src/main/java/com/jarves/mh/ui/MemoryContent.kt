@@ -4,7 +4,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
-import com.jarves.mh.pocketforge.PhoneProjectHost
+import com.jarves.mh.kage.PhoneProjectHost
 import android.app.Application
 import com.jarves.mh.capabilities.capability
 import kotlinx.coroutines.*

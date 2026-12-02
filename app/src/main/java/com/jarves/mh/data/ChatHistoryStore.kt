@@ -11,7 +11,7 @@ import java.time.temporal.ChronoUnit
 class ChatHistoryStore(context: Context, account: String = accountScope(context)) {
     companion object {
         private fun accountScope(context:Context):String=runCatching {
-            val settings=com.jarves.mh.pocketforge.PocketforgeSettings(context)
+            val settings=com.jarves.mh.kage.KageSettings(context)
             settings.endpoint.trimEnd('/')+":"+settings.token().orEmpty()
         }.getOrDefault("local")
     }

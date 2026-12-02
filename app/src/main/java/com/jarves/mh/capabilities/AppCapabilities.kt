@@ -4,7 +4,7 @@ import android.app.Application
 import com.jarves.mh.connections.*
 import com.jarves.mh.data.*
 import com.jarves.mh.nex.NexStore
-import com.jarves.mh.pocketforge.*
+import com.jarves.mh.kage.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,9 +34,12 @@ object AppCapabilities {
         }
         val promotionMutex=Mutex()
         NexCapabilities.install(r,nex)
-        val pcSettings=PocketforgeSettings(app)
-        val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
-        com.jarves.mh.cloudpc.CloudPcToolProvider(pc).install(r)
+        val pcSettings=KageSettings(app)
+        // Cloud PC tools need a configured Kage host; without one they stay uninstalled.
+        if (pcSettings.endpoint.isNotBlank()) {
+            val pc=com.jarves.mh.cloudpc.CloudPcClient({pcSettings.endpoint},{pcSettings.token()})
+            com.jarves.mh.cloudpc.CloudPcToolProvider(pc).install(r)
+        }
 
         op("nex.projects.promote","Promote idea using the existing code project registry", "id" to "string") { params -> withContext(NonCancellable) { promotionMutex.withLock {
             val idea=nex.get("projects",params.getString("id"))
@@ -51,7 +54,7 @@ object AppCapabilities {
         op("checkpoints.list","List tasks and saved checkpoints") { JSONArray(ledger.rows("tasks")) }
         listOf("pause","resume","cancel").forEach { action -> op("checkpoints.$action","Request task $action", "key" to "string", "projectId" to "string") {
             val task=ledger.rows("tasks").firstOrNull { t -> t.optString("key")==it.getString("key") && t.optString("project")==it.getString("projectId") } ?: throw NoSuchElementException("Checkpoint not in project")
-            check(PocketforgeWorkerService.isRunning.value && PocketforgeWorkerService.currentTask.value==task.getString("key")) { "Task is not active in the phone worker" }
+            check(ledger.isActive(task.getString("key"))) { "Task is not active" }
             if(action!="cancel") require(task.optString("operation") in setOf("terminal","git","build")) { "Only native process jobs support pause/resume" }
             project(it.getString("projectId")); ledger.control(task.getString("key"), when(action) { "resume" -> "run"; else -> action }); JSONObject().put("requested",action)
         } }

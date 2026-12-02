@@ -26,14 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.jarves.mh.pocketforge.PocketforgeSettings
+import com.jarves.mh.kage.KageSettings
 import com.jarves.mh.ui.theme.AppThemeMode
 
 val phoneBuiltIns = listOf(
     com.jarves.mh.model.AgentKind.CLAUDE_CODE,
     com.jarves.mh.model.AgentKind.ANTIGRAVITY,
     com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS,
-    com.jarves.mh.model.AgentKind.POCKETFORGE,
 )
 
 data class PhoneAgentRow(
@@ -45,7 +44,6 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     "claude-code" -> "✳" to Color(0xFFD99A7E)
     "antigravity" -> "AG" to Color(0xFF9CB4F6)
     "deepseek-harness" -> "DS" to Color(0xFF819DFF)
-    "pocketforge" -> "PF" to Color(0xFFB4A0E8)
     "pi" -> "π" to Color(0xFFF2BD76)
     "crush" -> ">_" to Color(0xFFEA91C4)
     "copilot" -> "GC" to Color(0xFFB4C9D4)
@@ -154,7 +152,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 
 @Composable fun AppWideSettings(state: AppUiState, model: MainViewModel) {
     val context=LocalContext.current
-    val settings=remember { PocketforgeSettings(context) }
+    val settings=remember { KageSettings(context) }
     val prefs=remember {context.getSharedPreferences("app-wide",0)}
     var endpoint by remember { mutableStateOf(settings.endpoint) }
     var token by remember { mutableStateOf("") }

@@ -75,7 +75,7 @@ import org.json.JSONObject
                 testResult[key]?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
             }
             Text("Tests call the real endpoint and report response bytes and latency. They do not prove a harness CLI consumed its injected configuration.",style=MaterialTheme.typography.bodySmall)
-            Text("PocketForge uses capability.list / capability.invoke through the authenticated phone worker. Its access follows worker start/stop and Accept new jobs, independently of this listener.",style=MaterialTheme.typography.bodySmall)
+            Text("Agents reach the same capability.list / capability.invoke over the app's own API on this device. Access follows the local API switch above.",style=MaterialTheme.typography.bodySmall)
             Text("DeepSeek and Antigravity receive mh tools / mh call on PATH, a stable instruction block and an ephemeral token environment variable for their existing shell tool.",style=MaterialTheme.typography.bodySmall)
             if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
         }

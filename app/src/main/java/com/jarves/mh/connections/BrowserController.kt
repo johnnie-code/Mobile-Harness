@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
-import com.jarves.mh.pocketforge.DeviceLedger
+import com.jarves.mh.kage.DeviceLedger
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference

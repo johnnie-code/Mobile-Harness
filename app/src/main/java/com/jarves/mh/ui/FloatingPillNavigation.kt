@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jarves.mh.pocketforge.DeviceHub
 
 data class PillDestination(val label: String, val icon: ImageVector)
 
@@ -59,7 +58,7 @@ fun DeviceDestination(title: String, section: String) {
     val snackbar = remember { SnackbarHostState() }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = { TopAppBar(title = { Text(title, style = MaterialTheme.typography.headlineMedium) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            DeviceHub(destination = section, snackbarHostState = snackbar)
+            Text("Kage serves this app's API from the phone. No external worker is connected.")
         }
     }
 }

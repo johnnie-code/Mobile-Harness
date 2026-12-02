@@ -303,7 +303,7 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
 }
 
 @Composable
-fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProjectHost.get(
+fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.kage.PhoneProjectHost.get(
     LocalContext.current.applicationContext as android.app.Application,
 )) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -1598,7 +1598,6 @@ private fun toolchainDownloadSummary(selected: Set<DevStack>, agent: AgentKind):
         when (agent) {
             AgentKind.CLAUDE_CODE -> CLAUDE_RUNTIME_DOWNLOAD_MB
             AgentKind.DEEPSEEK_HARNESS -> DSH_RUNTIME_DOWNLOAD_MB
-            AgentKind.POCKETFORGE -> 0
             AgentKind.ANTIGRAVITY -> AGY_RUNTIME_DOWNLOAD_MB
         } +
         (if (DevStack.PYTHON in selected) PYTHON_RUNTIME_DOWNLOAD_MB else 0) +
@@ -1688,13 +1687,11 @@ private fun AgentChoiceRow(
     val accent = when (agent) {
         AgentKind.CLAUDE_CODE -> Color(0xFFD97757)
         AgentKind.DEEPSEEK_HARNESS -> Color(0xFF4D6BFE)
-        AgentKind.POCKETFORGE -> PocketBlue
         AgentKind.ANTIGRAVITY -> Color(0xFF4285F4)
     }
     val mark = when (agent) {
         AgentKind.CLAUDE_CODE -> "CC"
         AgentKind.DEEPSEEK_HARNESS -> "DS"
-        AgentKind.POCKETFORGE -> "PF"
         AgentKind.ANTIGRAVITY -> "AG"
     }
     Row(

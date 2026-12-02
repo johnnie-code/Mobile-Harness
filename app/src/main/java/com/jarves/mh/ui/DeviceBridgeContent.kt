@@ -5,7 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.jarves.mh.connections.*
-import com.jarves.mh.pocketforge.PhoneProjectHost
+import com.jarves.mh.kage.PhoneProjectHost
 import org.json.JSONObject
 import com.jarves.mh.capabilities.capability
 
@@ -24,7 +24,6 @@ import com.jarves.mh.capabilities.capability
     OutlinedTextField(command,{command=it},label={Text("Remote shell command")})
     fun quote(value: String)="'"+value.replace("'","'\\''")+"'"
     fun native(cmd: String) {run {
-        check(!com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.value) {"Stop worker before bridge commands"}
         val project=model.state.value.activeProject ?: error("Open a native project")
         model.executePhoneProject(JSONObject().put("operation","terminal").put("projectId",project.id).put("command",cmd).put("timeoutMs",60000)).toString()
     }}

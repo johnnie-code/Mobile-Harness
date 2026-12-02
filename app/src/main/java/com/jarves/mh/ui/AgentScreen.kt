@@ -849,7 +849,6 @@ fun AgentScreen(
                                 val isInstalled = installedVersion != null
                                 val updateAvailable = state.agentUpdates.containsKey(agent)
                                 val shortTitle = when (agent) {
-                                    AgentKind.POCKETFORGE -> "PocketForge"
                                     AgentKind.ANTIGRAVITY -> "Antigravity"
                                     AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
                                     AgentKind.CLAUDE_CODE -> "Claude Code"
@@ -947,7 +946,6 @@ fun AgentScreen(
                             when (viewedAgent) {
                                 AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
                                 AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
-                                AgentKind.POCKETFORGE -> R.string.agent_title_pocketforge
                                 AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
                             },
                         )
@@ -990,13 +988,6 @@ fun AgentScreen(
             item {
                 if (!viewedAgentInstalled || viewedAgent != state.agentKind) {
                     // Installation/selection guidance is shown directly below the tabs.
-                } else if (state.agentKind == AgentKind.POCKETFORGE) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("PocketForge", style = MaterialTheme.typography.titleMedium)
-                        Text("Configure the server and admin token in the PocketForge tab, then start the phone worker. Send prompts in this project's usual Chat tab. The server must support native sessions; there is no cloud checkout fallback.")
-                        val phoneStatus by com.jarves.mh.pocketforge.PocketforgeWorkerService.workerStatus.collectAsState()
-                        Text(phoneStatus)
-                    }
                 } else if (state.agentKind == AgentKind.ANTIGRAVITY) {
                     AgentAntigravityCard(
                         state = state,

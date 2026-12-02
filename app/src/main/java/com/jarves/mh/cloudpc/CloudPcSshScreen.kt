@@ -14,8 +14,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jarves.mh.data.ApiKeyVault
-import com.jarves.mh.pocketforge.DeviceLedger
-import com.jarves.mh.pocketforge.PocketforgeSettings
+import com.jarves.mh.kage.DeviceLedger
+import com.jarves.mh.kage.KageSettings
 import com.jcraft.jsch.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 
 internal data class PcSshState(val connection: String="Disconnected",val output: String="",val keys: List<JSONObject> = emptyList(),val fingerprint: String="",val error: String="")
 internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
-    private val settings=PocketforgeSettings(app)
+    private val settings=KageSettings(app)
     private val api=CloudPcClient({settings.endpoint},{settings.token()})
     private val vault=ApiKeyVault(app)
     private val mutable=MutableStateFlow(PcSshState()); val state=mutable.asStateFlow()

@@ -114,7 +114,7 @@ import com.jarves.mh.ui.theme.AppLanguage
 import com.jarves.mh.ui.theme.AppThemeMode
 import kotlinx.coroutines.launch
 
-private enum class SettingsSection { CONNECTIONS, APPEARANCE, LANGUAGE, TOOLS, RUNTIME, POCKETFORGE, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
+private enum class SettingsSection { CONNECTIONS, APPEARANCE, LANGUAGE, TOOLS, RUNTIME, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -250,23 +250,6 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Choose and configure native agents from the Agents tab.", style = MaterialTheme.typography.bodyLarge)
                     Button(onClick = onOpenAgents) { Text("Open Agents") }
-                }
-            }
-            if (group == "Device & Worker") item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val running by com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.collectAsState()
-                    val workerStatus by com.jarves.mh.pocketforge.PocketforgeWorkerService.workerStatus.collectAsState()
-                    Text("Phone worker", style = MaterialTheme.typography.titleLarge)
-                    Text(workerStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = {
-                        val intent = Intent(context, com.jarves.mh.pocketforge.PocketforgeWorkerService::class.java)
-                        if (running) context.startService(intent.setAction(com.jarves.mh.pocketforge.PocketforgeWorkerService.STOP))
-                        else androidx.core.content.ContextCompat.startForegroundService(context, intent)
-                    }, enabled = running || com.jarves.mh.pocketforge.PocketforgeSettings(context).hasToken()) {
-                        Text(if (running) "Stop phone worker" else "Start phone worker")
-                    }
-                    Text("Worker credentials are managed under Connections → PocketForge.", style = MaterialTheme.typography.bodySmall)
-                    com.jarves.mh.pocketforge.DeviceHub(snackbarHostState = snackbar)
                 }
             }
             if (group == "Automation") item { ConnectionsContent(automationOnly = true, snackbarHostState = snackbar) }

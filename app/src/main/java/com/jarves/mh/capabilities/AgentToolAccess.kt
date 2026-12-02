@@ -45,8 +45,15 @@ object AgentToolAccess {
         }
         val script=java.io.File(rootfs,"usr/local/bin/mh")
         script.parentFile?.mkdirs()
-        context.assets.open("tools/mh").use { input -> script.outputStream().use { input.copyTo(it) } }
-        check(script.setExecutable(true,false)) { "Cannot install mh executable" }
+        val bytes=context.assets.open("tools/mh").use {it.readBytes()}
+        if(!script.isFile || !script.readBytes().contentEquals(bytes)) {
+            val pending=java.io.File.createTempFile("mh-install-",".pending",script.parentFile)
+            try {
+                pending.writeBytes(bytes)
+                check(pending.setExecutable(true,false)) { "Cannot prepare mh executable" }
+                check(pending.renameTo(script)) { "Cannot install mh executable" }
+            } finally {pending.delete()}
+        } else check(script.setExecutable(true,false)) { "Cannot install mh executable" }
         context.getSharedPreferences("capability-tools",0).edit().putString("status:$agent","mh installed; instructions injected · ${java.util.Date()}").apply()
         return null
     }

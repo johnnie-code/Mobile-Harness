@@ -89,7 +89,8 @@ class MimoRuntimeBridge(
     override fun selectModel(key: String) { preferences.edit().putString("model", key).apply() }
     override fun selectedModel(): String? = preferences.getString("model", null)
 
-    private suspend fun startServer(workspace: File, guestPath: String) {
+    private suspend fun startServer(workspace: File, guestPath: String, cancelable: Boolean=false) {
+        check(!cancelable || !stopped) {"Stopped by user"}
         check(installed()) { "Install MiMo Code from Agents before starting." }
         val key = secret().orEmpty()
         check(key.isNotBlank()) { "Sign in to MiMo Code with an Anthropic API key first." }
@@ -99,6 +100,7 @@ class MimoRuntimeBridge(
         val password = UUID.randomUUID().toString() + UUID.randomUUID().toString()
         val config = JSONObject().put("permission", "ask").put("autoupdate", false)
             .put("provider", JSONObject().put("anthropic", JSONObject().put("options", JSONObject().put("apiKey", "{env:ANTHROPIC_API_KEY}"))))
+        check(!cancelable || !stopped) {"Stopped by user"}
         server = installer.process(runtime.proot, runtime.rootfs, workspace,
             mapOf("ANTHROPIC_API_KEY" to key, "MIMOCODE_SERVER_PASSWORD" to password,
                 "MIMOCODE_SERVER_USERNAME" to "mimocode", "MIMOCODE_CONFIG_CONTENT" to config.toString()) + AgentToolAccess.environment(context,"mimo"),
@@ -108,6 +110,7 @@ class MimoRuntimeBridge(
         api = client
         withTimeout(90_000) {
             while (true) {
+                check(!cancelable || !stopped) {"Stopped by user"}
                 check(server?.isAlive == true) { "MiMo Code could not start on this phone. Retry from Agents." }
                 if (runCatching { client.health().optBoolean("healthy") }.getOrDefault(false)) break
                 delay(250)
@@ -125,6 +128,7 @@ class MimoRuntimeBridge(
         var before: Map<String,String>? = null
         bus.emit(RuntimeEvent.SessionStarted(id))
         try {
+            check(!stopped) {"Stopped by user"}
             if(execution.ownsForeground) ContextCompat.startForegroundService(context, Intent(context, RuntimeExecutionService::class.java)
                 .setAction(RuntimeExecutionService.ACTION_START).putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME, projectSlug))
             if(execution.ownsForeground) RuntimeTaskController.stopAction = { stopped = true; api?.cancel(); server?.destroy() }
@@ -132,7 +136,8 @@ class MimoRuntimeBridge(
             workspace = activeWorkspace
             checkpoints.createCheckpoint(projectId, activeWorkspace)
             before = checkpoints.snapshot(activeWorkspace)
-            startServer(activeWorkspace, "/workspace/$projectSlug")
+            startServer(activeWorkspace, "/workspace/$projectSlug", cancelable=true)
+            check(!stopped) {"Stopped by user"}
             val client = checkNotNull(api)
             val models = MimoModel.connected(client.providers())
             val selected = selectedModel()
@@ -143,7 +148,7 @@ class MimoRuntimeBridge(
             remoteSession = remote
             val history = if (previous == null) conversationHistory.recentWithinCharacterBudget(100_000)
                 .joinToString("\n") { (if (it.fromUser) "User: " else "Assistant: ") + it.text } else ""
-            val instructions = com.jarves.mh.instructions.AgentContextStore(context).prompt("mimo", projectId) + AgentToolAccess.prompt(context,"mimo")
+            val instructions = com.jarves.mh.instructions.AgentContextStore(context).prompt("mimo", execution.instructionProjectId ?: projectId) + AgentToolAccess.prompt(context,"mimo")
             MimoTurn(client).run(remote, id,
                 instructions + if (history.isBlank()) prompt else "Conversation so far:\n$history\n\nCurrent request:\n$prompt",
                 model, { stopped }) { mapped ->

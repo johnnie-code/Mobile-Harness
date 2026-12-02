@@ -1,0 +1,39 @@
+# Roadmap status — 1.0.25
+
+Conservative implemented count: **11 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
+
+| Item | Status | Evidence / remaining work |
+|---|---|---|
+| 1 | Done | Bottom-bar policy tests; Phase 1 starting-state audit. |
+| 2 | Done | Composer @ selection → removable plugin chip → granted plugin prompt prefix; existing production source and skills surface tests. |
+| 3 | Done | 7d9a054; repository sheet, branch/create and issue/PR prompts; repository-evidence. |
+| 4 | Done with accepted transport limit | Plugins list/detail/grants/import; starting-state audit. Streamable HTTP only; no Cloud PC forwarding. PocketForge grants disabled pending own auth identity. |
+| 5 | In progress | Existing code requires full command-palette audit. |
+| 6 | In progress | Existing attachments require camera/gallery audit. |
+| 7 | In progress | Voice/transcription behavior requires audit. |
+| 8 | Done | Mid-run queue in MainViewModel; starting-state audit. |
+| 9 | In progress | Stop/Steer exist; pause/continue/correction semantics require audit. |
+| 10 | In progress | Real MiMo once/deny; shared Claude permission gating and session grants remain. |
+| 11 | In progress | Editable planning checklist requires audit. |
+| 12 | In progress | File review exists; hunk comments remain. |
+| 13 | In progress | Context meter/compact behavior requires audit. |
+| 14 | In progress | History exists; complete inbox status behavior requires audit. |
+| 15 | In progress | Agent/model pickers exist; effort and runtime capability coverage require audit. |
+| 16 | Done | Expandable run timeline/terminal; starting-state audit. |
+| 17 | In progress | Foreground notifications exist; approve/answer/open actions remain. |
+| 18 | Done | Foreground runtime execution service; starting-state audit. |
+| 19 | In progress | Worktree foundation only; per-chat binding and PR action remain. |
+| 20 | In progress | Message fork behavior requires audit. |
+| 21 | Done | 7d9a054; branch switch/new and issue/PR prompts; repository-evidence. |
+| 22 | In progress | Fuzzy path autocomplete requires audit. |
+| 23 | In progress | Cloud PC health exists; full bridge/QR behavior requires audit. |
+| 24 | Done with accepted transport limit | Plugin detail and URL/JSON import; starting-state audit. Same limits as item 4. |
+| 25 | Done | aee7e27; themed fullscreen/hideable controls, named progress and actual-ready launch; 308 green tests, cloudpc-evidence. |
+| 26 | Done for app-owned phone skill library | a8624f1; import/browse/per-agent toggle in Settings, composer and chip; 311 green tests, skills-evidence. Vendor filesystem discovery/remote freebuff sync not claimed. |
+| 27 | In progress | 3d7fa2d real worktree/scoped execution foundation; coordinator/recovery validation underway. No parallel UI exposed yet. |
+| 28 | Deliberately deferred at accepted limits | c51e145 real MiMo bridge. Freebuff has no supported headless prompt/event protocol; genuine remote terminal retained. MiMo OAuth/custom providers and arbitrary question forms remain open. |
+| 29 | Not started | Phone OS call/SMS/accessibility/ADB/notification permission plumbing remains. |
+| 30 | In progress | Existing global editor/versioning/marker sync; complete every-agent/everywhere coverage remains. |
+| 31 | Not started | Full-authorization external API queued after original order. Render credential/relay option available; no relay deployed or parity claimed. |
+
+Required order: 1, 2, 3, 4, 25, 26, 27, 28, 29, 30, then 5–24, then 31. Accepted limits remain explicit; they do not count as full completion of item 28. Package/version/key stay fixed; no releases/tags/workflow edits/uploads.

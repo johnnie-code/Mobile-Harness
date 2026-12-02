@@ -7,6 +7,7 @@ data class GuestExecutionOptions(
     val taskId: String? = null,
     val additionalBindings: List<File> = emptyList(),
     val ownsForeground: Boolean = true,
+    val instructionProjectId: String? = null,
 ) {
     init {
         require(taskId==null || taskId.matches(Regex("[a-z0-9][a-z0-9-]{0,79}")))

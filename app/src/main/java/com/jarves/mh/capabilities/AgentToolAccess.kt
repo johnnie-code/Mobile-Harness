@@ -30,7 +30,7 @@ object AgentToolAccess {
             scopedToken(secret,agent).takeIf { transportEnabled(context,agent) && com.jarves.mh.connections.ApiAuth.accepts(header,it) }
         }
     }
-    fun prepare(context: Context, agent: String, rootfs: java.io.File): java.io.File? {
+    @Synchronized fun prepare(context: Context, agent: String, rootfs: java.io.File): java.io.File? {
         com.jarves.mh.instructions.AgentContextStore(context).prepareGlobalFiles(rootfs)
         if(!transportEnabled(context,agent)) return null
         if(agent=="claude") {

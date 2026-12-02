@@ -52,3 +52,14 @@ Validation: **308 tests, 0 failures, 0 errors, 0 skipped** (304 before). `testOn
 - `SkillContextSurfaceTest.kt`: per-agent toggle reaches the real next-turn prompt, another agent remains disabled, cross-entry count changes, composer accessibility/minimum targets and unavailable plugin semantics. Actual dialog windows are composited for fixture evidence.
 
 Validation: **311 tests, 0 failures, 0 errors, 0 skipped** (308 before). Debug assembly succeeded; com.jarves.mh / 1.0.25 / 25 and required signer verified. Reviewed dark skill sheet, light composer, full agent picker and Settings skill/import fixture. Evidence: `docs/releases/1.0.25/skills-evidence/` plus updated existing screenshots. APK remains local. This is the app-owned Markdown skill library for phone chat agents; it does not claim vendor skill filesystem discovery or remote Freebuff context synchronization (item 30 plumbing). No real-device or model acceptance claimed.
+
+## Item 27 — worktree foundation (item remains incomplete)
+
+- `WorktreeActions.kt`: real argument-array Git worktrees anchored to a clean, unchanged source revision/branch; controlled run/task paths; explicit task commit and uncommitted merge preparation; merge finish/abort retain conflict files and refuse unexpected branches. No force/reset, implicit source commit, push or automatic cleanup.
+- `GuestExecutionOptions.kt`: per-task log identities, coordinator-owned foreground option and exact absolute-path Git metadata mounts, including linked source worktrees.
+- `RuntimeInstaller.kt`: optional validated same-path mounts keep .git metadata pointers accessible from the guest; existing launch defaults are preserved. Mount destinations cannot escape the guest filesystem.
+- `MimoRuntimeBridge.kt`: accepts the shared execution options; scoped launches use unique logs and can delegate notification/stop ownership to a coordinator. Normal phone runs retain their foreground lifecycle.
+- `AgentToolAccess.kt`: serializes managed file preparation across runtime instances.
+- `WorktreeActionsTest.kt`, `GuestExecutionOptionsTest.kt`: actual host Git worktrees with simultaneous writers, guarded commits, merge/abort/conflict retention, changed/dirty source refusal, linked Git metadata and invalid path/log identifiers. Initial validation found two leading-hyphen checks too permissive; corrected before this commit.
+
+Validation: **320 tests, 0 failures, 0 errors, 0 skipped** (311 before), debug assembly passed, required package/version/signer verified. Evidence: `docs/releases/1.0.25/worktree-foundation-evidence/`. APK remains local. **No parallel-agent UI is exposed by this foundation.** The coordinator, durable board/report-up/merge controls and dedicated foreground owner still need implementation before item 27 can be complete. Android PRoot worktree mounts and real parallel inference have not been verified on a device.

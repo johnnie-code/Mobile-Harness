@@ -21,10 +21,11 @@ class MimoRuntimeBridge(
     review: RuntimeBridge,
     private val conversation: (String) -> String?,
     private val saveConversation: (String, String) -> Unit,
+    private val execution: GuestExecutionOptions = GuestExecutionOptions(),
 ) : RuntimeBridge by review, PhoneAgentRuntime {
     override val capabilities = setOf(AgentCapability.API_KEY, AgentCapability.MODEL_PICKER, AgentCapability.RESUME, AgentCapability.INTERACTIVE_APPROVALS)
     override val supportsSetupCancellation = true
-    override val diagnosticsFiles = listOf("install-mimo.log", "mimo-version.log", "mimo-server.log")
+    override val diagnosticsFiles = listOf("install-mimo.log", "mimo-version.log", execution.logName("mimo-server.log"))
     private val installer = RuntimeInstaller(context)
     private val checkpoints = WorkspaceCheckpoints(context.filesDir, context)
     private val bus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
@@ -102,7 +103,7 @@ class MimoRuntimeBridge(
             mapOf("ANTHROPIC_API_KEY" to key, "MIMOCODE_SERVER_PASSWORD" to password,
                 "MIMOCODE_SERVER_USERNAME" to "mimocode", "MIMOCODE_CONFIG_CONTENT" to config.toString()) + AgentToolAccess.environment(context,"mimo"),
             listOf(EXECUTABLE, "serve", "--hostname", "127.0.0.1", "--port", port.toString()),
-            guestWorkspacePath = guestPath, outputFile = File(context.cacheDir, "mimo-server.log"), emulateHardLinks = false, pseudoTerminal = true, detachedSession = true)
+            guestWorkspacePath = guestPath, outputFile = File(context.cacheDir, execution.logName("mimo-server.log")), emulateHardLinks = false, pseudoTerminal = true, detachedSession = true, additionalBindings = execution.additionalBindings)
         val client = MimoApi("http://127.0.0.1:$port/", password)
         api = client
         withTimeout(90_000) {
@@ -124,9 +125,9 @@ class MimoRuntimeBridge(
         var before: Map<String,String>? = null
         bus.emit(RuntimeEvent.SessionStarted(id))
         try {
-            ContextCompat.startForegroundService(context, Intent(context, RuntimeExecutionService::class.java)
+            if(execution.ownsForeground) ContextCompat.startForegroundService(context, Intent(context, RuntimeExecutionService::class.java)
                 .setAction(RuntimeExecutionService.ACTION_START).putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME, projectSlug))
-            RuntimeTaskController.stopAction = { stopped = true; api?.cancel(); server?.destroy() }
+            if(execution.ownsForeground) RuntimeTaskController.stopAction = { stopped = true; api?.cancel(); server?.destroy() }
             val activeWorkspace = checkpoints.ensureWorkspace(projectId)
             workspace = activeWorkspace
             checkpoints.createCheckpoint(projectId, activeWorkspace)
@@ -173,8 +174,8 @@ class MimoRuntimeBridge(
                 }
                 bus.emit(if (completed) RuntimeEvent.SessionCompleted(id) else RuntimeEvent.SessionFailed(id, failure ?: "Stopped by user"))
             }
-            localSession = null; approvals.clear(); RuntimeTaskController.stopAction = null
-            runCatching { context.startService(Intent(context, RuntimeExecutionService::class.java).setAction(
+            localSession = null; approvals.clear(); if(execution.ownsForeground) RuntimeTaskController.stopAction = null
+            if(execution.ownsForeground) runCatching { context.startService(Intent(context, RuntimeExecutionService::class.java).setAction(
                 if (stopped) RuntimeExecutionService.ACTION_CANCELLED else if (completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)) }
         }
         id

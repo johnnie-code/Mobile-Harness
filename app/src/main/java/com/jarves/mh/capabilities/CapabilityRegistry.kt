@@ -64,6 +64,7 @@ class CapabilityRegistry {
 class McpEndpoint(private val registry: CapabilityRegistry, private val secret: () -> String?) {
     var authorize: (String)->Boolean = {true}
     var caller: String? = null
+    var callerSession: String? = null
     suspend fun handle(auth: String?, body: String): Pair<Int,JSONObject> {
         val token=secret()
         if(token.isNullOrBlank() || auth==null || !java.security.MessageDigest.isEqual(auth.toByteArray(), "Bearer $token".toByteArray()))
@@ -80,7 +81,7 @@ class McpEndpoint(private val registry: CapabilityRegistry, private val secret: 
                 "tools/call" -> {
                     val p=request.getJSONObject("params")
                     check(authorize(p.getString("name"))) {"Tool is not enabled for this agent"}
-                    val output=kotlinx.coroutines.withContext(com.jarves.mh.plugins.CapabilityCaller(caller)) {registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())}
+                    val output=kotlinx.coroutines.withContext(com.jarves.mh.plugins.CapabilityCaller(caller,callerSession)) {registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())}
                     val image=output.optJSONObject("result")?.takeIf { output.getBoolean("ok") && it.optString("mime_type")=="image/png" }
                     val textOutput=if(image==null) output else JSONObject(output.toString()).apply { getJSONObject("result").remove("data") }
                     val content=JSONArray().put(JSONObject().put("type","text").put("text",textOutput.toString()))

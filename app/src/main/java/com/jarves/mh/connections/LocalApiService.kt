@@ -65,6 +65,7 @@ class LocalApiService: Service() {
                 val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { toolToken }
                 val agent=com.jarves.mh.capabilities.AgentToolAccess.caller(this,headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))
                 endpoint.caller=agent
+                endpoint.callerSession=com.jarves.mh.capabilities.AgentToolSessions.resolve(headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN).orEmpty())?.id
                 if(agent!=null) endpoint.authorize={name -> name.startsWith("plugins.") || com.jarves.mh.capabilities.AgentToolAccess.enabled(this,agent)}
                 val output=kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { endpoint.handle(headers["authorization"],String(bytes,Charsets.UTF_8)) }
                 if(JSONObject(String(bytes,Charsets.UTF_8)).optString("method")=="notifications/initialized") {

@@ -198,6 +198,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     if(page.isNotBlank()) {
         androidx.activity.compose.BackHandler {page=""}
         when(page) {
+            "phone" -> PhoneControlScreen {page=""}
             "instructions" -> OwnerInstructionsScreen {page=""}
             "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
             "plugins" -> PluginsScreen(nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
@@ -233,6 +234,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         } }
         item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
             KageListItem("Skills","Browse, import and enable per agent",onClick={page="skills"})
+            KageListItem("Phone control","Android actions · agent consent and audit log",onClick={page="phone"})
             KageListItem("Owner instructions","Global AGENTS.md and USER.md · version history",onClick={page="instructions"})
             KageListItem("Plugins","MCP servers · tools and permissions per agent",onClick={page="plugins"})
             KageListItem("All settings","Connections, automation, backup, runtime, language and diagnostics",onClick={page="advanced"})

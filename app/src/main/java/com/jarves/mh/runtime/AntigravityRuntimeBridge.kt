@@ -333,6 +333,7 @@ class AntigravityRuntimeBridge(
             return@withContext sessionId
         }
 
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         runCatching {
             RuntimeTaskController.stopAction = {
                 userStopRequested = true
@@ -345,12 +346,13 @@ class AntigravityRuntimeBridge(
             checkpoints.createCheckpoint(projectId, workspace)
             val before = checkpoints.snapshot(workspace)
             com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"antigravity",installed.rootfs)
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"antigravity")
             val command = antigravityCommand(model(), effort(), conversationId(projectId))
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity"),
+                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
                 command,
                 guestWorkspacePath = "/workspace/$projectSlug",
                 emulateHardLinks = false,
@@ -487,6 +489,7 @@ class AntigravityRuntimeBridge(
             if (userStopRequested) cancelForegroundRuntime()
             else finishForegroundRuntime(false, projectSlug, message)
         }
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
         activeProcess = null
         activeSessionId = null
         activeProjectSlug = ""

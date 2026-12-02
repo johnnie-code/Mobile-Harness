@@ -113,6 +113,7 @@ object AppCapabilities {
             val target=it.getString("target"); require(target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"))
             native(it,"terminal",JSONObject().put("command",if(action=="adb") "adb -s ${quote(target)} shell ${quote(it.getString("command"))}" else "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- ${quote(target)} ${quote(it.getString("command"))}"))
         } }
+        com.jarves.mh.phone.PhoneCapabilities.install(r,app)
         op("channels.send","Send a message through configured channel", "connectionId" to "string", "text" to "string") { ChannelGateway.send(connection(it),vault,it.getString("text")) }
         op("worker.capabilities","List this phone's available tools") { r.refreshTools(); r.tools() }
         op("worker.accept_jobs","Read or set whether worker accepts new jobs", "enabled?" to "boolean") { if(it.has("enabled")) ledger.accepting(it.getBoolean("enabled")); JSONObject().put("accepting",ledger.accepting()) }

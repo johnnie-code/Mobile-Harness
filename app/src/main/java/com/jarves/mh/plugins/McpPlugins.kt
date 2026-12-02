@@ -14,7 +14,7 @@ import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
-class CapabilityCaller(val agent: String?) : AbstractCoroutineContextElement(Key) {
+class CapabilityCaller(val agent: String?, val session: String? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<CapabilityCaller>
 }
 

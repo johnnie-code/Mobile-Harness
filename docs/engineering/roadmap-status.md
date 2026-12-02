@@ -1,6 +1,6 @@
 # Roadmap status — 1.0.25
 
-Conservative implemented count: **12 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
+Conservative implemented count: **13 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
 
 | Item | Status | Evidence / remaining work |
 |---|---|---|
@@ -32,7 +32,7 @@ Conservative implemented count: **12 / 31**. “Done” means code plus reposito
 | 26 | Done for app-owned phone skill library | a8624f1; import/browse/per-agent toggle in Settings, composer and chip; 311 green tests, skills-evidence. Vendor filesystem discovery/remote freebuff sync not claimed. |
 | 27 | Done for MiMo parallel tasks | Production foreground coordinator, separate worktrees, durable board, scoped permissions, report-up and explicit review/commit/merge recovery; 340 green tests and real x64/ARM64 two-server protocol smoke. No device/live-model acceptance or automatic model synthesis claimed. |
 | 28 | Deliberately deferred at accepted limits | c51e145 real MiMo bridge. Freebuff has no supported headless prompt/event protocol; genuine remote terminal retained. MiMo OAuth/custom providers and arbitrary question forms remain open. |
-| 29 | Not started | Phone OS call/SMS/accessibility/ADB/notification permission plumbing remains. |
+| 29 | Done with platform limits; device acceptance open | Real call/SMS fallbacks, user-enabled Accessibility/notification services, once/session/always grants and audit, pinned native Wi-Fi ADB on ARM64 Android12L+. 354 green host tests; phone-control-evidence. Actual phone permissions/actions/pairing remain unverified. |
 | 30 | In progress | Existing global editor/versioning/marker sync; complete every-agent/everywhere coverage remains. |
 | 31 | Not started | Full-authorization external API queued after original order. Render credential/relay option available; no relay deployed or parity claimed. |
 

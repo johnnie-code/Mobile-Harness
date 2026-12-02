@@ -38,6 +38,8 @@ internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 @Composable
 internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState:LazyListState,initialDestination:String="Chat",initialDrawerOpen:Boolean=false,restoreLastChat:Boolean=true,workspace:@Composable () ->Unit) {
     val context=LocalContext.current
+    val phoneConsents by remember {com.jarves.mh.phone.PhoneControlGate.get(context)}.pending.collectAsState()
+    PhoneConsentOverlay()
     val prefs=remember {AppPreferences(context)}
     val store=remember {ChatHistoryStore(context)}
     var revision by remember {mutableIntStateOf(0)}
@@ -163,7 +165,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
+                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || phoneConsents.isNotEmpty() || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
                     Surface(color=MaterialTheme.colorScheme.background,tonalElevation=2.dp) {
                         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1f),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {

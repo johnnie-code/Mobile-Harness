@@ -122,6 +122,7 @@ class ClaudeRuntimeBridge(
             return@withContext sessionId
         }
 
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         var appToolConfig: File? = null
         var formatGateway: LocalFormatGateway? = null
         var openRouterGateway: OpenRouterRoutingGateway? = null
@@ -183,11 +184,12 @@ class ClaudeRuntimeBridge(
                 add("25")
             }
             Log.d("ClaudeBridge", "Launching command: $command")
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"claude")
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude"),
+                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
                 command,
                 guestWorkspacePath = guestWorkspacePath,
             )
@@ -281,6 +283,7 @@ class ClaudeRuntimeBridge(
                 )
             }
         }
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
         appToolConfig?.delete()
         formatGateway?.close()
         openRouterGateway?.close()

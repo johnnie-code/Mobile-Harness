@@ -93,6 +93,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     override val events=bus.asSharedFlow()
     @Volatile private var process: Process?=null
     @Volatile private var stopped=false
+    private var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
     override fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
     override fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
     override suspend fun install(progress: (PhoneAgentProgress)->Unit)=withContext(Dispatchers.IO) {
@@ -125,7 +126,8 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             val history=conversationHistory.recentWithinCharacterBudget(100_000).joinToString("\n") { (if(it.fromUser) "User: " else "Assistant: ")+it.text }
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
-            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id),cli.command(fullPrompt),log)
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,cli.id)
+            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt),log)
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             val decoder=PhoneCliOutputDecoder(cli.id,id)
             RandomAccessFile(log,"r").use { output ->
@@ -158,6 +160,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) { bus.emit(RuntimeEvent.SessionFailed(id,e.message ?: "${cli.name} failed")) }
         finally {
+            toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)};toolLease=null
             process?.let { if(it.isAlive) it.destroyForcibly() }; process=null; log?.delete(); RuntimeTaskController.stopAction=null
             runCatching { context.startService(Intent(context,RuntimeExecutionService::class.java).setAction(if(stopped) RuntimeExecutionService.ACTION_CANCELLED else if(completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)) }
         }
@@ -165,6 +168,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     }
     private fun redact(text: String,key: String): String {
         var safe=if(key.isNotBlank()) text.replace(key,"[redacted]") else text
+        toolLease?.token?.let {safe=safe.replace(it,"[redacted]")}
         AgentToolAccess.environment(context,cli.id).values.forEach { if(it.isNotBlank()) safe=safe.replace(it,"[redacted]") }
         return safe
     }

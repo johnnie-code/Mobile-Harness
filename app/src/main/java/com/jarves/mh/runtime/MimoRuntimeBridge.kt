@@ -89,6 +89,7 @@ class MimoRuntimeBridge(
     override fun selectModel(key: String) { preferences.edit().putString("model", key).apply() }
     override fun selectedModel(): String? = preferences.getString("model", null)
 
+    private var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
     private suspend fun startServer(workspace: File, guestPath: String, cancelable: Boolean=false) {
         check(!cancelable || !stopped) {"Stopped by user"}
         check(installed()) { "Install MiMo Code from Agents before starting." }
@@ -101,9 +102,10 @@ class MimoRuntimeBridge(
         val config = JSONObject().put("permission", "ask").put("autoupdate", false)
             .put("provider", JSONObject().put("anthropic", JSONObject().put("options", JSONObject().put("apiKey", "{env:ANTHROPIC_API_KEY}"))))
         check(!cancelable || !stopped) {"Stopped by user"}
+        toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"mimo")
         server = installer.process(runtime.proot, runtime.rootfs, workspace,
             mapOf("ANTHROPIC_API_KEY" to key, "MIMOCODE_SERVER_PASSWORD" to password,
-                "MIMOCODE_SERVER_USERNAME" to "mimocode", "MIMOCODE_CONFIG_CONTENT" to config.toString()) + AgentToolAccess.environment(context,"mimo"),
+                "MIMOCODE_SERVER_USERNAME" to "mimocode", "MIMOCODE_CONFIG_CONTENT" to config.toString()) + AgentToolAccess.environment(context,"mimo") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
             listOf(EXECUTABLE, "serve", "--hostname", "127.0.0.1", "--port", port.toString()),
             guestWorkspacePath = guestPath, outputFile = File(context.cacheDir, execution.logName("mimo-server.log")), emulateHardLinks = false, pseudoTerminal = true, detachedSession = true, additionalBindings = execution.additionalBindings)
         val client = MimoApi("http://127.0.0.1:$port/", password)
@@ -207,6 +209,7 @@ class MimoRuntimeBridge(
         Unit
     }
     private fun closeServer() {
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)};toolLease=null
         api?.cancel(); api = null; remoteSession = null
         server?.let { it.destroy(); if (it.isAlive) it.destroyForcibly() }; server = null
     }

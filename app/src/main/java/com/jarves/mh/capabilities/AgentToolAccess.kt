@@ -11,8 +11,10 @@ object AgentToolAccess {
     fun transportEnabled(context: Context,agent: String)=enabled(context,agent) || com.jarves.mh.plugins.McpPluginStore(context).anyEnabled(agent)
     fun caller(context: Context,header: String?,secret: String?): String? {
         if(secret.isNullOrBlank()) return null
+        AgentToolSessions.resolve(header,secret)?.takeIf {transportEnabled(context,it.agent)}?.let {return it.agent}
         return harnesses.firstOrNull {transportEnabled(context,it) && com.jarves.mh.connections.ApiAuth.accepts(header,scopedToken(secret,it))}
     }
+    internal fun openSession(context: Context,agent: String)=AgentToolSessions.open(agent,ApiKeyVault(context).get(TOKEN).orEmpty())
     fun environment(context: Context, agent: String): Map<String,String> = if(transportEnabled(context,agent))
         ApiKeyVault(context).get(TOKEN)?.let { mapOf("MH_TOOLS_TOKEN" to scopedToken(it,agent)) } ?: emptyMap() else emptyMap()
     val harnesses = listOf("claude","antigravity","deepseek") + com.jarves.mh.runtime.PhoneAgents.all.map { it.id }
@@ -25,6 +27,7 @@ object AgentToolAccess {
     /** Revoking the per-harness switch invalidates tokens already held by running children. */
     fun authorizedToken(context: Context, header: String?, secret: String?): String? {
         if(secret.isNullOrBlank()) return null
+        AgentToolSessions.resolve(header,secret)?.takeIf {transportEnabled(context,it.agent)}?.let {return it.token}
         if(com.jarves.mh.connections.ApiAuth.accepts(header,secret)) return secret
         return harnesses.firstNotNullOfOrNull { agent ->
             scopedToken(secret,agent).takeIf { transportEnabled(context,agent) && com.jarves.mh.connections.ApiAuth.accepts(header,it) }

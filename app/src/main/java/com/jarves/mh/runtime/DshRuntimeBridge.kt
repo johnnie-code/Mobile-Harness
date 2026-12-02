@@ -86,6 +86,7 @@ class DshRuntimeBridge(
             return@withContext sessionId
         }
 
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         var openRouterGateway: OpenRouterRoutingGateway? = null
         runCatching {
             RuntimeTaskController.stopAction = {
@@ -126,7 +127,9 @@ class DshRuntimeBridge(
                 "DSH_PERMISSION_MODE" to "danger-full-access",
                 route.keyEnv to secret,
             )
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"deepseek")
             environment.putAll(com.jarves.mh.capabilities.AgentToolAccess.environment(context,"deepseek"))
+            environment["MH_TOOLS_TOKEN"]=checkNotNull(toolLease).token
             if (route.keyEnv != FALLBACK_KEY_ENV) environment.remove(FALLBACK_KEY_ENV)
 
             val guestWorkspacePath = "/workspace/$projectSlug"
@@ -195,6 +198,7 @@ class DshRuntimeBridge(
             }
         }
         openRouterGateway?.close()
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
         activeProcess = null
         activeSessionId = null
         RuntimeTaskController.stopAction = null

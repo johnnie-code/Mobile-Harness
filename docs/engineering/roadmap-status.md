@@ -14,7 +14,7 @@ Conservative implemented count: **16 / 31**. “Done” means code plus reposito
 | 8 | Done | Mid-run queue in MainViewModel; starting-state audit. |
 | 9 | Partial with explicit protocol limit | Stop, queue/Steer correction and native local-worker pause/continue for Claude/Dsh/Antigravity/PhoneCli. MiMo has no safe pause API; remote inference/billing/timeouts are never claimed paused. Native Android signaling acceptance remains open. |
 | 10 | Partial across adapters | Claude tagged hook/mailbox and MiMo real server once/reject, serialized inline once/run/deny cards and explicit grant scopes. Antigravity/Dsh/generic CLI headless modes lack approval channels; pinned Claude/Android acceptance remains open. See runtime-permissions.md. |
-| 11 | In progress | Editable planning checklist requires audit. |
+| 11 | Partial with explicit enforcement limit | Saved per-chat editable checklist, Markdown import, manual checkmarks, explicit save/approve/revoke and per-turn context. App-owned draft instructions are not native read-only enforcement; unsupported write-gate protocols remain open. |
 | 12 | In progress | File review exists; hunk comments remain. |
 | 13 | In progress | Context meter/compact behavior requires audit. |
 | 14 | In progress | History exists; complete inbox status behavior requires audit. |

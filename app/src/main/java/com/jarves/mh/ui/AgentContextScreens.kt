@@ -127,6 +127,7 @@ private fun java.io.Reader.readTextBounded(): String {
     FlowRow(Modifier.fillMaxWidth().padding(horizontal=KageSpace.sm),horizontalArrangement=Arrangement.spacedBy(KageSpace.sm),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
         TextButton(onClick={panel="plugins"},modifier=Modifier.heightIn(min=KageSize.control).semantics {contentDescription="Add plugin context"}) {Text("@")}
         if(commands!=null) TextButton(onClick=commands,modifier=Modifier.heightIn(min=KageSize.control).semantics {contentDescription="Prompt shortcuts"}) {Text("/")}
+        ChatPlanAction(project.orEmpty(),LocalKageNavigation.current.chatKey)
         AgentSkillsAction(agent,project)
         voice?.invoke()
         if(selectedPlugin!=null) InputChip(modifier=Modifier.heightIn(min=KageSize.control),selected=true,onClick={selectPlugin(null)},label={Text((external.firstOrNull {it.id==selectedPlugin}?.name ?: "App tools")+" ×")})

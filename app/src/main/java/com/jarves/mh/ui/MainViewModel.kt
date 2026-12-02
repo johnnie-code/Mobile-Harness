@@ -5493,6 +5493,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startPrompt(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        val planContext = runCatching {
+            com.jarves.mh.plans.ChatPlanStore(getApplication<Application>()).load(project.id, state.value.activeChatId.orEmpty()).prompt()
+        }.getOrElse {
+            _state.update { it.copy(toastMessage = "Couldn’t read this chat’s plan. Open Plan and retry loading before sending.") }
+            return
+        }
         // requestText is sent to the agent, so it stays English; the chat title is user-facing.
         val requestText = prompt.trim().ifBlank { "Please review the attached files." }
         updateActiveChatTitle(prompt.trim().ifBlank { str(R.string.md_chat_title_attachments) })
@@ -5521,7 +5527,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val instructionContext = instructionStore.prompt(instructionAgent, project.id)
         val instructionSources = instructionStore.sources(instructionAgent, project.id)
         if (instructionSources.isNotEmpty()) _state.update { it.copy(liveProcess = it.liveProcess + instructionSources.map { (source, _) -> ActivityItem("Instructions", source, true) }) }
-        val runtimePrompt = instructionContext + if (attachments.isEmpty()) requestText else buildString {
+        val runtimePrompt = instructionContext + planContext + if (attachments.isEmpty()) requestText else buildString {
             appendLine(requestText)
             appendLine()
             appendLine("<attached_files>")

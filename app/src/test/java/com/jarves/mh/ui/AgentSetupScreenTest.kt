@@ -28,6 +28,16 @@ class AgentSetupScreenTest {
             file.parentFile.mkdirs();file.outputStream().use {bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         }
     }
+    @Test fun keylessAgentShowsReadyAndSavesWithoutCredential() {
+        var saved=false
+        val keyless=agentSetupSchema("free-code","Free-code","Free.ai coding tasks",requiresKey=false)
+        compose.setContent {MaterialTheme {AgentSetupForm(keyless,emptyMap(),onChange={_,_->},onBack={},onSave={saved=true})}}
+        compose.onNodeWithText("Ready").assertExists()
+        compose.onNodeWithText("No account credentials are required. Save to prepare this agent's runtime.").assertExists()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        compose.onNodeWithText("Save and use agent").assertIsEnabled().performClick()
+        assertTrue(saved)
+    }
     @Test fun emptyAndPartialSetupCannotSave() {
         compose.setContent { renderedView=androidx.compose.ui.platform.LocalView.current; MaterialTheme {AgentSetupForm(schema,mapOf("model" to "claude-sonnet-4-6"),onChange={_,_->},onBack={},onSave={fail("Invalid config saved")})} }
         compose.onNodeWithText("Save and use agent").assertIsNotEnabled()

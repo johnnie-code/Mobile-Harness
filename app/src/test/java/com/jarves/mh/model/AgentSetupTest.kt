@@ -15,6 +15,24 @@ class AgentSetupTest {
         }
         AgentKind.entries.forEach {kind -> assertTrue(agentSetupSchema(kind.stableId,kind.title,kind.subtitle).errors(emptyMap()).isNotEmpty())}
     }
+    @Test fun freeCodeNeedsNeitherCredentialNorModel() {
+        val agent=PhoneClis.all.single {it.id=="free-code"}
+        val schema=agentSetupSchema(agent.id,agent.name,agent.description,agent.loginLabel,agent.requiresKey)
+        assertTrue(schema.fields.isEmpty())
+        assertEquals("Ready",schema.status(emptyMap()))
+        assertFalse(agent.environment("").keys.any {it.endsWith("API_KEY") || it.endsWith("TOKEN")})
+        assertTrue(agent.command("hello").contains("hello"))
+    }
+    @Test fun customProviderAllowsKeylessServerButHostedProvidersRequireKeys() {
+        listOf("claude-code","deepseek-harness","pocketforge").forEach {id ->
+            val custom=agentSetupSchema(id,id,"",provider=ProviderKind.CUSTOM)
+            val values=mapOf("provider" to "CUSTOM","url" to "http://127.0.0.1:8080","model" to "local-model","protocol" to "anthropic-messages")
+            assertTrue(custom.errors(values).isEmpty())
+            assertFalse(custom.fields.single {it.id=="secret"}.required)
+            val hosted=agentSetupSchema(id,id,"",provider=ProviderKind.ANTHROPIC)
+            assertEquals("API key or subscription token is required",hosted.errors(values+("provider" to "ANTHROPIC"))["secret"])
+        }
+    }
     @Test fun keyAloneNeverMakesAnInvalidProviderReady() {
         val schema=agentSetupSchema("deepseek-harness","DeepSeek","")
         val partial=mapOf("secret" to "saved-key")

@@ -87,7 +87,7 @@ internal fun AgentSetupForm(schema: AgentSetupSchema, values: Map<String,String>
             }
             Surface(shape=MaterialTheme.shapes.medium,color=if(errors.isEmpty()) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(if(errors.isEmpty()) "Configuration complete" else "Needs setup · ${errors.size} ${if(errors.size==1) "item" else "items"}",style=MaterialTheme.typography.titleMedium)
+                    Text(if(errors.isEmpty()) if(schema.fields.isEmpty()) "Ready" else "Configuration complete" else "Needs setup · ${errors.size} ${if(errors.size==1) "item" else "items"}",style=MaterialTheme.typography.titleMedium)
                     Text(if(errors.isEmpty()) "Save to select this agent and check its runtime." else schema.fields.filter {it.id in errors}.joinToString("\n") {errors.getValue(it.id)},style=MaterialTheme.typography.bodyMedium)
                 }
             }

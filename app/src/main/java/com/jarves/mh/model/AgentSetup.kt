@@ -33,7 +33,7 @@ fun agentSetupSchema(id: String, name: String, description: String, loginLabel: 
         kind!=null -> listOf(
             SetupField("provider","Provider","Choose the account that supplies this agent's model.",SetupFieldType.SELECT,options=providersForAgent(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind).map {it.name}),
             SetupField("url","API URL","Your provider's endpoint. Local servers may use HTTP.",SetupFieldType.URL),
-            SetupField("secret","API key or subscription token","Stored encrypted on this phone. Leave the saved value to keep it.",SetupFieldType.SECRET),
+            SetupField("secret","API key or subscription token",if(provider==ProviderKind.CUSTOM) "Optional for servers without authentication. Enter a key if your server requires one." else "Stored encrypted on this phone. Leave the saved value to keep it.",SetupFieldType.SECRET, required=provider!=ProviderKind.CUSTOM),
             SetupField("model","Model","Use a model ID available to your provider account.",section="Model"),
         ) + if(kind==AgentKind.DEEPSEEK_HARNESS) listOf(SetupField("protocol","API protocol","Must match the endpoint's API format.",SetupFieldType.SELECT,options=listOf("anthropic-messages","openai-completions","openai-responses"))) else emptyList()
         requiresKey -> listOf(SetupField("secret",loginLabel,"Use your own account credential for $name. Stored encrypted for this agent only.",SetupFieldType.SECRET))

@@ -2503,7 +2503,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val builtins=phoneBuiltIns
         return (builtins.map { kind ->
             val ready=if(kind==AgentKind.ANTIGRAVITY) state.antigravityAuth.status==AntigravityAuthStatus.SIGNED_IN
-                else !vault.get(preferences.loadProvider(vault,if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind).kind.name).isNullOrBlank()
+                else agentSetupSchema(kind.stableId).errors(agentSetupValues(kind.stableId)).isEmpty()
             PhoneAgentRow(kind.stableId,if(kind==AgentKind.ANTIGRAVITY) "Antigravity" else if(kind==AgentKind.DEEPSEEK_HARNESS) "DeepSeek" else kind.title,
                 if(kind==AgentKind.POCKETFORGE) "Phone workflow powered by Claude Code" else when(kind) {
                     AgentKind.CLAUDE_CODE -> "Claude coding sessions in your phone workspace"
@@ -2551,9 +2551,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 val kind=AgentKind.fromStored(id).let {if(it==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else it}
                 val provider=ProviderKind.valueOf(values.getValue("provider"))
-                val profile=ProviderProfile(provider).copy(baseUrl=values.getValue("url").trim(),model=values.getValue("model").trim(),dshApi=values["protocol"] ?: com.jarves.mh.model.defaultDshApiForProvider(provider),hasSecret=true)
-                vault.putConfirmed(provider.name,values.getValue("secret").trim())
-                check(vault.get(provider.name)==values.getValue("secret").trim()) {"Could not save credential"}
+                val profile=ProviderProfile(provider).copy(baseUrl=values.getValue("url").trim(),model=values.getValue("model").trim(),dshApi=values["protocol"] ?: com.jarves.mh.model.defaultDshApiForProvider(provider),hasSecret=!values["secret"].isNullOrBlank())
+                val secret=values["secret"].orEmpty().trim()
+                if(secret.isNotBlank()) {
+                    vault.putConfirmed(provider.name,secret)
+                    check(vault.get(provider.name)==secret) {"Could not save credential"}
+                }
                 preferences.saveProvider(profile,kind,confirmed=true)
                 check(preferences.loadProvider(vault,kind).let {it.kind==profile.kind && it.baseUrl==profile.baseUrl && it.model==profile.model}) {"Could not save provider"}
                 if(state.value.agentKind==kind || (state.value.agentKind==AgentKind.POCKETFORGE && id==AgentKind.POCKETFORGE.stableId)) _state.update {it.copy(provider=profile)}
@@ -2592,7 +2595,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(provider=ProviderProfile(ProviderKind.DEEPSEEK)) }
         }
         val row=agentRows(_state.value).first { it.id==id }
-        val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
+        val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else agentSetupSchema(id).errors(agentSetupValues(id)).containsKey("secret")
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
             phoneModelPicker=discoversModels,phoneCanCancelSetup=cancellable,phoneSetupFailed=false,phoneSetupCancelled=false,phoneSetupStage="Checking",phoneModels=emptyList(),phoneSelectedModel=null,phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
             phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }

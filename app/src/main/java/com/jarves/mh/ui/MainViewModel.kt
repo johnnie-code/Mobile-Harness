@@ -342,6 +342,10 @@ data class AppUiState(
         ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change."),
     ),
     val pendingAttachments: List<ChatAttachment> = emptyList(),
+    /** Context meter state. The numbers are computed from the real transcript, never invented. */
+    val contextSheetOpen: Boolean = false,
+    val compaction: com.jarves.mh.context.CompactionRecord? = null,
+    val compactBudgetTokens: Int = com.jarves.mh.context.ContextUsage.DEFAULT_BUDGET,
     val pendingApproval: ToolRequest? = null,
     val approvalReplyBusy: Boolean = false,
     val approvalReplyError: String? = null,
@@ -4699,6 +4703,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Opens the context sheet. Reading only; nothing is compacted until the user taps the button. */
+    fun openContextSheet() { _state.update { it.copy(contextSheetOpen = true) } }
+
+    fun closeContextSheet() { _state.update { it.copy(contextSheetOpen = false) } }
+
+    fun setCompactBudget(tokens: Int) {
+        val safe = tokens.coerceIn(10_000, 1_000_000)
+        preferences.compactBudgetTokens = safe
+        _state.update { it.copy(compactBudgetTokens = safe) }
+    }
+
+    /**
+     * Compacts the older turns of this chat into one note. The transcript is not touched: the agent is
+     * sent the note plus the kept turns, and the card in the chat expands back to the note.
+     */
+    fun compactConversation() {
+        val current = _state.value
+        val chatId = current.activeChatId ?: ""
+        val next = com.jarves.mh.context.Compactor.record(chatId, current.messages)
+            ?: return
+        val merged = com.jarves.mh.context.Compactor.merge(current.compaction, next)
+        preferences.saveCompaction(chatId, org.json.JSONObject().apply {
+            put("id", merged.id)
+            put("atMillis", merged.atMillis)
+            put("summarisedIds", org.json.JSONArray(merged.summarisedIds))
+            put("summarisedCount", merged.summarisedCount)
+            put("summary", merged.summary)
+            put("tokensBefore", merged.tokensBefore)
+            put("tokensAfter", merged.tokensAfter)
+        })
+        _state.update { it.copy(compaction = merged, contextSheetOpen = false) }
+    }
+
     fun switchChat(chatId: String) {
         val current = _state.value
         val project = current.activeProject ?: return
@@ -4716,6 +4753,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 taskFinishedAtMillis = null,
                 pendingApproval = null,
                 pendingAttachments = emptyList(),
+                compaction = null,
+                contextSheetOpen = false,
             )
         }
     }
@@ -5521,7 +5560,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         touchProject(project.id)
         persistMessages()
-        val history = state.value.messages // includes all messages up to now
+        // What the agent is sent: compacted turns removed, the compaction note first. The transcript the
+        // user sees keeps every message.
+        val activeChat = state.value.activeChatId ?: ""
+        val history = com.jarves.mh.context.Compactor.historyFor(
+            state.value.messages,
+            state.value.compaction ?: preferences.loadCompaction(activeChat)?.let { stored ->
+                com.jarves.mh.context.CompactionRecord(
+                    id = stored.optString("id"),
+                    chatId = activeChat,
+                    atMillis = stored.optLong("atMillis"),
+                    summarisedIds = (0 until stored.optJSONArray("summarisedIds")!!.length()).map { stored.optJSONArray("summarisedIds")!!.getString(it) },
+                    summarisedCount = stored.optInt("summarisedCount"),
+                    summary = stored.optString("summary"),
+                    tokensBefore = stored.optInt("tokensBefore"),
+                    tokensAfter = stored.optInt("tokensAfter"),
+                )
+            },
+        )
         val instructionStore = com.jarves.mh.instructions.AgentContextStore(getApplication<Application>())
         val instructionAgent = state.value.guestAgentId ?: state.value.agentKind.stableId
         val instructionContext = instructionStore.prompt(instructionAgent, project.id)

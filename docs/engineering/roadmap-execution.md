@@ -173,3 +173,19 @@ Final checklist validation: **389 tests, zero failures/errors/skips** (380 befor
 Item 12 remains partial at exact per-edit history: current adapters capture project checkpoint diffs at turn end, including error/cancel, rather than emitting and persisting every tool edit. Cards explicitly name this scope; no synthetic per-edit chronology is claimed. Validation pending.
 
 Final diff validation: **396 tests, zero failures/errors/skips** (389 before); signed online debug assembly succeeded. Production screenshots 28 dark diff and 29 light large-font landscape binary state reviewed; refreshed existing chat/composer fixture images show the Plan entry. Application/version unchanged; required signer verified. Local APK `/home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness-1.0.25-diff-review-validation.apk`, **120442973 bytes**, SHA-256 `59175b48b9bbf0cb9cc452e5e9b3327545fb6ee16793f081b169cf7244117631`. Evidence: `diff-review-evidence/`. No device acceptance; APK stays local.
+
+## Item 13 — context meter and one-tap compaction
+
+Added `com.jarves.mh.context` (pure, unit-tested) and the composer meter UI.
+
+- `ContextBudget` computes usage with three honest tiers: a measured count when a runtime reports one, an estimate from the real transcript otherwise, and a percentage against the model window only when the window is actually known. When it is not known the percentage is taken against the user's compact budget and the sheet says "your compact budget", never "the window".
+- `Compactor` plans a compaction that always keeps the chat's first user request and the most recent six turns verbatim, and summarises only what is left. The summary is a local reduction: it quotes the user's own requests and counts agent replies, file edits and commands. It states that no model rewrote the turns.
+- Nothing is deleted. The record keeps the summarised message ids, the summary, and before/after token counts; the transcript card shows "Compacted N messages" and expands to the note. The agent is sent the note plus the kept turns (`Compactor.historyFor`), and the record is stored per chat in `AppPreferences`, so a compacted chat stays compacted after a restart.
+- UI: a 2px rule on the top edge of the composer that fills left to right and only shows a percentage past 60%; band colours at 60/80/90; a sheet with the real numbers, what is kept, what is replaced, budget presets and one action.
+- Tests: 17 new (413 total, 0 failures/errors/skips).
+
+Limits, recorded rather than papered over:
+
+1. No adapter reports token usage yet (zero occurrences of usage accounting across MainViewModel, ProviderApiClient, ClaudeRuntimeBridge and RuntimeBridge), so every number today is estimated and the sheet says so.
+2. Window sizes are not known per model, so the percentage basis is the compact budget until item 15's capability work supplies real windows.
+3. No device screenshots for this item yet: this build ran in a Linux container with no emulator, so the dark/light/1.3x landscape fixtures are unverified for the new rule, sheet and card.

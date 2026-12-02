@@ -422,6 +422,10 @@ internal fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
             onBack = LocalKageNavigation.current.openDrawer,
             onSend = viewModel::sendPrompt,
             onStop = viewModel::stopTask,
+            onOpenContext = viewModel::openContextSheet,
+            onCloseContext = viewModel::closeContextSheet,
+            onCompact = viewModel::compactConversation,
+            onSetContextBudget = viewModel::setCompactBudget,
             onSteerFollowUp = viewModel::steerQueuedFollowUp,
             onRemoveFollowUp = viewModel::removeQueuedFollowUp,
             onApproval = viewModel::answerApproval,
@@ -4198,6 +4202,10 @@ private fun WorkspaceScreen(
     onBack: () -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    onOpenContext: () -> Unit = {},
+    onCloseContext: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    onSetContextBudget: (Int) -> Unit = {},
     onSteerFollowUp: (String) -> Unit,
     onRemoveFollowUp: (String) -> Unit,
     onApproval: (ToolRequest, Boolean) -> Unit,
@@ -4627,6 +4635,16 @@ private fun WorkspaceScreen(
                         onTerminalPrepare(command)
                     },
                     sessionHeader = sessionHeader,
+                    contextUsage = com.jarves.mh.context.ContextBudget.usage(
+                        state.messages,
+                        budgetTokens = state.compactBudgetTokens,
+                    ),
+                    compaction = state.compaction,
+                    contextSheetOpen = state.contextSheetOpen,
+                    onOpenContext = onOpenContext,
+                    onCloseContext = onCloseContext,
+                    onCompact = onCompact,
+                    onSetContextBudget = onSetContextBudget,
                     queuedFollowUps = state.queuedFollowUps,
                     onSteerFollowUp = onSteerFollowUp,
                     onRemoveFollowUp = onRemoveFollowUp,
@@ -6130,6 +6148,13 @@ internal fun ChatTab(
     readOnlyBlocked: Boolean = false,
     onContinueHere: () -> Unit = {},
     sessionHeader: @Composable () -> Unit = {},
+    contextUsage: com.jarves.mh.context.ContextUsage = com.jarves.mh.context.ContextBudget.usage(emptyList()),
+    compaction: com.jarves.mh.context.CompactionRecord? = null,
+    contextSheetOpen: Boolean = false,
+    onOpenContext: () -> Unit = {},
+    onCloseContext: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    onSetContextBudget: (Int) -> Unit = {},
 ) {
     val view = LocalView.current
     // Keep the screen on while the selected agent is working in this chat. Released automatically
@@ -6164,6 +6189,7 @@ internal fun ChatTab(
                 if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
                     item(key="greeting") { KageChatGreeting(kageNavigation.agentName,kageNavigation.agentId) { prompt=it } }
                 }
+                compaction?.let { record -> item(key = "compaction-card") { CompactionCard(record) } }
                 itemsIndexed(visibleMessages, key = { _,it -> it.id }) { index,message ->
                     val previous=visibleMessages.getOrNull(index-1)
                     val date=message.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -6193,6 +6219,17 @@ internal fun ChatTab(
                 if(isRunning) item(key="streaming-control") {RunControlBar(kageNavigation.workerPaused,kageNavigation.runControlBusy,kageNavigation.runControlError,kageNavigation.pauseWorker,onStop,kageNavigation.clearRunError)}
                 if(!isRunning && messages.lastOrNull()?.workItems?.any {it.title=="Task stopped"}==true) item(key="retry-failure") {OutlinedButton(onClick={messages.lastOrNull {it.fromUser}?.let(kageNavigation.retry)},modifier=Modifier.fillMaxWidth()) {Text("Retry last request")}}
                 approval?.let { request -> item { ApprovalCard(request, onApproval) } }
+            }
+            if (contextSheetOpen) {
+                ContextSheet(
+                    usage = contextUsage,
+                    compaction = compaction,
+                    messagesCount = messages.size,
+                    canCompact = com.jarves.mh.context.Compactor.plan(messages).summarise.isNotEmpty(),
+                    onCompact = onCompact,
+                    onSetBudget = onSetContextBudget,
+                    onDismiss = onCloseContext,
+                )
             }
             if (!readerAtBottom) {
                 Surface(
@@ -6317,6 +6354,7 @@ internal fun ChatTab(
                 ) {
                     Column {
                     var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
+                    ContextMeterRule(contextUsage, onOpenContext)
                     KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
                     if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
                     ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})

@@ -2,7 +2,7 @@
 
 ## Scope and release provenance
 
-The default branch is still the 1.0.10 line. The recorded 1.0.24 release is `3e4c835` on dev; the measured 1.0.25 APK records `d5275fa`, versionCode 25, in `docs/releases/1.0.25/api-keys-evidence/apk.json`. This patch starts from the 1.0.25 branch `origin/comma/9646123008` at `d61f01e`, preserving that release's features. Its PR against main therefore also includes the release work not yet in main. No 1.0.24/25 git tag exists in this checkout.
+The default branch is still the 1.0.10 line. The recorded 1.0.24 release is `3e4c835` on dev; the measured 1.0.25 APK records `d5275fa`, versionCode 25, in `docs/releases/1.0.25/api-keys-evidence/apk.json`. This patch starts from the 1.0.25 branch `origin/comma/9646123008` at `d61f01e`, preserving that release's features. Per the integration steer, the fixes PR targets `comma/9646123008`, not main. Head is `comma/5763337216`. No release-to-main merge is included; both the release line and this fixes PR remain unmerged until separately reviewed. No 1.0.24/25 git tag exists in this checkout.
 
 The 1.0.24 → 1.0.25 diff adds MiMo transport and model discovery, shared owner instructions and plugins, parallel runs, Claude approval hooks, planning, compaction, and incoming app API keys. The last API-key change authenticates callers of the app's local server; these incoming keys are not credentials for Anthropic, Google, GitHub or other model providers.
 
@@ -36,4 +36,4 @@ Baseline source evidence in `d5275fa:app/src/main/java/com/jarves/mh/ui/MainView
 
 Version name stays 1.0.25; versionCode increases to 26, above both 24 and 25. The keystore was downloaded from the supplied Base44 URL, stored outside the checkout, and verified before APK assembly. Existing `*.keystore` and `*.jks` ignore rules already cover keys. Debug packaging now refuses a missing signing environment; partial sets already failed configuration. Unsigned unit-test tasks still work without signing variables.
 
-Verification outputs and test results are retained beside this report after validation.
+The Task’s attached final report records the exact APK source commit, full test results, certificate verification outputs and artifact measurements. The keytool output and JVM regression replay are also retained beside this repository report.

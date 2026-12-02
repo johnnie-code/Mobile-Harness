@@ -104,10 +104,10 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 
 @Composable private fun PhoneAgentCard(row: PhoneAgentRow,onClick: ()->Unit) {
     val (mark,accent)=agentMark(row.id)
-    val statusColor=when(row.state) {
-        "Ready" -> MaterialTheme.colorScheme.tertiary
-        "Checking", "Installing", "Running" -> MaterialTheme.colorScheme.primary
-        "Needs attention" -> MaterialTheme.colorScheme.error
+    val statusColor=when {
+        row.state=="Ready" -> MaterialTheme.colorScheme.tertiary
+        row.state in setOf("Checking", "Installing", "Running") -> MaterialTheme.colorScheme.primary
+        row.state=="Needs attention" || row.state.startsWith("Needs setup") -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(onClick=onClick,enabled=row.enabled,modifier=Modifier.fillMaxWidth().testTag("agent:${row.id}"),
@@ -120,7 +120,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
                 Text(row.name,style=MaterialTheme.typography.titleMedium,)
                 Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,)
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(KageRadius.badge)) {
                         Row(Modifier.padding(horizontal=KageRadius.badge,vertical=KageSize.badgeInset),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
                             Box(Modifier.size(KageSize.dot).background(statusColor,CircleShape))

@@ -31,7 +31,7 @@ class AgentSetupScreenTest {
     @Test fun emptyAndPartialSetupCannotSave() {
         compose.setContent { renderedView=androidx.compose.ui.platform.LocalView.current; MaterialTheme {AgentSetupForm(schema,mapOf("model" to "claude-sonnet-4-6"),onChange={_,_->},onBack={},onSave={fail("Invalid config saved")})} }
         compose.onNodeWithText("Save and use agent").assertIsNotEnabled()
-        compose.onNodeWithText("Needs setup · 1 items").assertExists()
+        compose.onNodeWithText("Needs setup · 1 item").assertExists()
         compose.onNodeWithText("Anthropic API key is required").assertExists();shot("empty")
     }
     @Test fun validSetupSavesOnlyOnExplicitPrimaryAction() {
@@ -51,7 +51,7 @@ class AgentSetupScreenTest {
         compose.onNodeWithText("Save and use agent").assertIsEnabled()
     }
     @Test fun cardOpensItsSetupWithoutSelectingTheAgent() {
-        val app=org.robolectric.RuntimeEnvironment.getApplication<android.app.Application>()
+        val app=org.robolectric.RuntimeEnvironment.getApplication()
         val model=MainViewModel(app)
         val previous=model.state.value.guestAgentId ?: model.state.value.agentKind.stableId
         compose.setContent {

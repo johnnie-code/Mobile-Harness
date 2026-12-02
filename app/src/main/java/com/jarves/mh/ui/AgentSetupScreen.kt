@@ -28,7 +28,7 @@ fun AgentSetupRoute(id: String, state: AppUiState, model: MainViewModel) {
     // Secrets stay in memory; never serialize them into saved instance state.
     var values by remember(id) {mutableStateOf(model.agentSetupValues(id))}
     LaunchedEffect(state.antigravityAuth.status) {
-        if(id==AgentKind.ANTIGRAVITY.stableId) values=model.agentSetupValues(id)
+        if(id==AgentKind.ANTIGRAVITY.stableId) values=values+("account" to model.agentSetupValues(id)["account"].orEmpty())
     }
     val schema=model.agentSetupSchema(id,values["provider"])
     BackHandler {if(!saving) model.dismissAgentSetup()}
@@ -50,7 +50,9 @@ fun AgentSetupRoute(id: String, state: AppUiState, model: MainViewModel) {
         }},
         access={
             if(id==AgentKind.ANTIGRAVITY.stableId && values["account"]!="Connected") {
-                TextButton(onClick={model.openAgent(id);model.startAntigravityLogin()},enabled=!state.phoneInstalling,modifier=Modifier.heightIn(min=48.dp)) {Text("Connect Google account")}
+                val installed=state.installedAgentVersions.containsKey(AgentKind.ANTIGRAVITY)
+                state.antigravityAuth.message?.let {Text(it,style=MaterialTheme.typography.bodyMedium)}
+                TextButton(onClick={model.openAgent(id);if(installed) model.startAntigravityLogin()},enabled=!state.phoneInstalling,modifier=Modifier.heightIn(min=48.dp)) {Text(if(installed) "Connect Google account" else "Prepare Google sign-in")}
             }
             if((state.guestAgentId ?: state.agentKind.stableId)==id) AgentSessionAccess(state,model,includeCredentials=id==AgentKind.ANTIGRAVITY.stableId)
         })
@@ -85,7 +87,7 @@ internal fun AgentSetupForm(schema: AgentSetupSchema, values: Map<String,String>
             }
             Surface(shape=MaterialTheme.shapes.medium,color=if(errors.isEmpty()) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(if(errors.isEmpty()) "Configuration complete" else "Needs setup · ${errors.size} items",style=MaterialTheme.typography.titleMedium)
+                    Text(if(errors.isEmpty()) "Configuration complete" else "Needs setup · ${errors.size} ${if(errors.size==1) "item" else "items"}",style=MaterialTheme.typography.titleMedium)
                     Text(if(errors.isEmpty()) "Save to select this agent and check its runtime." else schema.fields.filter {it.id in errors}.joinToString("\n") {errors.getValue(it.id)},style=MaterialTheme.typography.bodyMedium)
                 }
             }

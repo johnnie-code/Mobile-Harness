@@ -21,6 +21,7 @@ object EndpointLedger {
 
     private val rules = listOf(
         "cloudpc_" to Reach.MACHINE,
+        "cloud." to Reach.MACHINE,
         "device." to Reach.DEVICE,
         "channels." to Reach.DEVICE,
         "browser." to Reach.LOOPBACK,

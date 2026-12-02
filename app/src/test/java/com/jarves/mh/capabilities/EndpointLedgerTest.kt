@@ -83,4 +83,12 @@ class EndpointLedgerTest {
         val total = counts.keys().asSequence().sumOf { counts.getInt(it) }
         assertEquals(ledger.getJSONArray("endpoints").length(), total)
     }
+
+    @Test fun `cloud pc operations are machine reach, never full parity`() {
+        val machine = EndpointLedger.Reach.MACHINE
+        assertEquals(machine, EndpointLedger.reachOf("cloud.deploy"))
+        assertEquals(machine, EndpointLedger.reachOf("cloud.list"))
+        assertEquals(machine, EndpointLedger.reachOf("cloudpc_exec"))
+        assertTrue(machine.id != EndpointLedger.Reach.APP.id)
+    }
 }

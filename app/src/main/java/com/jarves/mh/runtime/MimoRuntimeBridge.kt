@@ -201,6 +201,9 @@ class MimoRuntimeBridge(
             Unit
         }
     }
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) {
+        error("MiMo Code does not expose a safe pause protocol. Use Stop, then send a correction; its server and permission replies must stay responsive.")
+    }
     override suspend fun stopSession(sessionId: String) { if (sessionId == localSession) stopActiveSession() }
     override suspend fun stopActiveSession(): Unit = withContext(Dispatchers.IO) {
         stopped = true

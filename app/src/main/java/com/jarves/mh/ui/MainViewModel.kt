@@ -355,6 +355,9 @@ data class AppUiState(
     val previewReady: Boolean = false,
     val previewUrl: String? = null,
     val isRunning: Boolean = false,
+    val localWorkerPaused: Boolean = false,
+    val runControlBusy: Boolean = false,
+    val runControlError: String? = null,
     val queuedFollowUps: List<QueuedFollowUp> = emptyList(),
     val activeSessionId: String? = null,
     val toastMessage: String? = null,
@@ -5497,6 +5500,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 messages = it.messages + ChatMessage(fromUser = true, text = prompt.trim(), attachments = attachments),
                 pendingAttachments = emptyList(),
                 isRunning = true,
+                localWorkerPaused = false, runControlBusy = false, runControlError = null,
                 activity = listOf(ActivityItem(str(R.string.vm_understanding_request), str(R.string.vm_preparing_safe_plan), false)) + it.activity,
                 liveProcess = listOf(ActivityItem("Think", requestPlanningSummary(requestText, it.agentKind), false)),
                 liveThinking = true,
@@ -5553,6 +5557,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val request = state.value.pendingApproval ?: return
         viewModelScope.launch { activeRuntime().respondToApproval(request, approved) }
     }
+
+    fun setLocalWorkerPaused(paused: Boolean) {
+        val snapshot = _state.value
+        val session = snapshot.activeSessionId ?: return
+        if (!snapshot.isRunning || snapshot.runControlBusy) return
+        val runtime = activeRuntime()
+        _state.update { it.copy(runControlBusy = true, runControlError = null) }
+        viewModelScope.launch {
+            try {
+                runtime.setSessionPaused(session, paused)
+                _state.update { if (it.activeSessionId == session && it.isRunning) it.copy(localWorkerPaused = paused, runControlBusy = false) else it }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _state.update { if (it.activeSessionId == session && it.isRunning) it.copy(runControlBusy = false, runControlError = e.message ?: "The local worker could not be signalled. Retry or Stop the run.") else it }
+            }
+        }
+    }
+
+    fun dismissRunControlError() = _state.update { it.copy(runControlError = null) }
 
     fun stopTask() {
         if (!_state.value.isRunning) return
@@ -5925,6 +5948,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val finishedAt = System.currentTimeMillis()
                     attachTaskDuration(finishWorkSegment(current, finishedAt), finishedAt).copy(
                         isRunning = false,
+                        localWorkerPaused = false, runControlBusy = false, runControlError = null,
                         activeSessionId = null,
                         activity = listOf(ActivityItem(str(R.string.vm_task_completed), str(R.string.vm_agent_finished, current.agentKind.localizedTitle(getApplication())))) +
                             current.activity.map { if (!it.isComplete) it.copy(isComplete = true) else it },
@@ -5943,6 +5967,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         finishedAt,
                     ).copy(
                         isRunning = false,
+                        localWorkerPaused = false, runControlBusy = false, runControlError = null,
                         activeSessionId = null,
                         pendingApproval = null,
                         toastMessage = displayReason.takeIf {

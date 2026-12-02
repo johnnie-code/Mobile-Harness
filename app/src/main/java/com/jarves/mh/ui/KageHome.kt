@@ -28,6 +28,7 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
+    val workerPaused:Boolean=false,val runControlBusy:Boolean=false,val runControlError:String?=null,val pauseWorker:(Boolean)->Unit={},val clearRunError:()->Unit={},
     val detailVisibility:(Boolean)->Unit={},val repositories:()->Unit={},val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
     val rename:()->Unit={},val pin:()->Unit={},val delete:()->Unit={},val projects:()->Unit={},
     val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",val projectId:String="",
@@ -103,6 +104,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
+        workerPaused=state.localWorkerPaused,runControlBusy=state.runControlBusy,runControlError=state.runControlError,pauseWorker=viewModel::setLocalWorkerPaused,clearRunError=viewModel::dismissRunControlError,
         detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories();viewModel.refreshRepositoryContext()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},

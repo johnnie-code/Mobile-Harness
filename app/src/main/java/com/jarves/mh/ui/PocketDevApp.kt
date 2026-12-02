@@ -6187,7 +6187,7 @@ internal fun ChatTab(
                         )
                     }
                 }
-                if(isRunning) item(key="streaming-control") {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {Text("Working ▍",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton(onClick=onStop) {Text("Stop")}}}
+                if(isRunning) item(key="streaming-control") {RunControlBar(kageNavigation.workerPaused,kageNavigation.runControlBusy,kageNavigation.runControlError,kageNavigation.pauseWorker,onStop,kageNavigation.clearRunError)}
                 if(!isRunning && messages.lastOrNull()?.workItems?.any {it.title=="Task stopped"}==true) item(key="retry-failure") {OutlinedButton(onClick={messages.lastOrNull {it.fromUser}?.let(kageNavigation.retry)},modifier=Modifier.fillMaxWidth()) {Text("Retry last request")}}
                 approval?.let { request -> item { ApprovalCard(request, onApproval) } }
             }

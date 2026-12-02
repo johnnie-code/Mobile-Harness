@@ -173,4 +173,16 @@ class KageScreensTest {
         store.list().forEach {store.remove(it.id)}
     }
 
+    @Test fun runControlsExplainLocalPauseAndKeepStopAvailable() {
+        var paused by mutableStateOf(false);var stops=0
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {Column {RunControlBar(paused,false,null,{paused=it},{stops++},{})}}}}
+        compose.onNodeWithText("Pause worker").performClick()
+        compose.onNodeWithText("Pauses this run’s phone process group.",substring=true).assertExists()
+        shot("23-run-pause")
+        compose.onNode(hasText("Pause local worker") and hasClickAction()).performClick()
+        compose.onNodeWithText("Local worker paused").assertExists()
+        compose.onNodeWithText("Continue worker").performClick();assertFalse(paused)
+        compose.onNodeWithText("Stop",substring=false).performClick();assertEquals(1,stops)
+    }
+
 }

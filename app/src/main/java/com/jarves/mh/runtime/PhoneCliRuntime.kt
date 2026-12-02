@@ -91,6 +91,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     private val checkpoints=WorkspaceCheckpoints(context.filesDir,context)
     private val bus=MutableSharedFlow<RuntimeEvent>(extraBufferCapacity=64)
     override val events=bus.asSharedFlow()
+    private val workerControl=WorkerRunControl()
     @Volatile private var process: Process?=null
     @Volatile private var stopped=false
     private var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
@@ -128,6 +129,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
             toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,cli.id)
             val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt),log)
+            workerControl.bind(id,(p as? NativeSpawnProcess)?.let {native -> {paused -> native.pauseWorker(paused)}})
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             val decoder=PhoneCliOutputDecoder(cli.id,id)
             RandomAccessFile(log,"r").use { output ->
@@ -160,6 +162,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) { bus.emit(RuntimeEvent.SessionFailed(id,e.message ?: "${cli.name} failed")) }
         finally {
+            workerControl.clear(id)
             toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)};toolLease=null
             process?.let { if(it.isAlive) it.destroyForcibly() }; process=null; log?.delete(); RuntimeTaskController.stopAction=null
             runCatching { context.startService(Intent(context,RuntimeExecutionService::class.java).setAction(if(stopped) RuntimeExecutionService.ACTION_CANCELLED else if(completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)) }
@@ -172,6 +175,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         AgentToolAccess.environment(context,cli.id).values.forEach { if(it.isNotBlank()) safe=safe.replace(it,"[redacted]") }
         return safe
     }
+    override suspend fun setSessionPaused(sessionId: String,paused: Boolean) {workerControl.setPaused(sessionId,paused)}
     override suspend fun stopActiveSession() { stopped=true; process?.destroyForcibly() }
     override suspend fun stopSession(sessionId: String)=stopActiveSession()
 }

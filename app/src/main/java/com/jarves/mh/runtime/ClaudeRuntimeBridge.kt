@@ -79,6 +79,7 @@ class ClaudeRuntimeBridge(
     private val seenToolCalls = ConcurrentHashMap.newKeySet<String>()
     private val finishedSessions = ConcurrentHashMap.newKeySet<String>()
     private val projectRoots = ConcurrentHashMap<String, String>()
+    private val workerControl = WorkerRunControl()
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested: Boolean = false
@@ -194,6 +195,7 @@ class ClaudeRuntimeBridge(
                 guestWorkspacePath = guestWorkspacePath,
             )
             activeProcess = process
+            workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
             if (userStopRequested) process.destroy()
             coroutineScope {
                 val permissionWatcher = launch { watchPermissionRequests(sessionId) }
@@ -287,6 +289,7 @@ class ClaudeRuntimeBridge(
         appToolConfig?.delete()
         formatGateway?.close()
         openRouterGateway?.close()
+        workerControl.clear(sessionId)
         activeProcess = null
         activeSessionId = null
         RuntimeTaskController.stopAction = null
@@ -358,6 +361,10 @@ class ClaudeRuntimeBridge(
             if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
             else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId),
         )
+    }
+
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
+        workerControl.setPaused(sessionId, paused)
     }
 
     override suspend fun stopSession(sessionId: String) = withContext(Dispatchers.IO) {

@@ -12,7 +12,7 @@ Conservative implemented count: **16 / 31**. “Done” means code plus reposito
 | 6 | Done; device acceptance open | Explicit camera/gallery/files, private unique FileProvider output, bounded import and conversation identity checks. Composer input evidence. |
 | 7 | Done; Android service/device acceptance open | Real SpeechRecognizer, hold/release and accessible toggle, final-only draft insertion, permission/error/cancel recovery. Android service may need network. Composer input evidence. |
 | 8 | Done | Mid-run queue in MainViewModel; starting-state audit. |
-| 9 | In progress | Stop/Steer exist; pause/continue/correction semantics require audit. |
+| 9 | Partial with explicit protocol limit | Stop, queue/Steer correction and native local-worker pause/continue for Claude/Dsh/Antigravity/PhoneCli. MiMo has no safe pause API; remote inference/billing/timeouts are never claimed paused. Native Android signaling acceptance remains open. |
 | 10 | In progress | Real MiMo once/deny; shared Claude permission gating and session grants remain. |
 | 11 | In progress | Editable planning checklist requires audit. |
 | 12 | In progress | File review exists; hunk comments remain. |

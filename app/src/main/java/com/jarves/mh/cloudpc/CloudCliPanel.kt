@@ -38,7 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     val operation=pcState.cliOperations[selected] ?: CliOperation()
     val busy=pcState.cliOperations.values.any {it.busy}
     var diagnostics by remember(selected) {mutableStateOf(false)}
-    val agent=remember(model,selected) {CloudCliAgent(model.api,entry)}
+    val agent=remember(model,selected) {CloudCliAgent(model.api,entry,ownerInstructions={com.jarves.mh.instructions.AgentContextStore(context).managedBlock(entry.id)})}
     fun run(block: suspend ((String)->Unit)->Unit) = model.runCli(selected,block)
     fun openAgent() = run { stage ->
         agent.prepare(stage)
@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
         text={Text(operation.diagnostic.ifBlank {"No install log yet"},modifier=Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState()))},
         confirmButton={TextButton(onClick={diagnostics=false}) {Text("Close")}})
     if(entry.state=="available") {
+        if(entry.instructionFiles.isNotEmpty()) Text("Owner instructions and enabled global skills are synchronized before each Open to this agent’s private HOME. An already running terminal session may cache instructions: start a new session in the CLI to load changes. The app cannot intercept each terminal turn.",style=MaterialTheme.typography.bodySmall)
         Text("The actual ${if(entry.desktop) "full-screen TUI opens in a Linux terminal window through the live desktop" else "CLI opens in the persistent terminal"}. Login, model selection and approval prompts belong to the CLI. This is not a chat-style harness. Credentials stay in its persistent machine HOME, never on this phone.")
         Button(enabled=!busy,onClick={openAgent()},modifier=Modifier.fillMaxWidth().heightIn(min=KageSize.control)) {Text("Open ${entry.name}")}
         Text("Checks installation and installs if needed. Sign-in and consent stay in the real terminal.",style=MaterialTheme.typography.bodySmall)

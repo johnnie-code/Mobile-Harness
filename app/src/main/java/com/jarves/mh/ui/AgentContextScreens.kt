@@ -17,37 +17,52 @@ import androidx.compose.ui.unit.dp
 import com.jarves.mh.instructions.AgentContextStore
 import com.jarves.mh.instructions.ManagedInstructions
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun OwnerInstructionsScreen(back: ()->Unit = {}) {
     val context=LocalContext.current
     val store=remember { AgentContextStore(context) }
     var file by remember { mutableStateOf("USER.md") }
-    var saved by remember(file) { mutableStateOf(store.read(file)) }
+    var error by remember { mutableStateOf("") }
+    var loadFailed by remember(file) {mutableStateOf(false)}
+    var saved by remember(file) { mutableStateOf(runCatching {store.read(file)}.getOrElse {loadFailed=true;error="Couldn’t read $file. Free storage or restore file access, then retry loading."; ""}) }
     var draft by remember(file) { mutableStateOf(saved) }
     var reviewing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var revision by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
+    var versions by remember {mutableStateOf<List<java.io.File>>(emptyList())}
+    fun loadHistory() {runCatching {store.versions(file)}.onSuccess {versions=it}.onFailure {error="Couldn’t load version history. Check app storage, then try Version history again."}}
     fun leave() { if(draft!=saved) discard=true else back() }
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),verticalArrangement=Arrangement.spacedBy(KageSpace.md)) {
-        TextButton(onClick={leave()}) { Text("Back to Settings") }
+        TextButton(onClick={leave()},modifier=Modifier.heightIn(min=KageSize.control)) { Text("Back to Settings") }
         Text("Owner instructions",style=MaterialTheme.typography.headlineMedium)
-        Text("USER.md describes you and how to address you. AGENTS.md contains house rules for every project. Saved documents are included with each new turn; local Claude and Codex config files also receive a managed block at spawn.",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { listOf("USER.md","AGENTS.md").forEach { name -> FilterChip(selected=file==name,onClick={if(draft==saved) {file=name;history=false} else error="Save or revert your draft before switching documents."},label={Text(name)}) } }
-        OutlinedTextField(draft,{draft=it;error=""},label={Text(file)},modifier=Modifier.fillMaxWidth().heightIn(min=280.dp),textStyle=LocalTextStyle.current.copy(fontFamily=FontFamily.Monospace))
-        Row { Button(onClick={reviewing=true},enabled=draft!=saved && draft.length<=AgentContextStore.MAX_TEXT) { Text("Review changes") };TextButton(onClick={draft=saved;error=""},enabled=draft!=saved) {Text("Revert draft")} }
-        Text("${draft.length} / ${AgentContextStore.MAX_TEXT} characters · ${remember(revision,file) {store.versions(file).size}} saved versions",style=MaterialTheme.typography.labelSmall)
-        TextButton(onClick={history=!history}) {Text("Version history")}
-        if(history) remember(revision,file) {store.versions(file)}.forEach { version -> OutlinedButton(onClick={draft=version.readText()}) {Text("Restore draft · ${java.util.Date(version.name.substringBefore('-').toLongOrNull() ?: 0)}")} }
-        if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+        Text("USER.md describes you and how to address you. AGENTS.md contains house rules. Every app-managed chat turn includes saved instructions. Local launches reassert managed Claude, Codex, MiMo and freebuff files; writing a Codex file does not add a Codex runtime.",style=MaterialTheme.typography.bodySmall)
+        Text("Priority: USER.md → global AGENTS.md → project AGENTS.md → per-agent instructions. The current user request takes precedence.",style=MaterialTheme.typography.bodySmall)
+        Text("Freebuff’s Cloud PC HOME is synchronized when opened. Already running terminal sessions may cache instructions; start a new session in the CLI after edits. Other catalog terminals have no verified global instruction mapping yet.",style=MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(KageSpace.xs)) { listOf("USER.md","AGENTS.md").forEach { name -> FilterChip(modifier=Modifier.heightIn(min=KageSize.control),selected=file==name,onClick={if(draft==saved) {file=name;history=false;error=""} else error="Save or revert your draft before switching documents."},label={Text(name)}) } }
+        OutlinedTextField(draft,{draft=it},label={Text(file)},modifier=Modifier.fillMaxWidth().heightIn(min=KageSize.control*4),textStyle=LocalTextStyle.current.copy(fontFamily=FontFamily.Monospace))
+        if(draft.length>AgentContextStore.MAX_TEXT) Text("Shorten this document to 65,536 characters before saving.",color=MaterialTheme.colorScheme.error)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
+            Button(modifier=Modifier.heightIn(min=KageSize.control),onClick={reviewing=true},enabled=!loadFailed && draft!=saved && draft.length<=AgentContextStore.MAX_TEXT) { Text("Review changes") }
+            TextButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={draft=saved;error=""},enabled=draft!=saved) {Text("Revert draft")}
+        }
+        Text("${draft.length} / ${AgentContextStore.MAX_TEXT} characters",style=MaterialTheme.typography.labelSmall)
+        TextButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={history=!history;if(history)loadHistory()}) {Text("Version history")}
+        if(history) {
+            if(versions.isEmpty()) KageEmptyState("No saved versions","Save your first change to create a version.")
+            versions.forEach { version -> OutlinedButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={runCatching {version.readText()}.onSuccess {draft=it;error=""}.onFailure {error="Couldn’t read this version. Keep your current draft and choose another saved version."}}) {Text("Restore draft · ${java.util.Date(version.name.substringBefore('-').toLongOrNull() ?: 0)}")} }
+        }
+        if(error.isNotBlank()) SettingsSection("Instructions need attention",error) {
+            Text("Your draft stays here. Retry saving with Review changes, or reload the saved document after copying any unsaved text.",style=MaterialTheme.typography.bodySmall)
+            TextButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={runCatching {store.read(file)}.onSuccess {saved=it;loadFailed=false;if(draft.isEmpty())draft=it;error=""}.onFailure {error="Still couldn’t read $file. Check app storage and retry loading."}}) {Text("Retry loading")}
+        }
     }
     if(reviewing) KageSheet(onDismiss={reviewing=false}) {
         Text("Review $file",style=MaterialTheme.typography.titleLarge)
-        Text(ManagedInstructions.diff(saved,draft),modifier=Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
-        Button(onClick={runCatching {store.save(file,draft)}.onSuccess {saved=draft;revision++;reviewing=false}.onFailure {error=it.message.orEmpty();reviewing=false}}) {Text("Save version")}
+        Text(ManagedInstructions.diff(saved,draft),modifier=Modifier.heightIn(max=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp/2).verticalScroll(rememberScrollState()),fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
+        Button(modifier=Modifier.heightIn(min=KageSize.control),onClick={runCatching {store.save(file,draft)}.onSuccess {saved=draft;error="";reviewing=false;if(history)loadHistory()}.onFailure {error="Couldn’t save this version. Check app storage and remove reserved kage marker lines, then try Review changes again. Your draft is preserved.";reviewing=false}}) {Text("Save version")}
     }
-    if(discard) AlertDialog(onDismissRequest={discard=false},title={Text("Discard unsaved changes?")},confirmButton={TextButton(onClick={discard=false;back()}) {Text("Discard")}},dismissButton={TextButton(onClick={discard=false}) {Text("Keep editing")}})
+    if(discard) AlertDialog(onDismissRequest={discard=false},title={Text("Discard unsaved changes?")},confirmButton={TextButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={discard=false;back()}) {Text("Discard")}},dismissButton={TextButton(modifier=Modifier.heightIn(min=KageSize.control),onClick={discard=false}) {Text("Keep editing")}})
 }
 
 @Composable internal fun SkillsScreen(project: String?, initialAgent: String, agents: List<Pair<String,String>>, back: ()->Unit = {}) {

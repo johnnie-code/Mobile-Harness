@@ -68,6 +68,32 @@ class CloudCliAgentTest {
         val replay=agent.launch(false);opened.add(replay.getLong("pid"))
         assertTrue(File(root,"bin/fixture").exists()) // persistent journal restores missing binary
     }
+    private fun sync(agent: CloudCliAgent): Pair<Int,String> {
+        val process=ProcessBuilder("sh","-c",agent.command("sync_context")).redirectErrorStream(true).start()
+        val output=process.inputStream.bufferedReader().readText();assertTrue(process.waitFor(10,TimeUnit.SECONDS))
+        return process.exitValue() to output
+    }
+    @Test fun remoteManagedInstructionsRefreshWithoutChangingUnmanagedBytesOrInvokingCli() {
+        var block="Owner preference\nGlobal rule"
+        val agent=CloudCliAgent(api,fixture(),workspace.absolutePath) {block}
+        val home=File(workspace,".mobile-harness/agents/fixture/home").apply {mkdirs()}
+        val file=File(home,".AGENTS.md").apply {writeText("Original\r\n")}
+        assertEquals(0,sync(agent).first)
+        val first=file.readText();assertTrue(first.startsWith("Original\r\n"));assertTrue(first.contains(block))
+        assertFalse(File(home.parentFile,"tmux.log").exists())
+        assertEquals(0,sync(agent).first);assertEquals(first,file.readText())
+        block="Updated preference";assertEquals(0,sync(agent).first);assertFalse(file.readText().contains("Global rule"));assertTrue(file.readText().contains(block))
+        block="";assertEquals(0,sync(agent).first);assertEquals("Original\r\n",file.readText())
+    }
+    @Test fun remoteMalformedMarkersAndSymlinksFailBeforeLaunchAndPreserveFiles() {
+        val agent=CloudCliAgent(api,fixture(),workspace.absolutePath) {"New rules"}
+        val home=File(workspace,".mobile-harness/agents/fixture/home").apply {mkdirs()}
+        val file=File(home,".AGENTS.md");val malformed="Owner text\n<!-- kage:owner-instructions:start -->\nKeep"
+        file.writeText(malformed);assertNotEquals(0,sync(agent).first);assertEquals(malformed,file.readText())
+        file.delete();val target=File(workspace,"outside").apply {writeText("Keep outside")}
+        java.nio.file.Files.createSymbolicLink(file.toPath(),target.toPath())
+        assertNotEquals(0,sync(agent).first);assertEquals("Keep outside",target.readText())
+    }
     @Test fun failedMachineReasonAndFailedInstallerAreHonest()=runBlocking {
         val entry=fixture();val agent=CloudCliAgent(api,entry,workspace.absolutePath)
         machineState="failed:NO_CAPACITY"

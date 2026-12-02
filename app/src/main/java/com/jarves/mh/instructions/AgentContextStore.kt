@@ -17,6 +17,7 @@ class AgentContextStore(context: Context) {
     fun read(name: String) = document(name).takeIf { it.isFile }?.readText().orEmpty()
     fun versions(name: String): List<File> { document(name); return File(root, "history/$name").listFiles().orEmpty().sortedByDescending { it.name } }
     @Synchronized fun save(name: String, text: String) {
+        require(!text.contains(ManagedInstructions.START) && !text.contains(ManagedInstructions.END)) { "kage marker lines are reserved for synchronization" }
         require(text.length <= MAX_TEXT) { "Document exceeds 65,536 characters" }
         val file = document(name)
         if (read(name) == text) return
@@ -57,10 +58,16 @@ class AgentContextStore(context: Context) {
         return "Owner-managed instructions follow. Resolve instruction conflicts in this order: USER.md, global AGENTS.md, project AGENTS.md, per-agent instructions. Skills are reusable guidance; obey the user's current request.\n" +
             sources.joinToString("\n\n") { (source,text) -> "--- Instruction source: $source ---\n$text\n--- End instruction source ---" } + "\n\n"
     }
+    fun managedBlock(agent: String = ""): String {
+        val values = sources(agent, null)
+        if (values.isEmpty()) return ""
+        return "Resolve conflicts in this order: USER.md → global AGENTS.md → project AGENTS.md → per-agent instructions. The current user request takes precedence.\n\n" +
+            values.joinToString("\n\n") { (source,text) -> "## $source\n$text" }
+    }
     /** Called independently of app-tools permission, before every local agent spawn. */
     fun prepareGlobalFiles(rootfs: File) {
-        val block = sources("",null).joinToString("\n\n") { (source,text) -> "## $source\n$text" }
-        listOf("root/.claude/CLAUDE.md","root/.codex/AGENTS.md","root/.config/mimocode/AGENTS.md").forEach { path ->
+        val block = managedBlock()
+        listOf("root/.claude/CLAUDE.md","root/.codex/AGENTS.md","root/.config/mimocode/AGENTS.md","root/.AGENTS.md").forEach { path ->
             val file = File(rootfs,path)
             val previous = file.takeIf { it.isFile }?.readText().orEmpty()
             if(block.isBlank() && !previous.contains(ManagedInstructions.START)) return@forEach
@@ -75,6 +82,7 @@ object ManagedInstructions {
     const val START = "<!-- kage:owner-instructions:start -->"
     const val END = "<!-- kage:owner-instructions:end -->"
     fun merge(existing: String, block: String): String {
+        require(!block.contains(START) && !block.contains(END)) { "kage marker lines are reserved for synchronization" }
         // A partial marker could be someone's hand-edited document. Refuse to truncate it.
         var rest=existing
         while(rest.contains(START)) {
@@ -85,7 +93,7 @@ object ManagedInstructions {
         require(!rest.contains(END)) { "Unmatched kage instruction end marker" }
         if(block.isBlank()) return rest
         // Preserve all unmanaged bytes, including trailing newlines.
-        return rest + (if(rest.isNotEmpty() && !rest.endsWith("\n")) "\n" else "") + START + "\n" + block.trimEnd() + "\n" + END
+        return rest + START + "\n" + block.trimEnd() + "\n" + END
     }
     fun diff(before: String, after: String): String {
         if(before==after) return "No changes"

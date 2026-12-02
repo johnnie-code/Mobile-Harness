@@ -3,6 +3,7 @@
   "agents": [
     {
       "id": "freebuff",
+      "instruction_files": [".AGENTS.md"],
       "name": "Freebuff",
       "vendor": "Freebuff, Inc.",
       "homepage": "https://freebuff.com",

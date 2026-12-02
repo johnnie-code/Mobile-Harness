@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 /** Data-driven real Linux CLI installation and terminal launch; never a simulated chat harness. */
-class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, private val workspace: String="/data/workspace") {
+class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, private val workspace: String="/data/workspace", private val ownerInstructions: () -> String = {""}) {
     private fun ensureAvailable() { check(entry.state=="available") { "${entry.name} ${entry.state}: ${entry.reason}" } }
     suspend fun inspect(): JSONObject { ensureAvailable(); return JSONObject(output(command("inspect"))) }
     suspend fun install(): JSONObject { ensureAvailable(); return JSONObject(output(command("install"),300000)) }
@@ -23,7 +23,7 @@ class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, priva
     }
     fun terminalCommand(login: Boolean=false): String { ensureAvailable(); return command(if(login) "pty_login" else "pty") }
     fun command(action: String): String {
-        val payload=android.util.Base64.encodeToString(JSONObject().put("entry",entry.data).put("action",action).put("workspace",workspace).toString().toByteArray(),android.util.Base64.NO_WRAP)
+        val payload=android.util.Base64.encodeToString(JSONObject().put("entry",entry.data).put("action",action).put("workspace",workspace).put("ownerInstructions",if(action in setOf("launch","login","pty","pty_login","sync_context")) ownerInstructions() else "").toString().toByteArray(),android.util.Base64.NO_WRAP)
         val script=android.util.Base64.encodeToString(python.toByteArray(),android.util.Base64.NO_WRAP)
         return "python3 -c \"import base64,json;q=json.loads(base64.b64decode('$payload'));exec(base64.b64decode('$script'))\""
     }
@@ -49,7 +49,7 @@ class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, priva
     }
     companion object {
         private val python="""
-import os,json,pathlib,shutil,subprocess,time,shlex
+import os,json,pathlib,shutil,subprocess,time,shlex,tempfile,fcntl
 entry=q['entry'];action=q['action']
 workspace=pathlib.Path(q['workspace'])
 root=workspace/'.mobile-harness/agents'/entry['id']
@@ -64,8 +64,43 @@ else:
     env['HOME']=str(home);env['AGENT_ROOT']=str(root)
     env['XDG_CONFIG_HOME']=str(home/'.config');env['XDG_DATA_HOME']=str(home/'.local/share');env['XDG_STATE_HOME']=str(home/'.local/state');env['XDG_CACHE_HOME']=str(home/'.cache')
     env['PATH']=str(root/'node_modules/.bin')+':'+str(root/'bin')+':'+str(home/'.local/bin')+':'+env.get('PATH','')
+    def sync_context():
+        start='<!-- kage:owner-instructions:start -->';end='<!-- kage:owner-instructions:end -->'
+        block=q.get('ownerInstructions','')
+        if start in block or end in block: raise RuntimeError('Reserved kage marker lines in owner instructions; remove them before opening')
+        if len(block)>300000: raise RuntimeError('Owner instructions exceed the synchronization limit')
+        # Lock across app connections; preserve unmanaged bytes and refuse malformed markers.
+        with open(root/'instructions.lock','a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            staged=[]
+            try:
+                for relative in entry.get('instruction_files',[]):
+                    if relative not in ['.AGENTS.md','.claude/CLAUDE.md','.codex/AGENTS.md','.config/mimocode/AGENTS.md']: raise RuntimeError('Unsupported instruction path')
+                    target=home/relative
+                    if target.is_symlink(): raise RuntimeError('Instruction file is a symlink; keep a regular file before synchronizing')
+                    if target.exists() and target.stat().st_size>1048576: raise RuntimeError('Instruction file exceeds 1 MiB; shorten it before synchronizing')
+                    previous=target.read_bytes().decode('utf-8') if target.exists() else ''
+                    rest=previous
+                    while start in rest:
+                        a=rest.index(start);b=rest.find(end,a+len(start))
+                        if b<0: raise RuntimeError('Unclosed kage instruction marker; repair the remote file before opening')
+                        rest=rest[:a]+rest[b+len(end):]
+                    if end in rest: raise RuntimeError('Unmatched kage instruction marker; repair the remote file before opening')
+                    merged=rest+start+'\n'+block.rstrip()+'\n'+end if block.strip() else rest
+                    if merged!=previous:
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        fd,name=tempfile.mkstemp(prefix='.kage-instructions-',dir=target.parent)
+                        with os.fdopen(fd,'wb') as out: out.write(merged.encode('utf-8'));out.flush();os.fsync(out.fileno())
+                        staged.append((name,target))
+                for name,target in staged: os.replace(name,target)
+            finally:
+                for name,target in staged:
+                    if os.path.exists(name): os.unlink(name)
+    if action in ('launch','login','pty','pty_login','sync_context'): sync_context()
     script=root/'provision.sh'
-    if action=='install':
+    if action=='sync_context':
+        print(json.dumps({'synchronized':True,'files':entry.get('instruction_files',[]),'runningSessionReloadConfirmed':False}))
+    elif action=='install':
         script.write_text('#!/bin/sh\nset -eu\numask 077\nexport AGENT_ROOT='+shlex.quote(str(root))+'\nexport HOME='+shlex.quote(str(home))+'\nif [ ! -x '+shlex.quote(str(binary))+' ]; then\n'+entry['install']+'\nfi\n')
         script.chmod(0o700)
         (root/'journal.json').write_text(json.dumps({'id':entry['id'],'entry':entry,'replay':str(script),'home':str(home)}))

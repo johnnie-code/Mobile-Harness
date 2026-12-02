@@ -21,6 +21,7 @@ class AgentContextStoreTest {
         val changed=ManagedInstructions.merge(first,"Replacement")
         assertTrue(changed.startsWith(original));assertFalse(changed.contains("Call me"));assertTrue(changed.contains("Replacement"))
         assertEquals(original,ManagedInstructions.merge(changed,""))
+        assertEquals("No final newline",ManagedInstructions.merge(ManagedInstructions.merge("No final newline","Rule"),""))
     }
     @Test fun duplicateBlocksAreConsolidated() {
         val block="${ManagedInstructions.START}\nold\n${ManagedInstructions.END}"
@@ -63,6 +64,22 @@ class AgentContextStoreTest {
         file.writeText("User owned\n");store.prepareGlobalFiles(root);assertEquals(content,file.readText())
         assertTrue(File(root,"root/.codex/AGENTS.md").readText().contains("Test changes"))
         val prompt=store.prompt("any-agent",null);assertTrue(prompt.indexOf("global/USER.md")<prompt.indexOf("global/AGENTS.md"))
+    }
+    @Test fun globalTargetsSharePrecedenceAndClearingPreservesUnmanagedBytes() {
+        val root=File(context.cacheDir,"global-targets").apply {deleteRecursively();mkdirs()}
+        val paths=listOf("root/.claude/CLAUDE.md","root/.codex/AGENTS.md","root/.config/mimocode/AGENTS.md","root/.AGENTS.md")
+        paths.forEach {File(root,it).apply {parentFile!!.mkdirs();writeText("Unmanaged\r\n")}}
+        val store=AgentContextStore(context);store.save("USER.md","Owner preference");store.save("AGENTS.md","Global rule")
+        store.prepareGlobalFiles(root)
+        paths.forEach {val text=File(root,it).readText();assertTrue(text.startsWith("Unmanaged\r\n"));assertTrue(text.contains("USER.md → global AGENTS.md → project AGENTS.md → per-agent"));assertTrue(text.indexOf("## global/USER.md")<text.indexOf("## global/AGENTS.md"))}
+        store.save("USER.md","");store.save("AGENTS.md","");store.prepareGlobalFiles(root)
+        paths.forEach {assertEquals("Unmanaged\r\n",File(root,it).readText())}
+    }
+    @Test fun reservedMarkersCannotCorruptNextSynchronization() {
+        val store=AgentContextStore(context)
+        assertThrows(IllegalArgumentException::class.java) {store.save("USER.md",ManagedInstructions.END)}
+        assertEquals("",store.read("USER.md"))
+        assertThrows(IllegalArgumentException::class.java) {ManagedInstructions.merge("Unmanaged",ManagedInstructions.START)}
     }
     @Test fun diffShowsBothSavedAndDraftContent() {assertEquals("No changes",ManagedInstructions.diff("same","same"));val diff=ManagedInstructions.diff("old","new");assertTrue(diff.contains("- old"));assertTrue(diff.contains("+ new"))}
 }

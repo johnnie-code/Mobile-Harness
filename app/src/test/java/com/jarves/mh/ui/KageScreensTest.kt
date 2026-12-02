@@ -81,11 +81,31 @@ class KageScreensTest {
         compose.onNodeWithText("Owner instructions").assertExists()
         compose.onAllNodesWithText("USER.md",useUnmergedTree=true).onFirst().assertExists()
         compose.onNode(hasSetTextAction()).performTextReplacement("Call me Morgan. Keep explanations concise.")
-        compose.onNodeWithText("Review changes").performClick()
+        compose.onNodeWithText("Review changes").performScrollTo().performClick()
         compose.onNodeWithText("Save version").assertExists();shot("07-owner-instructions-diff")
         compose.onNodeWithText("Save version").performClick()
         assertEquals("Call me Morgan. Keep explanations concise.",com.jarves.mh.instructions.AgentContextStore(RuntimeEnvironment.getApplication()).read("USER.md"))
         shot("08-owner-instructions")
+    }
+    @Test fun instructionSaveFailurePreservesDraftAndOffersRecovery() {
+        val reserved=com.jarves.mh.instructions.ManagedInstructions.END
+        val store=com.jarves.mh.instructions.AgentContextStore(RuntimeEnvironment.getApplication());store.save("USER.md","Saved owner rule")
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.LIGHT) {Surface(Modifier.fillMaxSize()) {OwnerInstructionsScreen()}}}
+        compose.onNode(hasSetTextAction()).performTextReplacement("Draft with $reserved")
+        compose.onNodeWithText("Review changes").performScrollTo().performClick()
+        compose.onNodeWithText("Save version").performScrollTo().performClick()
+        compose.onNodeWithText("Instructions need attention").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Retry loading").assertHeightIsAtLeast(48.dp)
+        compose.onNode(hasSetTextAction()).assertTextContains("Draft with $reserved")
+        assertEquals("Saved owner rule",store.read("USER.md"));shot("19-instructions-save-recovery")
+    }
+    @Test @Config(qualifiers="w915dp-h412dp-xhdpi") fun instructionEditorWrapsAtLargeFontInLightLandscape() {
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.LIGHT) {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density,1.3f)) {Surface(Modifier.fillMaxSize()) {OwnerInstructionsScreen()}}
+        }}
+        compose.onNodeWithText("Version history").performScrollTo().performClick()
+        compose.onNodeWithText("No saved versions").performScrollTo().assertExists();shot("20-instructions-light-landscape")
     }
     @Test fun skillsAreToggledPerAgentOnTheProductionScreen() {
         val store=com.jarves.mh.instructions.AgentContextStore(RuntimeEnvironment.getApplication())

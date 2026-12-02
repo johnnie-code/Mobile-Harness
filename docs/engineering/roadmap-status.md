@@ -1,6 +1,6 @@
 # Roadmap status — 1.0.25
 
-Conservative implemented count: **11 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
+Conservative implemented count: **12 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
 
 | Item | Status | Evidence / remaining work |
 |---|---|---|
@@ -30,7 +30,7 @@ Conservative implemented count: **11 / 31**. “Done” means code plus reposito
 | 24 | Done with accepted transport limit | Plugin detail and URL/JSON import; starting-state audit. Same limits as item 4. |
 | 25 | Done | aee7e27; themed fullscreen/hideable controls, named progress and actual-ready launch; 308 green tests, cloudpc-evidence. |
 | 26 | Done for app-owned phone skill library | a8624f1; import/browse/per-agent toggle in Settings, composer and chip; 311 green tests, skills-evidence. Vendor filesystem discovery/remote freebuff sync not claimed. |
-| 27 | In progress | 3d7fa2d real worktree/scoped execution foundation; coordinator/recovery validation underway. No parallel UI exposed yet. |
+| 27 | Done for MiMo parallel tasks | Production foreground coordinator, separate worktrees, durable board, scoped permissions, report-up and explicit review/commit/merge recovery; 340 green tests and real x64/ARM64 two-server protocol smoke. No device/live-model acceptance or automatic model synthesis claimed. |
 | 28 | Deliberately deferred at accepted limits | c51e145 real MiMo bridge. Freebuff has no supported headless prompt/event protocol; genuine remote terminal retained. MiMo OAuth/custom providers and arbitrary question forms remain open. |
 | 29 | Not started | Phone OS call/SMS/accessibility/ADB/notification permission plumbing remains. |
 | 30 | In progress | Existing global editor/versioning/marker sync; complete every-agent/everywhere coverage remains. |

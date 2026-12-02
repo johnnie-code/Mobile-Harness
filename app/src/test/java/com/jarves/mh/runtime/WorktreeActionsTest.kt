@@ -81,4 +81,15 @@ class WorktreeActionsTest {
         }
         assertFalse(trees.exists());assertEquals("dev",git(repo,"branch","--show-current"))
     }
+    @Test fun reviewIncludesNewTextButDoesNotFollowSymlinksOrReadBinaryAsText() {
+        val tree=actions.create("run-review",1,actions.source())
+        File(tree.path,"new.txt").writeText("Review this new content")
+        File(tree.path,"binary.bin").writeBytes(byteArrayOf(0,1,2))
+        val outside=File(root,"outside.txt").apply {writeText("Do not leak outside")}
+        java.nio.file.Files.createSymbolicLink(File(tree.path,"link.txt").toPath(),outside.toPath())
+        val diff=actions.diff(tree)
+        assertTrue(diff.contains("Review this new content"));assertTrue(diff.contains("Binary file"))
+        assertTrue(diff.contains("Symbolic link"));assertFalse(diff.contains("Do not leak outside"))
+    }
+
 }

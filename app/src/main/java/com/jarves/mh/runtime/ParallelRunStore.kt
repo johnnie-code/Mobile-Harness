@@ -57,7 +57,8 @@ internal class ParallelRunStore(private val file: File, private val worktrees: F
                     if(terminal)t.optString("detail") else "Interrupted · worktree retained",
                     if(terminal)t.optString("error") else "The app restarted before completion was confirmed. Review the retained files; no task or permission was resumed.")
             }
-            ParallelRunSnapshot(id,false,json.optJSONObject("source")?.let(::readSource),tasks,json.optString("error"))
+            ParallelRunSnapshot(id,false,json.optJSONObject("source")?.let(::readSource),tasks,
+                if(json.optBoolean("active") && tasks.isEmpty())"The app restarted before tasks were launched. No runtime was resumed. You can start a new run." else json.optString("error"))
         } catch(_: Exception) {
             // Keep the unreadable journal and every worktree for manual recovery.
             ParallelRunSnapshot(error="Couldn’t read the saved parallel report. Worktrees are retained in ${worktrees.path}. Open the project terminal to inspect them before starting another run.")

@@ -1,0 +1,13 @@
+{
+  "version": "0.1.18",
+  "servers": 2,
+  "sharedHome": true,
+  "distinctWorkingDirectories": true,
+  "distinctSessions": true,
+  "siblingPasswordRejected": true,
+  "eventHandshakeBoth": true,
+  "oneServerStopLeavesOtherHealthy": true,
+  "modelRequestMade": false,
+  "androidDevice": false,
+  "proot": false
+}

@@ -181,6 +181,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -4397,6 +4398,20 @@ private fun WorkspaceScreen(
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(WorkspaceTab.CHAT) }
+    var lastTerminalOpenRequest by rememberSaveable { mutableLongStateOf(0L) }
+    var lastChatOpenRequest by rememberSaveable { mutableLongStateOf(0L) }
+    LaunchedEffect(state.projectTerminalOpenRequest) {
+        if(state.projectTerminalOpenRequest>lastTerminalOpenRequest) {
+            selectedTab=WorkspaceTab.TERMINAL
+            lastTerminalOpenRequest=state.projectTerminalOpenRequest
+        }
+    }
+    LaunchedEffect(state.workspaceChatOpenRequest) {
+        if(state.workspaceChatOpenRequest>lastChatOpenRequest) {
+            selectedTab=WorkspaceTab.CHAT
+            lastChatOpenRequest=state.workspaceChatOpenRequest
+        }
+    }
     var showChats by rememberSaveable { mutableStateOf(false) }
     var showAndroidBuild by rememberSaveable { mutableStateOf(false) }
     val activeChat = state.projectChats.firstOrNull { it.id == state.activeChatId }

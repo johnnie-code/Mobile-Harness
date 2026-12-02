@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        handleParallelNavigation(intent)
         enableEdgeToEdge()
         setContent {
             val vm = mainViewModel
@@ -71,6 +72,19 @@ class MainActivity : ComponentActivity() {
                     PocketDevApp(vm)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleParallelNavigation(intent)
+    }
+
+    private fun handleParallelNavigation(intent: android.content.Intent?) {
+        if(intent?.getBooleanExtra(com.jarves.mh.runtime.ParallelBoardNavigation.EXTRA,false)==true) {
+            intent.removeExtra(com.jarves.mh.runtime.ParallelBoardNavigation.EXTRA)
+            com.jarves.mh.runtime.ParallelBoardNavigation.request()
         }
     }
 

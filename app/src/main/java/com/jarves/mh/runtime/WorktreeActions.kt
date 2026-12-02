@@ -19,6 +19,7 @@ internal class WorktreeActions(
         val path=git(repository,"rev-parse","--git-path","MERGE_HEAD")
         return (if(File(path).isAbsolute) File(path) else File(repository,path)).exists()
     }
+    fun mergePending(): Boolean = merging()
     fun source(): Source {
         requireClean()
         return Source(git(repository,"rev-parse","HEAD"),git(repository,"symbolic-ref","--short","HEAD"))
@@ -46,7 +47,29 @@ internal class WorktreeActions(
     }
     fun diff(tree: TaskTree): String {
         validate(tree)
-        return git(tree.path,"diff","--no-ext-diff","--no-textconv","HEAD")+"\nUntracked and changed paths:\n"+git(tree.path,"status","--short")
+        val tracked=git(tree.path,"diff","--no-ext-diff","--no-textconv","HEAD")
+        val listed=execute(tree.path,listOf("git","ls-files","--others","--exclude-standard","-z"))
+        check(listed.exit==0) {"Couldn’t inspect new files. Review the task terminal before committing."}
+        val untracked=listed.output.split('\u0000').filter {it.isNotEmpty()}
+        return buildString {
+            append(tracked.take(256_000))
+            append("\nUntracked and changed paths:\n");append(git(tree.path,"status","--short").take(64_000))
+            untracked.forEach {name ->
+                if(length>=512_000)return@forEach
+                val file=File(tree.path,name)
+                append("\n--- New file: ");append(name);append(" ---\n")
+                if(java.nio.file.Files.isSymbolicLink(file.toPath()) || !file.canonicalFile.toPath().startsWith(tree.path.canonicalFile.toPath())) {
+                    append("Symbolic link or external path · inspect in the terminal before committing.\n")
+                } else if(!file.isFile || file.length()>64_000) {
+                    append("Large or nonregular file · inspect in the terminal before committing.\n")
+                } else {
+                    val bytes=file.readBytes()
+                    if(bytes.any {it==0.toByte()})append("Binary file · inspect in the terminal before committing.\n")
+                    else append(String(bytes,Charsets.UTF_8))
+                }
+            }
+            if(tracked.length>256_000 || length>=512_000)append("\nPreview limit reached. Inspect the complete worktree in the terminal before committing.\n")
+        }
     }
     /** Explicit review action: stage and commit every changed/untracked file in this task only. */
     fun commit(tree: TaskTree): String {

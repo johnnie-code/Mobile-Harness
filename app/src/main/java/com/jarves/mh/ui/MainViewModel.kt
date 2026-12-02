@@ -362,6 +362,8 @@ data class AppUiState(
     val projectTerminalLiveOutput: String = "",
     val projectTerminalRunning: Boolean = false,
     val projectTerminalCwd: String = "/workspace",
+    val projectTerminalOpenRequest: Long = 0,
+    val workspaceChatOpenRequest: Long = 0,
     val projectTerminalCommand: String? = null,
     val projectTerminalDraft: String? = null,
     val pendingTerminalCommand: String? = null,
@@ -832,7 +834,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openProjectTerminal() {
         val project = _state.value.activeProject ?: return
         if (_state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
-        _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
+        _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project),projectTerminalOpenRequest=System.nanoTime()) }
     }
 
     fun confirmProjectTerminalCommand() {
@@ -1086,6 +1088,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             environment = emptyMap(),
             guestCommand = listOf("/usr/bin/bash", "-lc", script),
             guestWorkspacePath = guestWorkspacePath,
+            additionalBindings = com.jarves.mh.runtime.ParallelRunController.get(getApplication()).terminalBindings(project.id),
         )
         projectTerminalProcess = process
         projectTerminalProjectId = projectId
@@ -4292,6 +4295,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 busy=false,branches=result.getOrNull() ?: it.repositoryContext.branches,
                 error=if(result.isFailure) (if(fetch) "Couldn’t fetch remote branches. Check GitHub sign-in and connection, then try again." else "Couldn’t read repository branches. Check that this project is a Git checkout and try again.") else ""))}
         }
+    }
+
+    internal fun startParallelRun(prompts: List<String>): String? {
+        val state=_state.value
+        val project=state.activeProject ?: return "Open a project before starting parallel tasks."
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy) return "Finish the current run, terminal, build and file review before starting parallel tasks."
+        if(!mimoRuntime.installed() || phoneAgentSecret("mimo").isNullOrBlank()) return "Open MiMo Code in Agents to install it and sign in, then return here."
+        return runCatching {
+            com.jarves.mh.runtime.ParallelRunController.get(getApplication()).start(project,state.activeChatId,prompts)
+        }.exceptionOrNull()?.let {"Couldn’t start parallel tasks. Check MiMo setup, the saved report and notification permission, then retry."}
+    }
+    internal fun stopParallelTask(task: String?=null) {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        viewModelScope.launch {if(task==null)controller.stopAll(controller.state.value.id) else controller.stop(task)}
+    }
+    internal fun answerParallelPermission(task: String,session: String,approval: String,approved: Boolean) {
+        viewModelScope.launch {com.jarves.mh.runtime.ParallelRunController.get(getApplication()).answer(task,session,approval,approved)}
+    }
+    internal fun reviewParallelTask(task: String, action: com.jarves.mh.runtime.ParallelReviewAction): String? {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val state=_state.value
+        val project=state.activeProject ?: return "Open the source project before reviewing task files."
+        if(project.id!=controller.sourceProjectId) return "Open the source project before reviewing task files."
+        if(project.rootPath!=controller.project()?.rootPath)return "Return to the source project’s original root in Files before reviewing this run."
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy || controller.state.value.active) return "Finish running tasks, terminal commands, builds and unsaved file reviews before this action."
+        _state.update {it.copy(repositoryContext=RepositoryUiState(project.id,busy=true,mutating=true,operation=action.label))}
+        viewModelScope.launch {
+            try {controller.review(task,action)} finally {
+                _state.update {it.copy(repositoryContext=it.repositoryContext.copy(busy=false,mutating=false,operation=""))}
+                refreshProjectFiles()
+            }
+        }
+        return null
+    }
+    internal fun openParallelSource(): Boolean {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val state=_state.value
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy)return false
+        val project=state.projects.firstOrNull {it.id==controller.sourceProjectId} ?: return false
+        if(project.rootPath!=controller.project()?.rootPath)return false
+        openProject(project)
+        return _state.value.activeProject?.id==project.id
+    }
+    internal fun openParallelTaskTerminal(taskId: String): Boolean {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        if(controller.state.value.active || !openParallelSource())return false
+        val tree=controller.state.value.tasks.firstOrNull {it.id==taskId}?.tree ?: return false
+        _state.update {it.copy(projectTerminalCwd=tree.path.path,projectTerminalOpenRequest=System.nanoTime())}
+        return true
+    }
+    internal fun reportParallelRun(): String? {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val run=controller.state.value
+        if(run.active || run.tasks.isEmpty())return "Finish or stop the tasks before sending their reports."
+        val state=_state.value
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy)return "Finish the current run, terminal, build and file review before opening the parent chat."
+        val project=state.projects.firstOrNull {it.id==controller.sourceProjectId} ?: return "The source project was removed. Copy the reports from this board instead."
+        val chat=controller.parentChatId ?: return "No parent chat was saved. Copy the reports from this board instead."
+        if(preferences.loadProjectChats(project.id).none {it.id==chat})return "The parent chat was removed. Copy the reports from this board instead."
+        openProject(project);switchChat(chat)
+        if(_state.value.activeProject?.id!=project.id || _state.value.activeChatId!=chat)return "Couldn’t open the saved parent chat. Copy the reports from this board instead."
+        _state.update {it.copy(workspaceChatOpenRequest=System.nanoTime())}
+        val messageId="parallel-report-${run.id}"
+        if(_state.value.messages.none {it.id==messageId}) {
+            val text=buildString {
+                appendLine("Collected parallel task reports · ${run.id}")
+                appendLine("These are the child agents’ reports, without an additional model review. No changes were merged automatically.")
+                run.tasks.forEachIndexed {i,task ->
+                    appendLine("\nTask ${i+1} · ${task.status.name.lowercase()} · ${task.tree?.branch ?: "no worktree"}")
+                    appendLine(task.output.takeLast(16_000).ifBlank {"No assistant report was received. Review the task state and retained files."})
+                    if(task.error.isNotBlank())appendLine("Task needs attention. Open the parallel board for diagnostics.")
+                    if(task.output.length>16_000)appendLine("Earlier output is omitted here; the latest board retains the last 64,000 characters.")
+                }
+            }
+            _state.update {it.copy(messages=it.messages+ChatMessage(id=messageId,fromUser=false,text=text))}
+            persistMessages()
+        }
+        return null
     }
 
     private fun repositoryMutationBlocked(state: AppUiState) = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning || state.gitCloneRunning || state.changes.isNotEmpty() || state.openedFile?.dirty==true || state.openedFile?.saving==true

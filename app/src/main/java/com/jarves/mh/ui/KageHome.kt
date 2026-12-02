@@ -46,6 +46,11 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     var nestedDetail by remember {mutableStateOf(false)}
     var repositoryProjectAtOpen by remember {mutableStateOf("")}
     var repositoryPicker by remember {mutableStateOf(false)}
+    var parallelBoard by remember {mutableStateOf(false)}
+    val parallelBoardRequest by com.jarves.mh.runtime.ParallelBoardNavigation.requests.collectAsState()
+    LaunchedEffect(parallelBoardRequest) {
+        if(parallelBoardRequest!=0L) {parallelBoard=true;com.jarves.mh.runtime.ParallelBoardNavigation.consume(parallelBoardRequest)}
+    }
     var addSheet by remember {mutableStateOf(false)};var picker by remember {mutableStateOf(false)};var search by remember {mutableStateOf(false)}
     var query by rememberSaveable {mutableStateOf("")};var showArchived by rememberSaveable {mutableStateOf(false)}
     var renameEntry by remember {mutableStateOf<HistoryEntry?>(null)};var titleDraft by remember {mutableStateOf("")}
@@ -158,7 +163,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
+                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
                     Surface(color=MaterialTheme.colorScheme.background,tonalElevation=2.dp) {
                         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1f),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
@@ -223,6 +228,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     if(picker)KageSheet(onDismiss={picker=false}) {
         Text("Choose your agent",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
         AgentSkillsAction(nav.agentId,state.activeProject?.id)
+        KageListItem("Parallel tasks","Separate worktrees · review reports before merging",Icons.Default.AccountTree,onClick={picker=false;parallelBoard=true},maxSubtitleLines=Int.MAX_VALUE)
         LazyColumn(Modifier.heightIn(max=520.dp)) {items(viewModel.agentRows(state),key={it.id}) {agent ->
             KageListItem(agent.name,agent.description,selected=agent.selected,enabled=agent.enabled,maxTitleLines=Int.MAX_VALUE,maxSubtitleLines=Int.MAX_VALUE,onClick={
                 picker=false
@@ -233,6 +239,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             },leading={KageAgentMark(agent.id)},trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
         }}
     }
+    if(parallelBoard)ParallelTaskBoard(state,viewModel,onDismiss={parallelBoard=false},onAgents={parallelBoard=false;destination="Agents";viewModel.openAgent("mimo")},onReport={parallelBoard=false;destination="Chat"},onTerminal={parallelBoard=false;destination="Chat"})
     if(search)KageSheet(onDismiss={search=false}) {
         OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("Search chats, projects and messages")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
         var results by remember {mutableStateOf<List<HistoryEntry>>(emptyList())}

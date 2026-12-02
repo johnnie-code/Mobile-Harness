@@ -37,6 +37,7 @@ class MimoRuntimeBridge(
     @Volatile private var stopped = false
     @Volatile private var permissionFailure: String? = null
     private val approvals = RuntimeApprovalQueue()
+    private val sessionGrants = SessionToolGrants()
     private val preferences = context.getSharedPreferences("mimo-agent", Context.MODE_PRIVATE)
 
     private fun runtime(): InstalledRuntime = try { installer.installedRuntime() } catch (e: Exception) {
@@ -155,7 +156,8 @@ class MimoRuntimeBridge(
                 instructions + if (history.isBlank()) prompt else "Conversation so far:\n$history\n\nCurrent request:\n$prompt",
                 model, { stopped }) { mapped ->
                 if (mapped is RuntimeEvent.ToolRequested) {
-                    approvals.offer(mapped.request)?.let { bus.emit(RuntimeEvent.ToolRequested(id,it)) }
+                    if(sessionGrants.contains(mapped.request)) client.permission(mapped.request.approvalId,true)
+                    else approvals.offer(mapped.request)?.let { bus.emit(RuntimeEvent.ToolRequested(id,it)) }
                 } else bus.emit(mapped)
             }
             completed = true
@@ -181,24 +183,28 @@ class MimoRuntimeBridge(
                 }
                 bus.emit(if (completed) RuntimeEvent.SessionCompleted(id) else RuntimeEvent.SessionFailed(id, failure ?: "Stopped by user"))
             }
-            localSession = null; approvals.clear(); if(execution.ownsForeground) RuntimeTaskController.stopAction = null
+            localSession = null; approvals.clear(); sessionGrants.clear(); if(execution.ownsForeground) RuntimeTaskController.stopAction = null
             if(execution.ownsForeground) runCatching { context.startService(Intent(context, RuntimeExecutionService::class.java).setAction(
                 if (stopped) RuntimeExecutionService.ACTION_CANCELLED else if (completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)) }
         }
         id
     }
 
-    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean): Unit = withContext(Dispatchers.IO) {
-        if (request.sessionId != localSession || !approvals.claim(request)) return@withContext
+    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) = replyToApproval(request,approved,false)
+    override suspend fun respondToApprovalForSession(request: ToolRequest) = replyToApproval(request,true,true)
+    private suspend fun replyToApproval(request: ToolRequest, approved: Boolean, remember: Boolean): Unit = withContext(Dispatchers.IO) {
+        check(request.sessionId == localSession) { "This permission request has expired. Retry the turn." }
+        if (!approvals.claim(request)) return@withContext
         try {
             checkNotNull(api).permission(request.approvalId, approved)
+            if(remember)sessionGrants.allow(request)
             bus.emit(if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
                 else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId))
             approvals.complete()?.let {bus.emit(RuntimeEvent.ToolRequested(request.sessionId,it))}
         } catch (e: Exception) {
             permissionFailure = "MiMo permission could not be sent. Retry the turn."
             api?.cancel(); server?.destroy()
-            Unit
+            throw IllegalStateException(checkNotNull(permissionFailure),e)
         }
     }
     override suspend fun setSessionPaused(sessionId: String, paused: Boolean) {

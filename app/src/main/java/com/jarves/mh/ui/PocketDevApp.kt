@@ -4172,7 +4172,7 @@ private fun ReadOnlyProjectScreen(
                 isRunning = false,
                 onSend = {},
                 onStop = {},
-                onApproval = {},
+                onApproval = {_,_->},
                 listState = listState,
                 taskStartedAtMillis = null,
                 taskFinishedAtMillis = null,
@@ -4200,7 +4200,7 @@ private fun WorkspaceScreen(
     onStop: () -> Unit,
     onSteerFollowUp: (String) -> Unit,
     onRemoveFollowUp: (String) -> Unit,
-    onApproval: (Boolean) -> Unit,
+    onApproval: (ToolRequest, Boolean) -> Unit,
     onRefreshFiles: () -> Unit,
     onLoadProjectDirectory: (String) -> Unit,
     onCreateWorkspaceEntry: (String, String, Boolean) -> Unit,
@@ -6110,7 +6110,7 @@ internal fun ChatTab(
     isRunning: Boolean,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
-    onApproval: (Boolean) -> Unit,
+    onApproval: (ToolRequest, Boolean) -> Unit,
     listState: LazyListState,
     taskStartedAtMillis: Long?,
     taskFinishedAtMillis: Long?,
@@ -6981,23 +6981,6 @@ private fun AttachmentChip(
     }
 }
 
-@Composable
-private fun ApprovalCard(request: ToolRequest, onApproval: (Boolean) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.ws_review_action), fontWeight = FontWeight.Bold)
-            }
-            Text(request.explanation)
-            request.affectedPaths.forEach { Text("• $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onApproval(false) }, Modifier.weight(1f).heightIn(min=KageSize.control)) { Text(stringResource(R.string.ws_reject)) }
-                Button(onClick = { onApproval(true) }, Modifier.weight(1f).heightIn(min=KageSize.control)) { Text(stringResource(R.string.ws_allow_once)) }
-            }
-        }
-    }
-}
 
 @Composable
 private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: () -> Unit) {

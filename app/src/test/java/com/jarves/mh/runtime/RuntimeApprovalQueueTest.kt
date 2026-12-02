@@ -23,4 +23,19 @@ class RuntimeApprovalQueueTest {
         q.offer(first);assertNull(q.offer(first));assertTrue(q.claim(first));assertNull(q.complete())
         q.offer(first);q.clear();assertFalse(q.claim(first));assertEquals(first,q.offer(first))
     }
+    @Test fun failedReplyCanRetryOnlyTheCurrentRequest() {
+        val q=RuntimeApprovalQueue();val first=request("one");q.offer(first)
+        assertTrue(q.claim(first));q.retry(request("foreign"));assertFalse(q.claim(first))
+        q.retry(first);assertTrue(q.claim(first));q.complete();q.retry(first);assertFalse(q.claim(first))
+    }
+
+    @Test fun expiredRequestsAdvanceTheCardWithoutRacingAReply() {
+        val q=RuntimeApprovalQueue();val first=request("one");val second=request("two");val third=request("three")
+        q.offer(first);q.offer(second);q.offer(third)
+        val queued=q.expire(third)!!;assertFalse(queued.visible);assertNull(queued.next)
+        q.claim(first);assertNull(q.expire(first));q.retry(first)
+        val active=q.expire(first)!!;assertTrue(active.visible);assertEquals(second,active.next)
+        assertTrue(q.claim(second));assertNull(q.expire(first));assertNull(q.complete())
+    }
+
 }

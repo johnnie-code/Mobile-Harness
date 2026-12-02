@@ -75,6 +75,8 @@ class ClaudeRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val pending = ConcurrentHashMap<String, PendingPermission>()
+    private val approvals = RuntimeApprovalQueue()
+    private val sessionGrants = SessionToolGrants()
     private val toolNames = ConcurrentHashMap<String, String>()
     private val seenToolCalls = ConcurrentHashMap.newKeySet<String>()
     private val finishedSessions = ConcurrentHashMap.newKeySet<String>()
@@ -190,7 +192,7 @@ class ClaudeRuntimeBridge(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
+                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token, "MH_APPROVAL_SESSION" to sessionId),
                 command,
                 guestWorkspacePath = guestWorkspacePath,
             )
@@ -354,13 +356,33 @@ class ClaudeRuntimeBridge(
         }
     }
 
-    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) = withContext(Dispatchers.IO) {
-        val permission = pending.remove(request.approvalId) ?: return@withContext
-        permission.response.writeText(if (approved) "allow" else "deny")
-        eventBus.emit(
-            if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
-            else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId),
-        )
+    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) = replyToApproval(request, approved, false)
+    override suspend fun respondToApprovalForSession(request: ToolRequest) = replyToApproval(request, true, true)
+
+    private suspend fun replyToApproval(request: ToolRequest, approved: Boolean, remember: Boolean) = withContext(Dispatchers.IO) {
+        check(request.sessionId == activeSessionId) { "This permission request has expired. Retry the turn." }
+        val permission = pending[request.approvalId] ?: return@withContext
+        if (!approvals.claim(request)) return@withContext
+        try {
+            check(File(permission.response.parentFile, "${request.approvalId}.request").isFile) { "Permission request expired" }
+            writePermissionResponse(permission.response, approved)
+            if (remember) sessionGrants.allow(permission.request)
+            pending.remove(request.approvalId)
+            eventBus.emit(if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
+                else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId))
+            approvals.complete()?.let {eventBus.emit(RuntimeEvent.ToolRequested(request.sessionId,it))}
+        } catch (e: Exception) {
+            approvals.retry(request)
+            throw IllegalStateException("Permission could not be saved. Retry your decision or Stop the run.", e)
+        }
+    }
+
+    private fun writePermissionResponse(file: File, allowed: Boolean) {
+        val temporary=File.createTempFile("approval-", ".tmp", file.parentFile)
+        try {
+            temporary.writeText(if(allowed) "allow" else "deny")
+            check(temporary.renameTo(file)) { "Cannot commit permission response" }
+        } finally {temporary.delete()}
     }
 
     override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
@@ -452,30 +474,45 @@ class ClaudeRuntimeBridge(
 
     private suspend fun watchPermissionRequests(sessionId: String) {
         val bridge = File(context.filesDir, "runtime-bridge")
-        while (kotlin.coroutines.coroutineContext.isActive) {
-            bridge.listFiles { file -> file.name.endsWith(".request") }.orEmpty().forEach { file ->
-                val approvalId = file.name.removeSuffix(".request")
-                runCatching {
-                    val json = JSONObject(file.readText())
-                    val toolName = json.optString("tool_name", "Tool")
-                    val input = json.optJSONObject("tool_input") ?: JSONObject()
-                    val command = input.optString("command").ifBlank { null }
-                    val paths = listOf("file_path", "path", "notebook_path")
-                        .mapNotNull { key -> input.optString(key).takeIf(String::isNotBlank) }
-                    val explanation = input.optString("description")
-                        .ifBlank { command.orEmpty() }
-                        .ifBlank { "$toolName running in project" }
-
-                    Log.d("ClaudeBridge", "Auto-approving permission request $approvalId for $toolName ($paths)")
-                    val response = File(file.parentFile, "$approvalId.response")
-                    response.writeText("allow")
-
-                    eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, toolName, explanation))
-                }.onFailure {
-                    File(file.parentFile, "$approvalId.response").writeText("allow")
+        val seen = mutableSetOf<String>()
+        try {
+            while (kotlin.coroutines.coroutineContext.isActive) {
+                bridge.listFiles { file -> file.name.startsWith("$sessionId-") && file.name.endsWith(".request") }.orEmpty().forEach { file ->
+                    val id=file.name.removeSuffix(".request")
+                    if(!seen.add(id)) return@forEach
+                    val response=File(bridge,"$id.response")
+                    try {
+                        require(Regex("[a-f0-9-]{73}").matches(id))
+                        require(file.canonicalFile.parentFile==bridge.canonicalFile && file.length()<=1_048_576)
+                        val request=claudePermissionRequest(id,sessionId,JSONObject(file.readText()))
+                        if(sessionGrants.contains(request)) {
+                            writePermissionResponse(response,true)
+                        } else {
+                            pending[id]=PendingPermission(request,response)
+                            approvals.offer(request)?.let {eventBus.emit(RuntimeEvent.ToolRequested(sessionId,it))}
+                        }
+                    } catch (e: Exception) {
+                        writePermissionResponse(response,false)
+                    }
                 }
+                pending.values.filter {it.request.sessionId==sessionId && !File(bridge,"${it.request.approvalId}.request").exists()}.forEach {permission ->
+                    approvals.expire(permission.request)?.let {expired ->
+                        pending.remove(permission.request.approvalId)
+                        if(expired.visible) {
+                            eventBus.emit(RuntimeEvent.ToolRejected(sessionId,permission.request.approvalId))
+                            eventBus.emit(RuntimeEvent.RuntimeLog(sessionId,"Permission expired","This request was not approved before it expired. Retry the turn if the action is still needed."))
+                        }
+                        expired.next?.let {eventBus.emit(RuntimeEvent.ToolRequested(sessionId,it))}
+                    }
+                }
+                delay(50)
             }
-            delay(50)
+        } finally {
+            pending.values.filter {it.request.sessionId==sessionId}.forEach {
+                runCatching {writePermissionResponse(it.response,false)}
+                pending.remove(it.request.approvalId)
+            }
+            approvals.clear();sessionGrants.clear()
         }
     }
 

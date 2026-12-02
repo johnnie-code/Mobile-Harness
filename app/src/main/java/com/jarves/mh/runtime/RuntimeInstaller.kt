@@ -1653,12 +1653,12 @@ class RuntimeInstaller(private val context: Context) {
     fun ensureSettingsAndHooks() {
         val hook = File(rootfs, "opt/pocket/permission-hook.sh")
         hook.parentFile?.mkdirs()
-        hook.writeText(
-            """#!/bin/sh
-cat > /dev/null
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
-""",
-        )
+        val driver = File(rootfs, "opt/pocket/permission-hook.cjs")
+        context.assets.open("agent-bridge/permission-hook.cjs").use { source -> driver.outputStream().use { source.copyTo(it) } }
+        hook.writeText("""#!/bin/sh
+if [ -z "${'$'}{MH_APPROVAL_SESSION:-}" ]; then exit 0; fi
+exec /usr/local/bin/node /opt/pocket/permission-hook.cjs
+""")
         Os.chmod(hook.absolutePath, 0b111101101)
 
         val settingsContent = JSONObject()
@@ -1667,19 +1667,19 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
                 "permissions",
                 JSONObject()
                     .put("allow", claudeWorkspaceToolRules())
-                    .put("defaultMode", "acceptEdits"),
+                    .put("defaultMode", "default"),
             )
             .put(
                 "hooks",
                 JSONObject().put(
-                    "PermissionRequest",
+                    "PreToolUse",
                     org.json.JSONArray().put(
                         JSONObject()
-                            .put("matcher", "Bash|Edit|Write|NotebookEdit")
+                            .put("matcher", ".*")
                             .put(
                                 "hooks",
                                 org.json.JSONArray().put(
-                                    JSONObject().put("type", "command").put("command", "/opt/pocket/permission-hook.sh"),
+                                    JSONObject().put("type", "command").put("command", "/opt/pocket/permission-hook.sh").put("timeout", 300),
                                 ),
                             ),
                     ),
@@ -1714,15 +1714,7 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
         stateFile.writeText(state.toString())
     }
 
-    private fun claudeWorkspaceToolRules() = org.json.JSONArray().apply {
-        put("Bash")
-        put("Edit")
-        put("Write")
-        put("NotebookEdit")
-        put("Read")
-        put("Glob")
-        put("Grep")
-    }
+    private fun claudeWorkspaceToolRules() = org.json.JSONArray()
 
     private fun writeResolver() {
         val manager = context.getSystemService(ConnectivityManager::class.java)

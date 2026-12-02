@@ -13,7 +13,7 @@ Conservative implemented count: **16 / 31**. “Done” means code plus reposito
 | 7 | Done; Android service/device acceptance open | Real SpeechRecognizer, hold/release and accessible toggle, final-only draft insertion, permission/error/cancel recovery. Android service may need network. Composer input evidence. |
 | 8 | Done | Mid-run queue in MainViewModel; starting-state audit. |
 | 9 | Partial with explicit protocol limit | Stop, queue/Steer correction and native local-worker pause/continue for Claude/Dsh/Antigravity/PhoneCli. MiMo has no safe pause API; remote inference/billing/timeouts are never claimed paused. Native Android signaling acceptance remains open. |
-| 10 | In progress | Real MiMo once/deny; shared Claude permission gating and session grants remain. |
+| 10 | Partial across adapters | Claude tagged hook/mailbox and MiMo real server once/reject, serialized inline once/run/deny cards and explicit grant scopes. Antigravity/Dsh/generic CLI headless modes lack approval channels; pinned Claude/Android acceptance remains open. See runtime-permissions.md. |
 | 11 | In progress | Editable planning checklist requires audit. |
 | 12 | In progress | File review exists; hunk comments remain. |
 | 13 | In progress | Context meter/compact behavior requires audit. |

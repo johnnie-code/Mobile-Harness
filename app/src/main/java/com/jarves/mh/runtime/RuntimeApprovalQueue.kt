@@ -18,6 +18,18 @@ internal class RuntimeApprovalQueue {
         replying = true
         return true
     }
+    data class Expired(val visible: Boolean, val next: ToolRequest?)
+    @Synchronized fun expire(request: ToolRequest): Expired? {
+        if(active?.approvalId==request.approvalId && active?.sessionId==request.sessionId) {
+            if(replying)return null
+            active=pending.removeFirstOrNull()
+            return Expired(true,active)
+        }
+        return if(pending.remove(request)) Expired(false,null) else null
+    }
+    @Synchronized fun retry(request: ToolRequest) {
+        if(active?.approvalId==request.approvalId && active?.sessionId==request.sessionId) replying=false
+    }
     @Synchronized fun complete(): ToolRequest? {
         active = pending.removeFirstOrNull()
         replying = false

@@ -17,6 +17,9 @@ data class RuntimeLaunchConfig(
 interface RuntimeBridge {
     val events: Flow<RuntimeEvent>
     suspend fun startSession(projectId: String, projectSlug: String, projectKind: ProjectKind, prompt: String, conversationHistory: List<ChatMessage>, provider: ProviderProfile): String
+    suspend fun respondToApprovalForSession(request: ToolRequest) {
+        error("This agent does not support session grants. Choose Allow once or Deny.")
+    }
     suspend fun respondToApproval(request: ToolRequest, approved: Boolean)
     suspend fun setSessionPaused(sessionId: String, paused: Boolean) {
         error("This agent cannot pause its local worker. Use Stop, then send a correction.")

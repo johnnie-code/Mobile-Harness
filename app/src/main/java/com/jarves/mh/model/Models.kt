@@ -296,6 +296,8 @@ data class ToolRequest(
     val affectedPaths: List<String> = emptyList(),
     val commandPreview: String? = null,
     val risk: RiskLevel,
+    val sessionGrantKey: String? = null,
+    val sessionGrantExplanation: String? = null,
 )
 
 sealed interface RuntimeEvent {

@@ -178,7 +178,7 @@ internal class MimoEventDecoder(private val remoteSession: String, private val l
             "permission.asked" -> return listOf(RuntimeEvent.ToolRequested(localSession, ToolRequest(
                 approvalId = p.getString("id"), sessionId = localSession, toolName = p.getString("permission"),
                 explanation = "MiMo Code requests permission for ${p.optJSONArray("patterns") ?: JSONArray()}",
-                risk = RiskLevel.HIGH)))
+                risk = RiskLevel.HIGH, sessionGrantExplanation="Allow for this run approves repeated requests with the same MiMo permission patterns and metadata. Patterns may cover different tool arguments. Grants expire when the run ends.", sessionGrantKey=permissionInputKey(p.getString("permission"),JSONObject().put("patterns",p.optJSONArray("patterns") ?: JSONArray()).put("metadata",p.optJSONObject("metadata") ?: JSONObject())))))
             "session.status" -> when (p.optJSONObject("status")?.optString("type")) {
                 "busy", "retry" -> busy = true
                 "idle" -> if (busy) idle = true

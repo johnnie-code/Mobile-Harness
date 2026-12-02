@@ -2,6 +2,7 @@ package com.jarves.mh.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -183,6 +184,31 @@ class KageScreensTest {
         compose.onNodeWithText("Local worker paused").assertExists()
         compose.onNodeWithText("Continue worker").performClick();assertFalse(paused)
         compose.onNodeWithText("Stop",substring=false).performClick();assertEquals(1,stops)
+    }
+
+    @Test fun inlinePermissionCardShowsExplicitRunScopeAndRealDecisions() {
+        var choice=""
+        val request=ToolRequest(sessionId="session",toolName="Bash",explanation="Inspect the project changes",commandPreview="git status --short",risk=RiskLevel.HIGH,sessionGrantKey="scope")
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {CompositionLocalProvider(LocalKageNavigation provides KageNavigation(approveSession={choice="session"})) {Column {ApprovalCard(request) {clicked,allowed->assertEquals(request,clicked);choice=if(allowed) "once" else "deny"}}}}}}
+        compose.onNodeWithText("Changed arguments ask again",substring=true).assertExists()
+        compose.onNodeWithText("Allow once").performClick();assertEquals("once",choice)
+        compose.onNodeWithText("Allow for this run").performClick();assertEquals("session",choice)
+        compose.onNodeWithText("Deny").performClick();assertEquals("deny",choice)
+        shot("24-runtime-permission")
+    }
+
+    @Test @Config(qualifiers="w915dp-h412dp-xhdpi") fun permissionRecoveryWrapsInLightLargeFontLandscape() {
+        val request=ToolRequest(sessionId="run",toolName="edit",explanation="MiMo Code requests permission for src/Main.kt",risk=RiskLevel.HIGH,sessionGrantKey="scope",sessionGrantExplanation="Repeated MiMo permission patterns may cover different tool arguments. This grant ends with the run.")
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.LIGHT) {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density,1.3f),LocalKageNavigation provides KageNavigation(approvalError="Your decision could not be sent. Retry or Stop the run.")) {
+                Surface(Modifier.fillMaxSize()) {Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {ApprovalCard(request) {_,_->}}}
+            }
+        }}
+        compose.onNodeWithText("Your decision could not be sent. Retry or Stop the run.").assertExists()
+        compose.onNodeWithText("Allow for this run").performScrollTo().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Deny").assertHeightIsAtLeast(48.dp)
+        shot("25-permission-light-landscape")
     }
 
 }

@@ -343,6 +343,8 @@ data class AppUiState(
     ),
     val pendingAttachments: List<ChatAttachment> = emptyList(),
     val pendingApproval: ToolRequest? = null,
+    val approvalReplyBusy: Boolean = false,
+    val approvalReplyError: String? = null,
     val changes: List<ChangeItem> = emptyList(),
     val activity: List<ActivityItem> = emptyList(),
     val liveProcess: List<ActivityItem> = emptyList(),
@@ -5553,9 +5555,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun answerApproval(approved: Boolean) {
-        val request = state.value.pendingApproval ?: return
-        viewModelScope.launch { activeRuntime().respondToApproval(request, approved) }
+    fun answerApproval(request: ToolRequest, approved: Boolean) = answerApprovalChoice(request,approved,false)
+    fun answerApprovalForSession(request: ToolRequest) = answerApprovalChoice(request,true,true)
+    private fun answerApprovalChoice(request: ToolRequest, approved: Boolean, forSession: Boolean) {
+        val snapshot=state.value
+        if(snapshot.pendingApproval != request || !snapshot.isRunning || snapshot.approvalReplyBusy)return
+        val runtime=activeRuntime()
+        _state.update {it.copy(approvalReplyBusy=true,approvalReplyError=null)}
+        viewModelScope.launch {
+            try {
+                if(forSession)runtime.respondToApprovalForSession(request) else runtime.respondToApproval(request,approved)
+            } catch(e: CancellationException) {throw e}
+            catch(e: Exception) {
+                _state.update {if(it.pendingApproval?.approvalId==request.approvalId)it.copy(approvalReplyBusy=false,approvalReplyError=e.message ?: "Your decision could not be sent. Retry or Stop the run.")else it}
+            }
+        }
     }
 
     fun setLocalWorkerPaused(paused: Boolean) {
@@ -5883,14 +5897,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 is RuntimeEvent.ToolRequested -> appendWorkItem(current.copy(
                     pendingApproval = event.request,
+                    approvalReplyBusy = false, approvalReplyError = null,
                     activity = listOf(ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false)) + current.activity,
                 ), ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false))
                 is RuntimeEvent.ToolApproved -> appendWorkItem(current.copy(
-                    pendingApproval = null,
+                    pendingApproval = current.pendingApproval?.takeUnless {it.approvalId==event.approvalId},
+                    approvalReplyBusy = if(current.pendingApproval?.approvalId==event.approvalId) false else current.approvalReplyBusy,
+                    approvalReplyError = if(current.pendingApproval?.approvalId==event.approvalId) null else current.approvalReplyError,
                     activity = listOf(ActivityItem(str(R.string.vm_applying_approved), str(R.string.vm_editing_project_files), false)) + current.activity,
                 ), ActivityItem(str(R.string.vm_action_approved), str(R.string.vm_agent_continuing, current.agentKind.localizedTitle(getApplication())), false))
                 is RuntimeEvent.ToolRejected -> appendWorkItem(current.copy(
-                    pendingApproval = null,
+                    pendingApproval = current.pendingApproval?.takeUnless {it.approvalId==event.approvalId},
+                    approvalReplyBusy = if(current.pendingApproval?.approvalId==event.approvalId) false else current.approvalReplyBusy,
+                    approvalReplyError = if(current.pendingApproval?.approvalId==event.approvalId) null else current.approvalReplyError,
                 ), ActivityItem(str(R.string.vm_action_rejected), str(R.string.vm_agent_continue_without, current.agentKind.localizedTitle(getApplication()))))
                 is RuntimeEvent.ToolCompleted -> {
                     // Bridges fill empty tool results with English placeholders; translate for display.
@@ -5949,6 +5968,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     attachTaskDuration(finishWorkSegment(current, finishedAt), finishedAt).copy(
                         isRunning = false,
                         localWorkerPaused = false, runControlBusy = false, runControlError = null,
+                        pendingApproval = null, approvalReplyBusy = false, approvalReplyError = null,
                         activeSessionId = null,
                         activity = listOf(ActivityItem(str(R.string.vm_task_completed), str(R.string.vm_agent_finished, current.agentKind.localizedTitle(getApplication())))) +
                             current.activity.map { if (!it.isComplete) it.copy(isComplete = true) else it },
@@ -5970,6 +5990,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         localWorkerPaused = false, runControlBusy = false, runControlError = null,
                         activeSessionId = null,
                         pendingApproval = null,
+                        approvalReplyBusy = false, approvalReplyError = null,
                         toastMessage = displayReason.takeIf {
                             event.reason.contains("user not found", true) ||
                                 event.reason.contains("API key", true) ||

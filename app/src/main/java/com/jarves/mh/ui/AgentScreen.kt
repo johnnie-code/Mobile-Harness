@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -840,7 +842,7 @@ fun AgentScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(4.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(KageSpace.xxs),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             orderedAgents.forEach { agent ->
@@ -859,7 +861,7 @@ fun AgentScreen(
                                     color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
                                     border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .heightIn(min=KageSize.control)
                                         .clickable(enabled = state.agentInstalling == null) {
                                             viewedAgent = agent
                                             if (isInstalled) onSelectAgent(agent)
@@ -897,49 +899,10 @@ fun AgentScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.6.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        state.agentMessage?.let { localizeAgentInstallMessage(it) }
-                                            ?: stringResource(R.string.agent_installing_binary),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { state.agentProgress.coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                val downloaded = state.agentDownloadedBytes
-                                val total = state.agentTotalBytes
-                                Spacer(Modifier.height(6.dp))
-                                Row(Modifier.fillMaxWidth()) {
-                                    Text(
-                                        if (downloaded != null || total != null) {
-                                            buildString {
-                                                append(formatAgentBytes(downloaded ?: 0L))
-                                                total?.let { append(" / ${formatAgentBytes(it)}") }
-                                            }
-                                        } else {
-                                            stringResource(R.string.st_processing_files)
-                                        },
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        buildString {
-                                            append("${(state.agentProgress * 100).toInt()}%")
-                                            state.agentBytesPerSecond?.takeIf { it > 0L }?.let {
-                                                append(" · ${formatAgentBytes(it)}/s")
-                                            }
-                                        },
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                OperationProgress(
+                                    state.agentMessage?.let { localizeAgentInstallMessage(it) } ?: stringResource(R.string.agent_installing_binary),
+                                    state.agentDownloadedBytes, state.agentTotalBytes, state.agentIndeterminate)
+
                             }
                         }
                     } else if (!viewedAgentInstalled) {
@@ -971,6 +934,9 @@ fun AgentScreen(
                                     lineHeight = 17.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if(state.agentInstallFailed==viewedAgent) {
+                                    Text(state.agentMessage.orEmpty(),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
+                                }
                                 Spacer(Modifier.height(12.dp))
                                 Button(
                                     onClick = { onInstallAgent(viewedAgent) },
@@ -978,7 +944,7 @@ fun AgentScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Text(stringResource(R.string.agent_install_action, viewedAgentTitle), fontWeight = FontWeight.Bold)
+                                    Text(if(state.agentInstallFailed==viewedAgent) "Try again" else stringResource(R.string.agent_install_action, viewedAgentTitle), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1733,7 +1699,7 @@ private fun AgentProviderCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(enabled = !isDiscovering, onClick = onDiscover).padding(6.dp),
+                        modifier = Modifier.heightIn(min=KageSize.control).clickable(enabled = !isDiscovering, onClick = onDiscover).padding(KageSpace.xs),
                     )
                 }
 
@@ -1826,7 +1792,7 @@ private fun AgentProviderCard(
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { addKeyExpanded = !addKeyExpanded }.padding(6.dp),
+                            modifier = Modifier.heightIn(min=KageSize.control).clickable { addKeyExpanded = !addKeyExpanded }.padding(KageSpace.xs),
                         )
                     }
                     savedKeys.forEach { key ->
@@ -1984,7 +1950,7 @@ private fun PremiumSummaryRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min=KageSize.control).clickable(onClick = onClick).padding(vertical = KageSpace.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -2145,19 +2111,8 @@ private fun AgentTypingDots(
     dotSize: androidx.compose.ui.unit.Dp = 6.dp,
     spacing: androidx.compose.ui.unit.Dp = 4.dp,
 ) {
-    val transition = rememberInfiniteTransition(label = "agent-typing")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "wave",
-    )
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        repeat(3) { index ->
-            val alpha = 0.25f + 0.75f * ((phase + index / 3f) % 1f)
-            Box(Modifier.size(dotSize).background(color.copy(alpha = alpha), CircleShape))
-        }
-    }
+    Text("Working…", modifier=modifier, color=color, style=MaterialTheme.typography.bodySmall)
+
 }
 
 @Composable

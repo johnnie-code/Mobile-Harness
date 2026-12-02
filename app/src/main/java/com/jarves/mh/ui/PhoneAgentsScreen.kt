@@ -66,31 +66,34 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     val selected=rows.firstOrNull { it.selected }
     val filtered=rows.filter { it.name.contains(query,true) || it.description.contains(query,true) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().testTag("agents-screen")) {
-        Column(Modifier.padding(horizontal=16.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal=KageSpace.md,vertical=KageSpace.md),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
             Text("Agents",style=MaterialTheme.typography.headlineMedium)
             Text("Choose your agent. Bring your ideas to Chat.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.fillMaxSize().testTag("agent-list"),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("agent-list"),contentPadding=PaddingValues(start=KageSpace.md,end=KageSpace.md,bottom=KageSpace.lg),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
             if(selected!=null) item(key="selection") {
-                Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.08f),border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.3f))) {
-                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Surface(shape=RoundedCornerShape(KageRadius.card),color=MaterialTheme.colorScheme.primary.copy(alpha=.08f),border=BorderStroke(KageSize.border,MaterialTheme.colorScheme.primary.copy(alpha=.3f))) {
+                    Column(Modifier.padding(KageSpace.sm),verticalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
                             KageAgentMark(selected.id,36)
                             Column(Modifier.weight(1f)) {Text(selected.name,style=MaterialTheme.typography.titleMedium);Text("Selected for Chat",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                            TextButton(onClick=onProjects,modifier=Modifier.heightIn(min=48.dp)) {Text("Chat");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
+                            TextButton(onClick=onProjects,modifier=Modifier.heightIn(min=KageSize.control)) {Text("Chat");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
                         }
                         setup()
                     }
                 }
             }
+            if(rows.isNotEmpty() && rows.none {it.enabled}) item(key="switch-explanation") {
+                Text("An agent operation is active. Stop the current turn or wait for setup before switching agents.",style=MaterialTheme.typography.bodySmall)
+            }
             item(key="search") {
                 OutlinedTextField(query,{query=it},placeholder={Text("Find an agent")},singleLine=true,
                     leadingIcon={Icon(Icons.Default.Search,null)},
                     trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query=""}) {Icon(Icons.Default.Close,"Clear search")}},
-                    shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth())
+                    shape=RoundedCornerShape(KageRadius.brand),modifier=Modifier.fillMaxWidth())
             }
             items(filtered,key={it.id}) { row -> PhoneAgentCard(row) {open(row.id)} }
-            if(filtered.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            if(filtered.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(KageSpace.lg),horizontalAlignment=Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Search,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp));Text("No matching agents",style=MaterialTheme.typography.titleMedium)
                 TextButton(onClick={query=""}) {Text("Clear search")}
@@ -103,23 +106,24 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     val (mark,accent)=agentMark(row.id)
     val statusColor=when(row.state) {
         "Ready" -> MaterialTheme.colorScheme.tertiary
-        "Installing", "Running" -> MaterialTheme.colorScheme.primary
+        "Checking", "Installing", "Running" -> MaterialTheme.colorScheme.primary
+        "Needs attention" -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(onClick=onClick,enabled=row.enabled,modifier=Modifier.fillMaxWidth().testTag("agent:${row.id}"),
-        shape=RoundedCornerShape(16.dp),color=if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.06f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        border=BorderStroke(1.dp,if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
-        Row(Modifier.padding(start=16.dp,end=12.dp,top=16.dp,bottom=16.dp).heightIn(min=72.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Surface(shape=RoundedCornerShape(14.dp),color=accent.copy(alpha=.12f),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
-                Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,fontSize=if(mark.length==1) 25.sp else 16.sp)}
+        shape=RoundedCornerShape(KageRadius.card),color=if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.06f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border=BorderStroke(KageSize.border,if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
+        Row(Modifier.padding(start=KageSpace.md,end=KageSpace.sm,top=KageSpace.md,bottom=KageSpace.md).heightIn(min=KageSize.row),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
+            Surface(shape=RoundedCornerShape(KageRadius.brand),color=accent.copy(alpha=.12f),border=BorderStroke(KageSize.border,accent.copy(alpha=.25f))) {
+                Box(Modifier.size(KageSize.mark),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,style=if(mark.length==1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)}
             }
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(row.name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
+                Text(row.name,style=MaterialTheme.typography.titleMedium,)
+                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(6.dp)) {
-                        Row(Modifier.padding(horizontal=6.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.size(5.dp).background(statusColor,CircleShape))
+                    Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(KageRadius.badge)) {
+                        Row(Modifier.padding(horizontal=KageRadius.badge,vertical=KageSize.badgeInset),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
+                            Box(Modifier.size(KageSize.dot).background(statusColor,CircleShape))
                             Text(row.state,color=statusColor,style=MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -127,7 +131,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
             Icon(if(row.selected) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
-                if(row.selected) "Selected agent" else "Use ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))
+                if(row.selected) "Selected agent" else "Use ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(KageSize.icon))
         }
     }
 }
@@ -136,35 +140,36 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     if(state.phoneAgentName==null || (!state.phoneModelPicker && !state.phoneSetupFailed && !state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
     var diagnostics by remember(state.phoneAgentName) { mutableStateOf<String?>(null) }
     var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal=KageSpace.md,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(state.phoneAgentName,style=MaterialTheme.typography.titleMedium)
-        state.phoneSetupMessage?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+        if(state.isRunning) Text("Stop the current turn to switch agents.",style=MaterialTheme.typography.bodySmall)
+        if(state.phoneInstalling) OperationProgress(state.phoneSetupMessage ?: state.phoneSetupStage)
+        else state.phoneSetupMessage?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
         if(state.phoneSetupFailed && !state.phoneInstalling) {
-            TextButton(onClick=model::retryPhoneAgentSetup,modifier=Modifier.heightIn(min=48.dp)) { Text("Try again") }
+            TextButton(onClick=model::retryPhoneAgentSetup,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Try again") }
         }
         if(state.phoneSetupFailed && !state.phoneInstalling) {
-            TextButton(onClick={diagnostics=model.phoneSetupDiagnostics()},modifier=Modifier.heightIn(min=48.dp)) { Text("View install log") }
+            TextButton(onClick={diagnostics=model.phoneSetupDiagnostics()},modifier=Modifier.heightIn(min=KageSize.control)) { Text("View install log") }
         }
         if(state.phoneInstalling && state.phoneCanCancelSetup) {
-            TextButton(onClick=model::cancelPhoneAgentSetup,modifier=Modifier.heightIn(min=48.dp)) { Text("Cancel installation") }
+            TextButton(onClick=model::cancelPhoneAgentSetup,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Cancel installation") }
         }
         if(state.phoneModelPicker && !state.phoneLoginNeeded && !state.phoneInstalling) {
-            TextButton(onClick=model::editPhoneAgentLogin,enabled=!state.isRunning,modifier=Modifier.heightIn(min=48.dp)) { Text("Change API key") }
+            TextButton(onClick=model::editPhoneAgentLogin,enabled=!state.isRunning,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Change API key") }
         }
         if(state.phoneModelPicker && state.phoneModels.isNotEmpty() && !state.phoneInstalling) {
             var expanded by remember { mutableStateOf(false) }
             Box {
-                OutlinedButton(onClick={expanded=true},enabled=!state.isRunning,modifier=Modifier.heightIn(min=48.dp)) {
+                OutlinedButton(onClick={expanded=true},enabled=!state.isRunning,modifier=Modifier.heightIn(min=KageSize.control)) {
                     Text("Model: " + (state.phoneModels.firstOrNull {it.first==state.phoneSelectedModel}?.second ?: "Choose model"))
                 }
                 DropdownMenu(expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=320.dp)) {
                     state.phoneModels.forEach { (key,name) ->
-                        DropdownMenuItem(text={Text(name)},onClick={model.selectPhoneModel(key);expanded=false},modifier=Modifier.heightIn(min=48.dp))
+                        DropdownMenuItem(text={Text(name)},onClick={model.selectPhoneModel(key);expanded=false},modifier=Modifier.heightIn(min=KageSize.control))
                     }
                 }
             }
         }
-        if(state.phoneInstalling) LinearProgressIndicator(Modifier.fillMaxWidth())
         if((if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) state.antigravityAuth.status!=com.jarves.mh.runtime.AntigravityAuthStatus.SIGNED_IN else state.phoneLoginNeeded) && !state.phoneInstalling) {
             if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) {
                 state.antigravityAuth.authorizationUrl?.let { url ->
@@ -174,14 +179,14 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 TextButton(onClick=model::startAntigravityLogin) { Text("Sign in with Google") }
             }
             OutlinedTextField(value,{value=it},label={Text(state.phoneLoginLabel)},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
-            Button(enabled=value.isNotBlank(),onClick={model.saveAgentLogin(value);value=""}) { Text("Sign in") }
+            Button(enabled=value.isNotBlank(),onClick={model.saveAgentLogin(value);value=""},modifier=Modifier.heightIn(min=KageSize.control)) { Text("Sign in") }
         }
     }
     diagnostics?.let { log ->
         AlertDialog(onDismissRequest={diagnostics=null},title={Text("Install log")},
             text={androidx.compose.foundation.text.selection.SelectionContainer { Text(log,style=MaterialTheme.typography.bodySmall,
                 modifier=Modifier.heightIn(max=320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) }},
-            confirmButton={TextButton(onClick={diagnostics=null},modifier=Modifier.heightIn(min=48.dp)) {Text("Close")}})
+            confirmButton={TextButton(onClick={diagnostics=null},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Close")}})
     }
 
 }
@@ -214,14 +219,14 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         } }
         item { SettingsSection("Device", "The name shown to your server") {
             OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
-            Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(if(saved) "Changes saved" else "Save changes")}
+            Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true},modifier=Modifier.fillMaxWidth().heightIn(min=KageSize.control),shape=RoundedCornerShape(12.dp)) {Text(if(saved) "Changes saved" else "Save changes")}
         } }
         item { SettingsSection("Appearance", "Choose how kage looks") {
             AppThemeMode.entries.forEach { mode ->
                 Surface(onClick={model.setThemeMode(mode)},shape=RoundedCornerShape(12.dp),color=if(state.themeMode==mode) MaterialTheme.colorScheme.primary.copy(alpha=.08f) else MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal=12.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal=12.dp).heightIn(min=KageSize.control),verticalAlignment=Alignment.CenterVertically) {
                         Text(mode.name.lowercase().replaceFirstChar {it.uppercase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                        if(state.themeMode==mode) Icon(Icons.Default.Check,"Selected appearance",tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+                        if(state.themeMode==mode) Icon(Icons.Default.Check,"Selected appearance",tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(KageSize.icon))
                     }
                 }
             }

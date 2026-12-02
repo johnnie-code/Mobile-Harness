@@ -33,7 +33,7 @@ class MimoAgentSurfaceTest {
         val model=MainViewModel(RuntimeEnvironment.getApplication())
         val descriptor=PhoneAgents.all.single {it.id=="mimo"}
         val state=AppUiState(guestAgentId="mimo",phoneAgentName=descriptor.name,
-            phoneSetupFailed=failed,phoneInstalling=installing,phoneModelPicker=true,phoneCanCancelSetup=true,
+            phoneSetupFailed=failed,phoneInstalling=installing,phoneSetupStage=if(installing) "Installing" else "Checking",phoneModelPicker=true,phoneCanCancelSetup=true,
             phoneSetupMessage=if(failed) "MiMo Code could not be prepared. Check your connection or sign-in and retry." else if(installing) "Installing MiMo Code…" else "Ready on this phone",
             phoneModels=if(failed || installing) emptyList() else listOf("anthropic/model" to "Connected model"),phoneSelectedModel="anthropic/model")
         compose.setContent {

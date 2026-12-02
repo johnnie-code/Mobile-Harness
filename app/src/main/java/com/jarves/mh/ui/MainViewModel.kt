@@ -379,6 +379,8 @@ data class AppUiState(
     val agentInstalling: AgentKind? = null,
     val agentMessage: String? = null,
     val agentProgress: Float = 0f,
+    val agentIndeterminate: Boolean = true,
+    val agentInstallFailed: AgentKind? = null,
     val agentDownloadedBytes: Long? = null,
     val agentTotalBytes: Long? = null,
     val agentBytesPerSecond: Long? = null,
@@ -2406,7 +2408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val message = if (isOffline) {
             str(R.string.vm_setup_offline)
         } else {
-            error.message?.take(300) ?: str(R.string.vm_setup_generic_error)
+            str(R.string.vm_setup_generic_error)
         }
         _state.update {
             it.copy(
@@ -2477,16 +2479,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     AgentKind.CLAUDE_CODE -> "Claude coding sessions in your phone workspace"
                     AgentKind.ANTIGRAVITY -> "Google coding agent with Google sign-in"
                     else -> "DeepSeek coding harness on this phone"
-                },if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) "Installing" else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
-                selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling)
+                },if(state.phoneSetupFailed && state.guestAgentId==null && state.agentKind==kind) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==null && state.agentKind==kind) "Stopped" else if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) state.phoneSetupStage else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
+                selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
         } + com.jarves.mh.runtime.PhoneAgents.all.map { cli ->
-            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneSetupFailed && state.guestAgentId==cli.id) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==cli.id) "Stopped" else if(state.phoneInstalling && state.guestAgentId==cli.id) state.phoneSetupStage else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else if(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER in phoneRuntimes.getValue(cli.id).capabilities && (state.guestAgentId!=cli.id || state.phoneModels.isEmpty())) "Installed" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling)
+            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneSetupFailed && state.guestAgentId==cli.id) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==cli.id) "Stopped" else if(state.phoneInstalling && state.guestAgentId==cli.id) state.phoneSetupStage else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else if(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER in phoneRuntimes.getValue(cli.id).capabilities && (state.guestAgentId!=cli.id || state.phoneModels.isEmpty())) "Installed" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
         }
     }
 
     fun selectChatAgent(id: String) {
         val current=_state.value
-        if(current.isRunning || current.phoneInstalling)return
+        if(current.isRunning || current.phoneInstalling || current.agentInstalling!=null)return
         val name=agentRows(current).firstOrNull {it.id==id}?.name ?: return
         val store=com.jarves.mh.data.ChatHistoryStore(getApplication<Application>())
         store.lastAgent=id
@@ -2500,7 +2502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openAgent(id: String) {
-        if(_state.value.isRunning || _state.value.phoneInstalling) return
+        if(_state.value.isRunning || _state.value.phoneInstalling || _state.value.agentInstalling!=null) return
         val cli=com.jarves.mh.runtime.PhoneAgents.all.firstOrNull { it.id==id }
         val phoneRuntime=phoneRuntimes[id]
         val discoversModels=phoneRuntime?.capabilities?.contains(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER)==true
@@ -2521,12 +2523,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         getApplication<Application>().getSharedPreferences("phone-agent-choice",0).edit().putString("id",id).apply()
         phoneSetupJob = viewModelScope.launch {
             val result=runCatching {
-                if(cancellable) {
+                run {
                     val app=getApplication<Application>()
-                    com.jarves.mh.runtime.RuntimeTaskController.stopAction={ phoneSetupJob?.cancel() }
+                    com.jarves.mh.runtime.RuntimeTaskController.stopAction=if(cancellable) ({ phoneSetupJob?.cancel(); Unit }) else null
                     androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.runtime.RuntimeExecutionService::class.java)
                         .setAction(com.jarves.mh.runtime.RuntimeExecutionService.ACTION_START)
                         .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_TITLE,"Preparing ${row.name}")
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_CAN_STOP,cancellable)
                         .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_PROJECT_NAME,row.name))
                 }
                 withContext(Dispatchers.IO) {
@@ -2537,7 +2540,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     tools.edit().putBoolean("enabled",true).putBoolean(toolId,true).apply()
                     androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.connections.LocalApiService::class.java))
                     if(cli!=null) phoneRuntimes.getValue(id).install { progress -> _state.update { it.copy(phoneSetupMessage=progress.message,phoneSetupStage=if(progress.stage==com.jarves.mh.runtime.PhoneSetupStage.INSTALLING) "Installing" else "Checking") } }
-                    else installer.ensureAgentInstalled(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind) { progress -> _state.update { it.copy(phoneSetupMessage=progress.message) } }
+                    else installer.ensureAgentInstalled(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind) { progress -> _state.update { it.copy(
+                        phoneSetupStage="Installing",
+                        phoneSetupMessage=if(progress.event in setOf(com.jarves.mh.runtime.RuntimeInstallEvent.STAGE,com.jarves.mh.runtime.RuntimeInstallEvent.DOWNLOAD)) progress.message else it.phoneSetupMessage) } }
                     if(discoversModels && !phoneAgentSecret(id).isNullOrBlank()) {
                         _state.update { it.copy(phoneSetupMessage="Checking ${row.name} models…",phoneSetupStage="Checking") }
                         val models=checkNotNull(phoneRuntime).discoverModels()
@@ -2548,7 +2553,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            if(cancellable) {
+            run {
                 com.jarves.mh.runtime.RuntimeTaskController.stopAction=null
                 runCatching { getApplication<Application>().startService(Intent(getApplication<Application>(),com.jarves.mh.runtime.RuntimeExecutionService::class.java)
                     .setAction(if(result.exceptionOrNull() is CancellationException) com.jarves.mh.runtime.RuntimeExecutionService.ACTION_CANCELLED
@@ -2620,7 +2625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Installs the other agent on demand (Settings) with live progress, then switches to it. */
     fun installAgent(kind: AgentKind) {
-        if (_state.value.agentInstalling != null) return
+        if (_state.value.agentInstalling != null || _state.value.phoneInstalling) return
         if (_state.value.isRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_agent_before_switching)) }
             return
@@ -2632,6 +2637,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 agentInstalling = kind,
+                agentInstallFailed = null,
                 agentMessage = str(R.string.vm_preparing_named, kind.localizedTitle(getApplication())),
                 agentProgress = 0f,
                 agentDownloadedBytes = null,
@@ -2656,10 +2662,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         } else _state.value.agentBytesPerSecond
                         _state.update { current ->
                             current.copy(
-                                agentMessage = progress.message,
+                                agentMessage = if(progress.event in setOf(com.jarves.mh.runtime.RuntimeInstallEvent.STAGE,com.jarves.mh.runtime.RuntimeInstallEvent.DOWNLOAD)) progress.message else current.agentMessage,
                                 agentProgress = progress.fraction.coerceIn(0f, 1f),
-                                agentDownloadedBytes = bytes ?: current.agentDownloadedBytes,
-                                agentTotalBytes = progress.totalBytes ?: current.agentTotalBytes,
+                                agentIndeterminate = progress.indeterminate,
+                                agentDownloadedBytes = bytes,
+                                agentTotalBytes = progress.totalBytes,
                                 agentBytesPerSecond = speed,
                             )
                         }
@@ -2674,13 +2681,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 current.copy(
                     installedAgentVersions = installer.installedAgentVersions(),
                     agentInstalling = null,
+                    agentInstallFailed = if(result.isFailure) kind else null,
                     agentProgress = 0f,
                     agentDownloadedBytes = null,
                     agentTotalBytes = null,
                     agentBytesPerSecond = null,
                     agentMessage = result.fold(
                         onSuccess = { str(R.string.vm_agent_ready, kind.localizedTitle(getApplication())) },
-                        onFailure = { _ -> result.exceptionOrNull()?.message?.take(200) ?: str(R.string.vm_install_failed_named, kind.localizedTitle(getApplication())) },
+                        onFailure = { _ -> str(R.string.vm_install_failed_named, kind.localizedTitle(getApplication())) + " Check your connection and try again." },
                     ),
                 )
             }

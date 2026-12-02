@@ -14,9 +14,9 @@ This branch is an ongoing implementation of the owner's feature list. The first 
 
 Existing camera/file attachments, queued follow-ups, Stop, live timeline and foreground runtime execution are retained. Additional 5–24 work is not claimed by this tranche.
 
-## Next wave in this same Task/PR
+## Current owner-directed execution order
 
-Per the owner's latest direction: finish external MCP plugins (4/24), freebuff/MiMo adapters (28), phone-control permission cards/audit/services (29), orchestrator/worktree board (27), then remaining 5–24. Keep PR #12 open into dev. Publish only once the whole list is implemented and verified. Do not substitute placeholders for working integration.
+The authoritative order is **1, 2, 3, 4, 25, 26, 27, 28, 29, 30, then 5–24**. Continue autonomously on the same PR; commit/push each phase. New APKs are local validation only: no upload or download link until the owner asks. The owner merges dev into main. See [execution record](../../engineering/roadmap-execution.md) for current changes and evidence. The earlier Phase 1 artifact authorization does not authorize another upload.
 
 ## Validation
 

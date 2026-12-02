@@ -12,9 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.util.UUID
 
+data class CliOperation(val message: String = "", val busy: Boolean = false, val failed: Boolean = false, val diagnostic: String = "")
+
 data class PcState(
     val status: JSONObject = JSONObject().put("state","unknown"), val connection: String = "Not connected",
     val serverUrl: String = "", val reachability: String = "Checking", val actionResult: String = "", val needsKey: Boolean = false,
+    val cliOperations: Map<String, CliOperation> = emptyMap(),
     val actionStage: Int = 0, val actionBusy: Boolean = false,
     val error: String = "", val desktop: Boolean = false, val image: Bitmap? = null,
     val desktopConnection: String = "Not connected", val terminalConnection: String = "Detached",
@@ -76,6 +79,26 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
         catch(e: Exception) { update { it.copy(actionStage=2,actionBusy=false,actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
     }
     fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
+    fun runCli(id: String, block: suspend ((String) -> Unit) -> Unit) {
+        if (mutable.value.cliOperations.values.any { it.busy }) return
+        fun publish(value: CliOperation) = update { it.copy(cliOperations=it.cliOperations + (id to value)) }
+        publish(CliOperation("Checking Cloud PC…", busy=true))
+        viewModelScope.launch {
+            try {
+                block { publish(CliOperation(it, busy=true)) }
+                publish(mutable.value.cliOperations.getValue(id).copy(busy=false))
+            } catch (e: CancellationException) {
+                publish(CliOperation("Request stopped. Check Agent jobs before retrying an installation.", failed=true))
+                throw e
+            } catch (e: Exception) {
+                var diagnostic=e.message.orEmpty()
+                settings.token()?.takeIf { it.isNotBlank() }?.let { diagnostic=diagnostic.replace(it,"[redacted]") }
+                diagnostic=diagnostic.replace(Regex("(?i)(Bearer |api[_-]?key[=: ]+|token[=: ]+)[^\\s]+"),"$1[redacted]")
+                publish(CliOperation("Couldn’t open the agent. Check your Cloud PC connection and try again.", failed=true,
+                    diagnostic=diagnostic.takeLast(4000)))
+            }
+        }
+    }
     fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }
     fun exitDesktop() { update { it.copy(desktop=false) }; desktopJob?.cancel(); desktopJob=null; desktopSocket?.close(); desktopSocket=null }
     fun attachTerminal() { if(terminalJob?.isActive!=true) terminalJob=connect("terminal") }

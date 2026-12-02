@@ -1,0 +1,156 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preOnlineDebugBuild UP-TO-DATE
+> Task :app:generateOnlineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOnlineDebugAarMetadata UP-TO-DATE
+> Task :app:processOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:compileOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOnlineDebugResValues UP-TO-DATE
+> Task :app:mapOnlineDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateOnlineDebugResources UP-TO-DATE
+> Task :app:mergeOnlineDebugResources UP-TO-DATE
+> Task :app:packageOnlineDebugResources UP-TO-DATE
+> Task :app:parseOnlineDebugLocalResources UP-TO-DATE
+> Task :app:createOnlineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOnlineDebug UP-TO-DATE
+> Task :app:processOnlineDebugMainManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOnlineDebugResources UP-TO-DATE
+> Task :app:compileOnlineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:46:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:47:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:50:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:51:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:52:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:53:35 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/HarnessBridge.kt:80:28 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:288:32 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:296:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3551:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:4957:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5536:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5546:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6050:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOnlineDebug UP-TO-DATE
+> Task :app:compileOnlineDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleOnlineDebugClassesToRuntimeJar
+> Task :app:bundleOnlineDebugClassesToCompileJar
+> Task :app:compileOnlineDebugUnitTestKotlin UP-TO-DATE
+> Task :app:preOnlineDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileOnlineDebugUnitTest UP-TO-DATE
+> Task :app:compileOnlineDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:mergeOnlineDebugShaders UP-TO-DATE
+> Task :app:compileOnlineDebugShaders NO-SOURCE
+> Task :app:generateOnlineDebugAssets UP-TO-DATE
+> Task :app:prepareBundledAgentAssets UP-TO-DATE
+> Task :app:mergeOnlineDebugAssets UP-TO-DATE
+> Task :app:packageOnlineDebugUnitTestForUnitTest UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestManifest UP-TO-DATE
+> Task :app:generateOnlineDebugUnitTestConfig UP-TO-DATE
+> Task :app:processOnlineDebugJavaRes UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testOnlineDebugUnitTest
+> Task :app:preOfflineReleaseBuild UP-TO-DATE
+> Task :app:configureCMakeRelWithDebInfo[arm64-v8a]
+> Task :app:buildCMakeRelWithDebInfo[arm64-v8a]
+> Task :app:preOnlineReleaseBuild UP-TO-DATE
+> Task :app:mergeOnlineReleaseJniLibFolders UP-TO-DATE
+> Task :app:mergeOnlineReleaseNativeLibs UP-TO-DATE
+> Task :app:stripOnlineReleaseDebugSymbols UP-TO-DATE
+> Task :app:extractOnlineReleaseNativeSymbolTables UP-TO-DATE
+> Task :app:mergeOnlineReleaseNativeDebugMetadata UP-TO-DATE
+> Task :app:checkOnlineReleaseDuplicateClasses UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata UP-TO-DATE
+> Task :app:generateOnlineReleaseBuildConfig UP-TO-DATE
+> Task :app:checkOnlineReleaseAarMetadata UP-TO-DATE
+> Task :app:processOnlineReleaseNavigationResources UP-TO-DATE
+> Task :app:compileOnlineReleaseNavigationResources UP-TO-DATE
+> Task :app:generateOnlineReleaseResValues UP-TO-DATE
+> Task :app:mapOnlineReleaseSourceSetPaths UP-TO-DATE
+> Task :app:generateOnlineReleaseResources UP-TO-DATE
+> Task :app:mergeOnlineReleaseResources UP-TO-DATE
+> Task :app:packageOnlineReleaseResources UP-TO-DATE
+> Task :app:parseOnlineReleaseLocalResources UP-TO-DATE
+> Task :app:createOnlineReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOnlineRelease UP-TO-DATE
+> Task :app:processOnlineReleaseMainManifest UP-TO-DATE
+> Task :app:processOnlineReleaseManifest UP-TO-DATE
+> Task :app:processOnlineReleaseManifestForPackage UP-TO-DATE
+> Task :app:processOnlineReleaseResources UP-TO-DATE
+> Task :app:compileOnlineReleaseKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:46:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:47:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:50:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:51:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:52:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:53:35 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/HarnessBridge.kt:80:28 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:288:32 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:296:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3551:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:4957:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5536:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5546:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6050:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOnlineRelease UP-TO-DATE
+> Task :app:compileOnlineReleaseJavaWithJavac UP-TO-DATE
+> Task :app:dexBuilderOnlineRelease
+> Task :app:desugarOnlineReleaseFileDependencies UP-TO-DATE
+> Task :app:mergeOnlineReleaseStartupProfile UP-TO-DATE
+> Task :app:mergeExtDexOnlineRelease UP-TO-DATE
+> Task :app:mergeDexOnlineRelease
+> Task :app:mergeOnlineReleaseArtProfile UP-TO-DATE
+> Task :app:mergeOnlineReleaseGlobalSynthetics UP-TO-DATE
+> Task :app:compileOnlineReleaseArtProfile
+> Task :app:mergeOnlineReleaseShaders UP-TO-DATE
+> Task :app:compileOnlineReleaseShaders NO-SOURCE
+> Task :app:generateOnlineReleaseAssets UP-TO-DATE
+> Task :app:mergeOnlineReleaseAssets UP-TO-DATE
+> Task :app:compressOnlineReleaseAssets UP-TO-DATE
+> Task :app:extractOnlineReleaseVersionControlInfo UP-TO-DATE
+> Task :app:extractProguardFiles UP-TO-DATE
+> Task :app:generateOnlineReleaseLintVitalReportModel
+> Task :app:lintVitalAnalyzeOnlineRelease
+> Task :app:lintVitalReportOnlineRelease UP-TO-DATE
+> Task :app:lintVitalOnlineRelease
+> Task :app:processOnlineReleaseJavaRes UP-TO-DATE
+> Task :app:mergeOnlineReleaseJavaResource UP-TO-DATE
+> Task :app:optimizeOnlineReleaseResources UP-TO-DATE
+> Task :app:collectOnlineReleaseDependencies UP-TO-DATE
+> Task :app:sdkOnlineReleaseDependencyData UP-TO-DATE
+> Task :app:validateSigningOnlineRelease UP-TO-DATE
+> Task :app:writeOnlineReleaseAppMetadata UP-TO-DATE
+> Task :app:writeOnlineReleaseSigningConfigVersions UP-TO-DATE
+> Task :app:packageOnlineRelease
+> Task :app:createOnlineReleaseApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleOnlineRelease
+
+BUILD SUCCESSFUL in 4m 40s
+87 actionable tasks: 14 executed, 73 up-to-date

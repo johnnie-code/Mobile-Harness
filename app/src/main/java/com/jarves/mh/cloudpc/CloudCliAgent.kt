@@ -8,6 +8,13 @@ class CloudCliAgent(private val api: CloudPcApi, val entry: CloudCliEntry, priva
     private fun ensureAvailable() { check(entry.state=="available") { "${entry.name} ${entry.state}: ${entry.reason}" } }
     suspend fun inspect(): JSONObject { ensureAvailable(); return JSONObject(output(command("inspect"))) }
     suspend fun install(): JSONObject { ensureAvailable(); return JSONObject(output(command("install"),300000)) }
+    suspend fun prepare(operation: (String) -> Unit) {
+        prepareCloudCli(
+            inspect = { inspect().optBoolean("installed") },
+            install = { install(); Unit },
+            operation = operation,
+        )
+    }
     suspend fun launch(login: Boolean): JSONObject {
         ensureAvailable()
         val status=inspect()
@@ -110,5 +117,16 @@ internal fun cliTerminalAttachment(command: String, attached: (PcSocket)->Unit):
             check(socket.send(JSONObject().put("type","stdin").put("data",command+"\n"))) { "CLI PTY input not delivered" }
             launched=true
         }
+    }
+}
+
+/** Existing installation is inspected locally on the machine before any network install. */
+internal suspend fun prepareCloudCli(inspect: suspend () -> Boolean, install: suspend () -> Unit, operation: (String) -> Unit) {
+    operation("Checking installation…")
+    if (!inspect()) {
+        operation("Installing…")
+        install()
+        operation("Checking the installation…")
+        check(inspect()) { "Installation did not produce an executable" }
     }
 }

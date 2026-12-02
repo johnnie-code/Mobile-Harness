@@ -173,7 +173,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                         }
                     }
                 }
-            }) {padding ->Column(Modifier.fillMaxSize().padding(padding)) {
+            }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
                 KageOfflineBanner()
                 Box(Modifier.weight(1f)) {
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(200)) togetherWith fadeOut(tween(150))},label="Kage destination") {screen ->

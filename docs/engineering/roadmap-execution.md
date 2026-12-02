@@ -189,3 +189,16 @@ Limits, recorded rather than papered over:
 1. No adapter reports token usage yet (zero occurrences of usage accounting across MainViewModel, ProviderApiClient, ClaudeRuntimeBridge and RuntimeBridge), so every number today is estimated and the sheet says so.
 2. Window sizes are not known per model, so the percentage basis is the compact budget until item 15's capability work supplies real windows.
 3. No device screenshots for this item yet: this build ran in a Linux container with no emulator, so the dark/light/1.3x landscape fixtures are unverified for the new rule, sheet and card.
+
+## Item 31 — in-app agent API keys
+
+Built the credential and the honesty layer; the tool surface already existed.
+
+- `capabilities/AgentApiKeys.kt`: named keys, 32 random bytes, `mhk_` prefix, SHA-256 at rest, prefix in the clear only so a person can tell keys apart. Create, rotate (same id and label, old secret dies), revoke, and a capped list of 10. Verification reports six distinct outcomes rather than one: `AUTH_MISSING_KEY` and `AUTH_MALFORMED_HEADER` (401), `AUTH_UNKNOWN_KEY` (401), `AUTH_KEY_REVOKED` (403), `AUTH_TOOLS_DISABLED` (403), `OK`.
+- `capabilities/EndpointLedger.kt`: builds `/v1/ledger` from the live registry, so it cannot drift from the code. Each endpoint carries a reach (`app`, `cloud_pc`, `device`, `provider_account`, `loopback`) and `parity` is `full` only for app-scoped operations.
+- `connections/LocalApiService.kt`: `GET /v1/ledger` and `GET /v1/keys`, plus an app-issued key accepted on `/mcp` beside the per-harness scoped tokens. Refusals carry the machine-readable code and a message that says what to fix.
+- `ui/AgentApiKeysScreen.kt`: one tap to create; the secret appears once in a sheet with copy; rotate and revoke inline with a confirmation. No fields, no setup wizard.
+
+Honest limits, also published inside the ledger itself: the listener binds `127.0.0.1:8765` only, so an agent on another machine needs `adb forward tcp:8765 tcp:8765`; calls and SMS need their runtime permissions; screen control needs Accessibility enabled by hand; notification reading needs notification access; provider, Git and Cloud PC operations act on accounts already signed in; Cloud PC operations run on the shared machine, not the phone.
+
+Evidence: `AgentApiKeysTest` (14 tests) and `EndpointLedgerTest` (7 tests). Suite 434 green, 0 failures/errors/skips. No device run yet.

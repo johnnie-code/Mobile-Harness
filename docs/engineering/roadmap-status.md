@@ -15,7 +15,7 @@ Conservative implemented count: **16 / 31**. “Done” means code plus reposito
 | 9 | Partial with explicit protocol limit | Stop, queue/Steer correction and native local-worker pause/continue for Claude/Dsh/Antigravity/PhoneCli. MiMo has no safe pause API; remote inference/billing/timeouts are never claimed paused. Native Android signaling acceptance remains open. |
 | 10 | Partial across adapters | Claude tagged hook/mailbox and MiMo real server once/reject, serialized inline once/run/deny cards and explicit grant scopes. Antigravity/Dsh/generic CLI headless modes lack approval channels; pinned Claude/Android acceptance remains open. See runtime-permissions.md. |
 | 11 | Partial with explicit enforcement limit | Saved per-chat editable checklist, Markdown import, manual checkmarks, explicit save/approve/revoke and per-turn context. App-owned draft instructions are not native read-only enforcement; unsupported write-gate protocols remain open. |
-| 12 | In progress | File review exists; hunk comments remain. |
+| 12 | Partial at per-edit chronology | Real checkpoint file cards in chat and exact hunk feedback into editable draft; snapshot hash/ranges, binary/oversize honesty, existing Keep/Undo preserved. Adapters capture at turn end, not an immutable record of every tool edit. |
 | 13 | In progress | Context meter/compact behavior requires audit. |
 | 14 | In progress | History exists; complete inbox status behavior requires audit. |
 | 15 | In progress | Agent/model pickers exist; effort and runtime capability coverage require audit. |

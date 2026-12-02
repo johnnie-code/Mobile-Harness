@@ -6176,6 +6176,9 @@ internal fun ChatTab(
                         MessageBubble(message, onRunInTerminal, onOpenAttachment)
                     }
                 }
+                if(!readOnly) items(kageNavigation.changes,key={"file-diff-${it.path}"}) {change ->
+                    FileDiffCard(change) {feedback -> prompt=prompt.trimEnd().let {if(it.isBlank()) feedback else "$it\n\n$feedback"}}
+                }
                 if (liveProcess.isNotEmpty() || thinkingActive) {
                     item(key = "live-claude-process") {
                         LiveClaudeProcess(
@@ -7074,7 +7077,7 @@ private fun ChangesTab(
                     if (expanded) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column(
-                            Modifier.fillMaxWidth().background(Color(0xFF0B0E14)).horizontalScroll(rememberScrollState()),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState()),
                         ) {
                             change.diffLines.forEach { line -> DiffLineRow(line) }
                         }
@@ -7120,15 +7123,15 @@ private fun DiffLineRow(line: DiffLine) {
         DiffLineType.INFO -> "·"
     }
     val background = when (line.type) {
-        DiffLineType.ADDITION -> Color(0xFF123226)
-        DiffLineType.DELETION -> Color(0xFF3A1D22)
+        DiffLineType.ADDITION -> MaterialTheme.colorScheme.tertiaryContainer
+        DiffLineType.DELETION -> MaterialTheme.colorScheme.errorContainer
         else -> Color.Transparent
     }
     val foreground = when (line.type) {
-        DiffLineType.ADDITION -> Color(0xFF83E6B8)
-        DiffLineType.DELETION -> Color(0xFFFFA4A4)
-        DiffLineType.INFO -> Color(0xFF8993A4)
-        DiffLineType.CONTEXT -> Color(0xFFD5DAE3)
+        DiffLineType.ADDITION -> MaterialTheme.colorScheme.onTertiaryContainer
+        DiffLineType.DELETION -> MaterialTheme.colorScheme.onErrorContainer
+        DiffLineType.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+        DiffLineType.CONTEXT -> MaterialTheme.colorScheme.onSurface
     }
     val oldNumber = line.oldLine?.toString().orEmpty().padStart(4)
     val newNumber = line.newLine?.toString().orEmpty().padStart(4)
@@ -7137,8 +7140,7 @@ private fun DiffLineRow(line: DiffLine) {
         modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp, vertical = 2.dp),
         color = foreground,
         fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        style = MaterialTheme.typography.bodySmall,
         softWrap = false,
     )
 }

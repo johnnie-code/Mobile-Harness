@@ -1,4 +1,4 @@
-# Agent setup and execution repair · 1.0.25 (26)
+# Agent setup and execution repair · 1.0.26 (27)
 
 ## Scope and release provenance
 
@@ -34,6 +34,6 @@ Baseline source evidence in `d5275fa:app/src/main/java/com/jarves/mh/ui/MainView
 
 ## Signing
 
-Version name stays 1.0.25; versionCode increases to 26, above both 24 and 25. The keystore was downloaded from the supplied Base44 URL, stored outside the checkout, and verified before APK assembly. Existing `*.keystore` and `*.jks` ignore rules already cover keys. Debug packaging now refuses a missing signing environment; partial sets already failed configuration. Unsigned unit-test tasks still work without signing variables.
+Per the owner’s follow-up, versionName is 1.0.26 and versionCode is 27, newer than the installed 1.0.25 (26) build. The keystore was downloaded from the supplied Base44 URL, stored outside the checkout, and verified before APK assembly. Existing `*.keystore` and `*.jks` ignore rules already cover keys. Debug packaging now refuses a missing signing environment; partial sets already failed configuration. Unsigned unit-test tasks still work without signing variables.
 
 The Task’s attached final report records the exact APK source commit, full test results, certificate verification outputs and artifact measurements. The keytool output and JVM regression replay are also retained beside this repository report.

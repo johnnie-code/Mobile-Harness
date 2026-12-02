@@ -2500,7 +2500,7 @@ internal fun RootScreenHost(
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
                 )
-                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::selectChatAgent,
+                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::showAgentSetup,
                     onProjects={kageNavigation.openChat()},setup={AgentSessionAccess(state,viewModel)})
                 RootScreen.SETTINGS -> AppWideSettings(state, viewModel)
             }

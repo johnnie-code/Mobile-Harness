@@ -18,7 +18,7 @@ class PhoneAgentsTest {
         assertTrue(PhoneClis.all.none { it.id in setOf("githook","mirror","ob1","antigravity-cli") })
         assertEquals(PhoneClis.all.size,PhoneClis.all.map { it.id }.distinct().size)
     }
-    @Test fun rowOpensSessionWithoutConfigurationForm() {
+    @Test fun rowRequestsSetupForItsOwnAgent() {
         var selected=""
         val cli=PhoneClis.all.first()
         compose.setContent { MaterialTheme { PhoneAgentsScreen(listOf(PhoneAgentRow(cli.id,cli.name,cli.description,"Needs sign-in")),{selected=it}) } }

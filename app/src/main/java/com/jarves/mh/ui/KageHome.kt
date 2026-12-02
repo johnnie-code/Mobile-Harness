@@ -196,6 +196,11 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             }}}
         }
     }
+    state.agentSetupId?.let { id ->
+        androidx.compose.ui.window.Dialog(onDismissRequest={viewModel.dismissAgentSetup()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
+            AgentSetupRoute(id,state,viewModel)
+        }
+    }
     if(repositoryPicker) KageSheet(onDismiss={repositoryPicker=false}) {
         Text("GitHub repositories",style=MaterialTheme.typography.titleLarge)
         Text("Choose a repository to open its local project, or clone it into a new project. Running turns keep their existing workspace.",style=MaterialTheme.typography.bodySmall)
@@ -240,8 +245,8 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             KageListItem(agent.name,agent.description,selected=agent.selected,enabled=agent.enabled,maxTitleLines=Int.MAX_VALUE,maxSubtitleLines=Int.MAX_VALUE,onClick={
                 picker=false
                 if(!state.isRunning) {
-                    viewModel.selectChatAgent(agent.id)
-                    store.lastAgent=agent.id;state.activeChatId?.let {store.put(it,"agent",agent.id)};state.activeProject?.let {store.put("project:${it.id}","agent",agent.id)}
+                    viewModel.showAgentSetup(agent.id)
+
                 }
             },leading={KageAgentMark(agent.id)},trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
         }}

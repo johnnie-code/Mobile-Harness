@@ -30,6 +30,14 @@ class ApiKeyVault(context: Context) {
     }
 
     @Synchronized
+    fun putConfirmed(providerId: String, secret: String) {
+        put(providerId,secret)
+        // A synchronous commit also flushes preceding pool/active-key apply writes.
+        check(preferences.edit().putLong("confirmed-write",System.nanoTime()).commit()) {"Could not persist credential"}
+        check(get(providerId)==cleanSecret(secret)) {"Could not read saved credential"}
+    }
+
+    @Synchronized
     fun add(providerId: String, name: String, secret: String): ApiKeyInfo {
         require(secret.isNotBlank()) { "API key cannot be empty" }
         val entries = ensurePool(providerId).toMutableList()

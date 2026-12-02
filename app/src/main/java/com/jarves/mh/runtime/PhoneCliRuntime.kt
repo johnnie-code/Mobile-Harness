@@ -23,17 +23,17 @@ data class PhoneCli(override val id: String, override val name: String, override
         "alphacode" -> "/opt/mh-agents/alphacode/alphacode"
         else -> "/opt/mh-agents/$id/node_modules/.bin/$binary"
     }
-    fun command(prompt: String): List<String> = when(id) {
+    fun command(prompt: String, model: String = "claude-sonnet-4-6"): List<String> = when(id) {
         "crush" -> listOf(executable,"run","--quiet",prompt)
-        "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model","claude-sonnet-4-6","--",prompt)
+        "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model",model,"--",prompt)
         "copilot" -> listOf(executable,"--allow-all","--stream","on","--silent","-p",prompt)
-        "miii" -> listOf(executable,"--provider","anthropic","--model","claude-sonnet-4-6","--permission-mode","bypass","-p",prompt)
-        "opencode" -> listOf(executable,"run","--standalone","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
-        "kilo" -> listOf(executable,"--print-logs","run","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
-        "clai" -> listOf(executable,"--mode","agent","--yes","--provider","anthropic","--model","claude-sonnet-4-6",prompt)
+        "miii" -> listOf(executable,"--provider","anthropic","--model",model,"--permission-mode","bypass","-p",prompt)
+        "opencode" -> listOf(executable,"run","--standalone","--auto","--model","anthropic/$model","--format","json",prompt)
+        "kilo" -> listOf(executable,"--print-logs","run","--auto","--model","anthropic/$model","--format","json",prompt)
+        "clai" -> listOf(executable,"--mode","agent","--yes","--provider","anthropic","--model",model,prompt)
         "kiro" -> listOf(executable,"chat","--no-interactive","--trust-all-tools",prompt)
         "free-code" -> listOf(executable,"-y","-p",prompt)
-        "alphacode" -> listOf(executable,"run","--no-update","--provider","anthropic-api","--model","claude-sonnet-4-6",prompt)
+        "alphacode" -> listOf(executable,"run","--no-update","--provider","anthropic-api","--model",model,prompt)
         else -> error("Unsupported phone adapter: $id")
     }
     fun environment(secret: String): Map<String,String> {
@@ -128,7 +128,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
             toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,cli.id)
-            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt),log)
+            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt,context.getSharedPreferences("agent-setup",0).getString("${cli.id}:model","claude-sonnet-4-6") ?: "claude-sonnet-4-6"),log)
             workerControl.bind(id,(p as? NativeSpawnProcess)?.let {native -> {paused -> native.pauseWorker(paused)}})
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             val decoder=PhoneCliOutputDecoder(cli.id,id)

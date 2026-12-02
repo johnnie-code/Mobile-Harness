@@ -74,6 +74,10 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getString("agent_antigravity_effort", "high") ?: "high"
         set(value) { preferences.edit().putString("agent_antigravity_effort", value).apply() }
 
+    fun saveAntigravitySetup(model: String, effort: String) {
+        check(preferences.edit().putString("agent_antigravity_model",model).putString("agent_antigravity_effort",effort).commit()) {"Could not save Antigravity configuration"}
+    }
+
     var antigravitySignedIn: Boolean
         get() = preferences.getBoolean("agent_antigravity_signed_in", false)
         set(value) { preferences.edit().putBoolean("agent_antigravity_signed_in", value).apply() }
@@ -225,7 +229,7 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    fun saveProvider(profile: ProviderProfile, agent: AgentKind? = null) {
+    fun saveProvider(profile: ProviderProfile, agent: AgentKind? = null, confirmed: Boolean = false) {
         val editor = preferences.edit()
             .putString("provider_kind", profile.kind.name)
             .putString("provider_base_url", profile.baseUrl)
@@ -243,7 +247,7 @@ class AppPreferences(private val context: Context) {
                 .putString("${prefix}openrouter_order", profile.openRouterProviderOrder)
                 .putBoolean("${prefix}openrouter_allow_fallbacks", profile.openRouterAllowFallbacks)
         }
-        editor.apply()
+        if(confirmed) check(editor.commit()) {"Could not persist provider"} else editor.apply()
     }
 
     fun loadProvider(vault: ApiKeyVault, agent: AgentKind? = null): ProviderProfile {

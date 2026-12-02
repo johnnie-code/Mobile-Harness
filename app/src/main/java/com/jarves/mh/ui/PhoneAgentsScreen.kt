@@ -127,16 +127,16 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                             Text(row.state,color=statusColor,style=MaterialTheme.typography.labelSmall)
                         }
                     }
-                    Text(if(row.selected) "Selected" else "Use agent",color=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelSmall)
+                    Text(if(row.selected) "Selected" else "Set up agent",color=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelSmall)
                 }
             }
             Icon(if(row.selected) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
-                if(row.selected) "Selected agent" else "Use ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(KageSize.icon))
+                if(row.selected) "Selected agent" else "Set up ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(KageSize.icon))
         }
     }
 }
 
-@Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel) {
+@Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel, includeCredentials: Boolean = true) {
     if(state.phoneAgentName==null || (!state.phoneModelPicker && !state.phoneSetupFailed && !state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
     var diagnostics by remember(state.phoneAgentName) { mutableStateOf<String?>(null) }
     var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
@@ -154,7 +154,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         if(state.phoneInstalling && state.phoneCanCancelSetup) {
             TextButton(onClick=model::cancelPhoneAgentSetup,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Cancel installation") }
         }
-        if(state.phoneModelPicker && !state.phoneLoginNeeded && !state.phoneInstalling) {
+        if(includeCredentials && state.phoneModelPicker && !state.phoneLoginNeeded && !state.phoneInstalling) {
             TextButton(onClick=model::editPhoneAgentLogin,enabled=!state.isRunning,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Change API key") }
         }
         if(state.phoneModelPicker && state.phoneModels.isNotEmpty() && !state.phoneInstalling) {
@@ -170,7 +170,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
         }
-        if((if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) state.antigravityAuth.status!=com.jarves.mh.runtime.AntigravityAuthStatus.SIGNED_IN else state.phoneLoginNeeded) && !state.phoneInstalling) {
+        if(includeCredentials && (if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) state.antigravityAuth.status!=com.jarves.mh.runtime.AntigravityAuthStatus.SIGNED_IN else state.phoneLoginNeeded) && !state.phoneInstalling) {
             if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) {
                 state.antigravityAuth.authorizationUrl?.let { url ->
                     val context=LocalContext.current

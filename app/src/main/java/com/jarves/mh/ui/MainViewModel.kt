@@ -302,6 +302,7 @@ data class AppUiState(
     val startupErrorIsOffline: Boolean = false,
     val showDetailedSetupProgress: Boolean = false,
     val onboardingComplete: Boolean = false,
+    val agentSetupId: String? = null,
     val backgroundSetupComplete: Boolean = false,
     val initialLanguageSelected: Boolean = false,
     val provider: ProviderProfile = ProviderProfile(ProviderKind.ANTHROPIC),
@@ -464,7 +465,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
         saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
     )
-    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id") ?: if(id !in setOf("copilot","kiro")) vault.get(ProviderKind.ANTHROPIC.name) else null
+    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id")
+
+    private fun migratePhoneAgentSecrets() {
+        val prefs=getApplication<Application>().getSharedPreferences("agent-setup",0)
+        if(prefs.getBoolean("isolated-keys-v1",false)) return
+        val legacy=vault.get(ProviderKind.ANTHROPIC.name)
+        com.jarves.mh.runtime.PhoneAgents.all.filter {it.requiresKey && it.id !in setOf("copilot","kiro")}.forEach { agent ->
+            com.jarves.mh.model.resolveAgentSecret(vault.get("phone-agent:${agent.id}"),legacy,false)?.let { key ->
+                vault.put("phone-agent:${agent.id}",key)
+                check(vault.get("phone-agent:${agent.id}")==key) {"Cannot migrate agent credential"}
+            }
+        }
+        check(prefs.edit().putBoolean("isolated-keys-v1",true).commit()) {"Cannot save credential migration"}
+    }
     private val mimoRuntime = com.jarves.mh.runtime.MimoRuntimeBridge(application, { phoneAgentSecret("mimo") }, claudeRuntime,
         conversation = { projectId -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).getString("$projectId:$it",null) } },
         saveConversation = { projectId, remote -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).edit().putString("$projectId:$it",remote).apply() } })
@@ -2136,6 +2150,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun bootstrap() {
+        withContext(Dispatchers.IO) { migratePhoneAgentSecrets() }
         if (!supportsArm64Runtime(android.os.Build.SUPPORTED_ABIS, System.getProperty("os.arch"))) {
             _state.update {
                 it.copy(
@@ -2486,7 +2501,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Called from the first-launch setup screen; persists the agent choice for setup and Settings. */
     fun agentRows(state: AppUiState): List<PhoneAgentRow> {
         val builtins=phoneBuiltIns
-        return builtins.map { kind ->
+        return (builtins.map { kind ->
             val ready=if(kind==AgentKind.ANTIGRAVITY) state.antigravityAuth.status==AntigravityAuthStatus.SIGNED_IN
                 else !vault.get(preferences.loadProvider(vault,if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind).kind.name).isNullOrBlank()
             PhoneAgentRow(kind.stableId,if(kind==AgentKind.ANTIGRAVITY) "Antigravity" else if(kind==AgentKind.DEEPSEEK_HARNESS) "DeepSeek" else kind.title,
@@ -2498,7 +2513,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
         } + com.jarves.mh.runtime.PhoneAgents.all.map { cli ->
             PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneSetupFailed && state.guestAgentId==cli.id) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==cli.id) "Stopped" else if(state.phoneInstalling && state.guestAgentId==cli.id) state.phoneSetupStage else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else if(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER in phoneRuntimes.getValue(cli.id).capabilities && (state.guestAgentId!=cli.id || state.phoneModels.isEmpty())) "Installed" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
+        }).map { row ->
+            val values=agentSetupValues(row.id)
+            val schema=agentSetupSchema(row.id,values["provider"])
+            if(schema.errors(values).isNotEmpty() && row.state !in setOf("Checking","Installing","Running","Needs attention","Stopped")) row.copy(state=schema.status(values)) else row
         }
+
+    }
+
+    fun showAgentSetup(id: String) { if(!state.value.isRunning) _state.update {it.copy(agentSetupId=id)} }
+    fun dismissAgentSetup() { _state.update {it.copy(agentSetupId=null)} }
+    fun agentSetupSchema(id: String, providerName: String? = null): com.jarves.mh.model.AgentSetupSchema {
+        val guest=com.jarves.mh.runtime.PhoneAgents.all.firstOrNull {it.id==id}
+        val kind=AgentKind.fromStored(id)
+        return com.jarves.mh.model.agentSetupSchema(id,guest?.name ?: kind.title,guest?.description ?: kind.subtitle,guest?.loginLabel ?: "API key",guest?.requiresKey ?: true,runCatching {ProviderKind.valueOf(providerName ?: if(guest==null) agentSetupValues(id)["provider"].orEmpty() else "")}.getOrNull())
+    }
+    fun agentSetupValues(id: String): Map<String,String> {
+        if(com.jarves.mh.runtime.PhoneAgents.all.any {it.id==id}) return mapOf("secret" to phoneAgentSecret(id).orEmpty(),"model" to getApplication<Application>().getSharedPreferences("agent-setup",0).getString("$id:model","claude-sonnet-4-6").orEmpty())
+        val kind=AgentKind.fromStored(id)
+        if(kind==AgentKind.ANTIGRAVITY) return mapOf("account" to if(state.value.antigravityAuth.status==AntigravityAuthStatus.SIGNED_IN) "Connected" else "", "model" to state.value.antigravityModel,"effort" to state.value.antigravityEffort)
+        val profile=preferences.loadProvider(vault,if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)
+        return mapOf("provider" to profile.kind.name,"url" to profile.baseUrl,"model" to profile.model,"secret" to vault.get(profile.kind.name).orEmpty(),"protocol" to profile.dshApi)
+    }
+    suspend fun saveAgentSetup(id: String, values: Map<String,String>) {
+        check(agentSetupSchema(id,values["provider"]).errors(values).isEmpty()) {"Complete the required fields"}
+        withContext(Dispatchers.IO) {
+            if(com.jarves.mh.runtime.PhoneAgents.all.any {it.id==id}) {
+                values["model"]?.let { model -> check(getApplication<Application>().getSharedPreferences("agent-setup",0).edit().putString("$id:model",model.trim()).commit()) {"Could not save model"} }
+                values["secret"]?.takeIf {it.isNotBlank()}?.let { key ->
+                    com.jarves.mh.runtime.savePhoneAgentCredential(id,key,vault::putConfirmed,vault::get)
+                }
+            } else if(id==AgentKind.ANTIGRAVITY.stableId) {
+                val model=values["model"].orEmpty().trim()
+                val effort=values.getValue("effort")
+                preferences.saveAntigravitySetup(model,effort)
+                _state.update {it.copy(antigravityModel=model,antigravityEffort=effort)}
+            } else {
+                val kind=AgentKind.fromStored(id).let {if(it==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else it}
+                val provider=ProviderKind.valueOf(values.getValue("provider"))
+                val profile=ProviderProfile(provider).copy(baseUrl=values.getValue("url").trim(),model=values.getValue("model").trim(),dshApi=values["protocol"] ?: com.jarves.mh.model.defaultDshApiForProvider(provider),hasSecret=true)
+                vault.putConfirmed(provider.name,values.getValue("secret").trim())
+                check(vault.get(provider.name)==values.getValue("secret").trim()) {"Could not save credential"}
+                preferences.saveProvider(profile,kind,confirmed=true)
+                check(preferences.loadProvider(vault,kind).let {it.kind==profile.kind && it.baseUrl==profile.baseUrl && it.model==profile.model}) {"Could not save provider"}
+                if(state.value.agentKind==kind || (state.value.agentKind==AgentKind.POCKETFORGE && id==AgentKind.POCKETFORGE.stableId)) _state.update {it.copy(provider=profile)}
+            }
+        }
+        selectChatAgent(id)
     }
 
     fun selectChatAgent(id: String) {
@@ -2605,10 +2666,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state=_state.value
         if(state.agentKind==AgentKind.ANTIGRAVITY && state.guestAgentId==null) { submitAntigravityCode(value); return }
         if(state.guestAgentId!=null) {
-            vault.put("phone-agent:${state.guestAgentId}",value.trim())
-            if(state.guestAgentId !in setOf("copilot","kiro")) vault.put(ProviderKind.ANTHROPIC.name,value.trim())
+            com.jarves.mh.runtime.savePhoneAgentCredential(state.guestAgentId,value,vault::putConfirmed,vault::get)
+
         }
         else updateProvider(state.provider,value.trim())
+        check(if(state.guestAgentId!=null) vault.get("phone-agent:${state.guestAgentId}")==value.trim() else vault.get(state.provider.kind.name)==value.trim()) {"Could not save credential"}
         _state.update { it.copy(phoneLoginNeeded=false,phoneSetupMessage="Sign-in saved on this phone") }
         if(state.phoneModelPicker) state.guestAgentId?.let {openAgent(it)}
     }
@@ -5464,7 +5526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if(_state.value.phoneAgentName!=null && (_state.value.phoneInstalling || (_state.value.phoneLoginNeeded && _state.value.agentKind!=AgentKind.ANTIGRAVITY))) {
-            _state.update { it.copy(phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Sign in above to start") }; return
+            _state.update { it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Complete setup to start") }; return
         }
         val project = state.value.activeProject ?: return
         if (_state.value.agentKind == AgentKind.ANTIGRAVITY &&
@@ -5532,6 +5594,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startPrompt(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        com.jarves.mh.runtime.prepareAgentSession({ startPromptChecked(project,prompt,attachments) }) {
+            if(state.value.isRunning) onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Could not prepare the agent request. Check agent setup and owner instructions, then retry."))
+            else _state.update {it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,toastMessage="Could not read agent configuration. Check setup and retry.")}
+        }
+    }
+
+    private fun startPromptChecked(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        val agentId=state.value.guestAgentId ?: state.value.agentKind.stableId
+        val missing=agentSetupSchema(agentId).errors(agentSetupValues(agentId))
+        if(missing.isNotEmpty() || state.value.phoneInstalling || state.value.phoneSetupFailed) {
+            _state.update {it.copy(agentSetupId=agentId,toastMessage=if(missing.isNotEmpty()) "Complete agent setup before sending" else "Finish agent installation before sending")}
+            return
+        }
         val planContext = runCatching {
             com.jarves.mh.plans.ChatPlanStore(getApplication<Application>()).load(project.id, state.value.activeChatId.orEmpty()).prompt()
         }.getOrElse {
@@ -5605,14 +5680,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             activeRuntimeRequest?.let { request ->
-                request.runtime.startSession(
+                com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                     request.project.id,
                     request.project.slug,
                     request.project.kind,
                     request.prompt,
                     request.history,
                     request.provider,
-                )
+                ); Unit }, failed={ onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(), "Agent could not start. Open setup and retry.")) })
             }
         }
     }
@@ -6091,7 +6166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun retryWithNextApiKey(event: RuntimeEvent.SessionFailed): Boolean {
         val current = _state.value
-        if (current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
+        if (current.guestAgentId!=null || current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
         if (!current.isRunning || current.activeSessionId != event.sessionId) return false
         if (!isApiKeyFailure(event.reason)) return false
         val request = activeRuntimeRequest ?: return false
@@ -6110,14 +6185,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(300)
-            request.runtime.startSession(
+            com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                 request.project.id,
                 request.project.slug,
                 request.project.kind,
                 request.prompt,
                 request.history,
                 request.provider,
-            )
+            ); Unit }, failed={onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Agent could not restart. Open setup and retry."))})
         }
         return true
     }

@@ -42,3 +42,13 @@ No actual phone GitHub authentication, PRoot git operation or device install was
 The app-wide Settings → All settings route already restores Connections, automation, backup, runtime, language and diagnostics; this phase retains it. No controls were removed. Cloud PC server provisioning, cutouts/system bars/IME, pointer gestures and physical-device acceptance remain unverified. Renders are host fixtures, not device certification.
 
 Validation: **308 tests, 0 failures, 0 errors, 0 skipped** (304 before). `testOnlineDebugUnitTest assembleOnlineRelease --no-daemon --max-workers=1 --stacktrace` succeeded. Package com.jarves.mh, 1.0.25 / 25 and required certificate verified; local artifact facts in `docs/releases/1.0.25/cloudpc-evidence/`. No upload.
+
+## Item 26 — Skills in the agent-chip picker
+
+- `AgentContextScreens.kt`: extracts the existing per-agent skill sheet into `AgentSkillsAction`, shared by composer and agent-chip picker. Live preference observation refreshes counts across entry points. Composer plugin/skill controls have named accessibility semantics and 48dp targets; context actions wrap rather than overflow. The existing Markdown import/browse/project/per-agent toggle flow stays intact, with safe read/save recovery copy and its actual character limit. Settings child content uses bottom/IME insets beneath the root’s top-inset owner.
+- `KageHome.kt`: agent-chip sheet adds the same Skills action. Agent names/descriptions wrap fully and unavailable selection actions honor their existing enabled state.
+- `KageComponents.kt`: optional enabled/subtitle-line limits preserve defaults for existing callers; disabled plugin context rows are now semantically disabled and their recovery copy wraps.
+- `AgentContextStore.kt`: import revisions notify all active skill entry points; storage layout and per-agent/project defaults remain compatible.
+- `SkillContextSurfaceTest.kt`: per-agent toggle reaches the real next-turn prompt, another agent remains disabled, cross-entry count changes, composer accessibility/minimum targets and unavailable plugin semantics. Actual dialog windows are composited for fixture evidence.
+
+Validation: **311 tests, 0 failures, 0 errors, 0 skipped** (308 before). Debug assembly succeeded; com.jarves.mh / 1.0.25 / 25 and required signer verified. Reviewed dark skill sheet, light composer, full agent picker and Settings skill/import fixture. Evidence: `docs/releases/1.0.25/skills-evidence/` plus updated existing screenshots. APK remains local. This is the app-owned Markdown skill library for phone chat agents; it does not claim vendor skill filesystem discovery or remote Freebuff context synchronization (item 30 plumbing). No real-device or model acceptance claimed.

@@ -7,7 +7,7 @@ import java.security.MessageDigest
 /** App-owned documents. Imported skills are text instructions, never executable installers. */
 class AgentContextStore(context: Context) {
     private val root = File(context.filesDir, "agent-context")
-    private val prefs = context.getSharedPreferences("agent-context", 0)
+    private val prefs = context.getSharedPreferences(PREFERENCES, 0)
     data class Skill(val id: String, val name: String, val scope: String, val text: String)
     private fun key(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
     private fun document(name: String): File {
@@ -17,7 +17,7 @@ class AgentContextStore(context: Context) {
     fun read(name: String) = document(name).takeIf { it.isFile }?.readText().orEmpty()
     fun versions(name: String): List<File> { document(name); return File(root, "history/$name").listFiles().orEmpty().sortedByDescending { it.name } }
     @Synchronized fun save(name: String, text: String) {
-        require(text.length <= MAX_TEXT) { "Document exceeds 64 KiB" }
+        require(text.length <= MAX_TEXT) { "Document exceeds 65,536 characters" }
         val file = document(name)
         if (read(name) == text) return
         val history = File(root, "history/$name").apply { mkdirs() }
@@ -34,6 +34,7 @@ class AgentContextStore(context: Context) {
         val dir = File(root, "skills/${if(project.isNullOrBlank()) "global" else "projects/${key(project)}"}/${key(name.trim())}").apply { mkdirs() }
         File(dir, "SKILL.md").writeText(text)
         File(dir, "name.txt").writeText(name.trim())
+        prefs.edit().putLong("skills-revision", System.nanoTime()).apply()
     }
     fun skills(project: String? = null): List<Skill> = buildList {
         fun collect(dir: File, scope: String) {
@@ -67,7 +68,7 @@ class AgentContextStore(context: Context) {
             if(merged != previous) { file.parentFile!!.mkdirs(); val pending=File(file.parentFile,"${file.name}.kage-pending");pending.writeText(merged);check(pending.renameTo(file)) { "Cannot update $path" } }
         }
     }
-    companion object { const val MAX_TEXT = 65536 }
+    companion object { const val PREFERENCES = "agent-context"; const val MAX_TEXT = 65536 }
 }
 
 object ManagedInstructions {

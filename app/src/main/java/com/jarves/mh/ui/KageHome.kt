@@ -222,8 +222,9 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }
     if(picker)KageSheet(onDismiss={picker=false}) {
         Text("Choose your agent",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
+        AgentSkillsAction(nav.agentId,state.activeProject?.id)
         LazyColumn(Modifier.heightIn(max=520.dp)) {items(viewModel.agentRows(state),key={it.id}) {agent ->
-            KageListItem(agent.name,agent.description,selected=agent.selected,onClick={
+            KageListItem(agent.name,agent.description,selected=agent.selected,enabled=agent.enabled,maxTitleLines=Int.MAX_VALUE,maxSubtitleLines=Int.MAX_VALUE,onClick={
                 picker=false
                 if(!state.isRunning) {
                     viewModel.selectChatAgent(agent.id)

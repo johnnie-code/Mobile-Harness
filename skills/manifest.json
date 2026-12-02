@@ -1,0 +1,487 @@
+[
+  {
+    "slug": "design-taste-frontend",
+    "name": "design-taste-frontend",
+    "description": "tasteskill 2.5.1, the anti-slop frontend skill. Builds professional company websites at the level of figma.com and x.ai: plain copy in a voice of its own, one system, one section per screen, equal edges, real photographs and real product UI (licensed stand-in photographs when the client has none; a product render only when the brief asks for 3D), a hero entrance and one or two dealt moments on every page, shader effects and scenes only on tech, gaming and software pages, quiet micro-interactions, and a checker and finish gate that enforce it in a real browser. Use this whenever you build, design, redesign, restyle, polish or review a landing page, company, product, shop, cafe, hotel, studio, SaaS, AI, developer-tool or game site, as static HTML/CSS or inside an existing React, Next.js, Vue, Svelte, Astro or Tailwind project, or when the user says a page looks generic, templated or \"AI-made\".",
+    "source_repo": "https://github.com/Leonxlnx/taste-skill",
+    "source_path": "skills/taste-skill/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/Leonxlnx/taste-skill/main/skills/taste-skill/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/Leonxlnx/taste-skill/main/LICENSE",
+    "why_top_20": "The widely shared 'taste skill' (tasteskill 2.5.x): forces an art-direction brief, reference images and a browser-based visual gate instead of generic AI-looking pages. Highest-signal single skill for design taste in a coding agent.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 30970
+      },
+      {
+        "path": "references/layout-v4.md",
+        "bytes": 23591
+      },
+      {
+        "path": "references/system.md",
+        "bytes": 16078
+      },
+      {
+        "path": "references/motion.md",
+        "bytes": 19242
+      },
+      {
+        "path": "references/perf.md",
+        "bytes": 5707
+      }
+    ],
+    "sha256_skill_md": "0c7a5852a5217be79cab422c6d58329b776f0c25bd6da8a7a01707ce75be6206",
+    "fetched_utc": "2026-12-02",
+    "omitted_assets": "Its remaining ~18 reference docs (cards, copy, sections, photos, effects; ~320KB) and asset packs were deliberately not copied."
+  },
+  {
+    "slug": "apple-design",
+    "name": "apple-design",
+    "description": "Apple's approach to interface design and fluid, physical motion, translated for the web. Use when building or reviewing gesture-driven UI, spring animations, drag/swipe/sheet interactions, momentum and interruptible transitions, translucent materials and depth, typography (optical sizing, tracking, leading), reduced-motion, or the design foundations (feedback, spatial consistency, restraint) behind Apple-style interfaces.",
+    "source_repo": "https://github.com/emilkowalski/skills",
+    "source_path": "skills/apple-design/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/apple-design/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/LICENSE",
+    "why_top_20": "Emil Kowalski's distillation of Apple's WWDC design talks into web rules: instant response, 1:1 dragging, springs, interruptible transitions. The best 'Apple design' translation for web UI work.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 22852
+      }
+    ],
+    "sha256_skill_md": "7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "apple-design-hig",
+    "name": "apple-design",
+    "description": "Reviews and improves iOS, macOS, and cross-platform UI/UX designs using Apple's Human Interface Guidelines. Evaluates accessibility, typography, color, layout, navigation, components, dark mode, Liquid Glass, and visual consistency. Supports screenshots, Figma designs, wireframes, and source code. Provides actionable design recommendations.",
+    "source_repo": "https://github.com/dickwu/apple-design-skill",
+    "source_path": "SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/dickwu/apple-design-skill/main/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/dickwu/apple-design-skill/main/LICENSE",
+    "why_top_20": "A full Apple Human Interface Guidelines reviewer for iOS/macOS/cross-platform: accessibility, typography, color, layout, navigation, components, dark mode, with citations to specific HIG pages. Complements the web-focused apple-design skill.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 28932
+      },
+      {
+        "path": "references/code-audit.md",
+        "bytes": 12339
+      },
+      {
+        "path": "references/cross-platform.md",
+        "bytes": 3079
+      }
+    ],
+    "sha256_skill_md": "56effc258a51b7c8dfefd2813822e886cdc1a80b0509a87f11c3483ef14f14e8",
+    "fetched_utc": "2026-12-02",
+    "omitted_assets": "references/hig/*.md (per-page HIG extracts, ~100 files) and scripts/pull-hig.mjs were not copied; SKILL.md is self-contained for review guidance plus the two cross-platform/code-audit refs."
+  },
+  {
+    "slug": "frontend-design",
+    "name": "frontend-design",
+    "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+    "source_repo": "https://github.com/anthropics/skills",
+    "source_path": "skills/frontend-design/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md",
+    "license": "Apache-2.0",
+    "license_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/LICENSE.txt",
+    "why_top_20": "Anthropic's official guidance for distinctive, intentional visual design when building UI: aesthetic direction, typography and avoiding 'template' output. Apache-2.0 licensed, unlike most community skills.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 9390
+      }
+    ],
+    "sha256_skill_md": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "canvas-design",
+    "name": "canvas-design",
+    "description": "Create beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs, never copying existing artists' work to avoid copyright violations.",
+    "source_repo": "https://github.com/anthropics/skills",
+    "source_path": "skills/canvas-design/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/canvas-design/SKILL.md",
+    "license": "Apache-2.0",
+    "license_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/canvas-design/LICENSE.txt",
+    "why_top_20": "Official Anthropic design-philosophy skill for producing static visual design (posters, PDFs, art) with real typographic intent. Strong example of design reasoning encoded as a skill.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 11939
+      }
+    ],
+    "sha256_skill_md": "a1f288079624402f30682753c1d43920b6664785698d21d3e7aa197450a6448b",
+    "fetched_utc": "2026-12-02",
+    "omitted_assets": "canvas-fonts/*.ttf (~90 font binaries, several MB) not copied by design."
+  },
+  {
+    "slug": "emil-design-eng",
+    "name": "emil-design-eng",
+    "description": "Emil Kowalski's design-engineering philosophy for UI polish, component design, animation decisions, and the invisible details that make software feel great. Use when building or reviewing a UI component's interactions and polish (press and hover states, popover origin, tooltip timing, transitions vs keyframes, clip-path techniques, drag details) and no narrower skill fits.",
+    "source_repo": "https://github.com/emilkowalski/skills",
+    "source_path": "skills/emil-design-eng/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/emil-design-eng/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/LICENSE",
+    "why_top_20": "Design-engineering philosophy for UI polish: component feel, animation decisions and the invisible details that separate good interfaces from great ones. Broadest of Emil's skills for day-to-day UI work.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 28257
+      }
+    ],
+    "sha256_skill_md": "cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "learn-taste",
+    "name": "learn-taste",
+    "description": "Turn a session's design corrections into rules, with their why, in DESIGN.md, a project skill, or a lint check.",
+    "source_repo": "https://github.com/emilkowalski/skills",
+    "source_path": "skills/learn-taste/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/learn-taste/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/LICENSE",
+    "why_top_20": "Turns a session's design corrections into durable project rules (DESIGN.md / project skill / lint). Solves the 'agent keeps repeating the same taste mistake' problem - taste as a compounding asset.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 9251
+      }
+    ],
+    "sha256_skill_md": "d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "visual-design-foundations",
+    "name": "visual-design-foundations",
+    "description": "Apply typography, color theory, spacing systems, and iconography principles to create cohesive visual designs. Use when establishing design tokens, building style guides, or improving visual hierarchy and consistency.",
+    "source_repo": "https://github.com/wshobson/agents",
+    "source_path": "plugins/ui-design/skills/visual-design-foundations/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/wshobson/agents/main/plugins/ui-design/skills/visual-design-foundations/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/wshobson/agents/main/LICENSE",
+    "why_top_20": "Typography, colour theory, spacing systems and iconography fundamentals with concrete scales. The foundational layer most design skills assume but never state.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 7218
+      },
+      {
+        "path": "references/typography-systems.md",
+        "bytes": 8895
+      },
+      {
+        "path": "references/color-systems.md",
+        "bytes": 10744
+      },
+      {
+        "path": "references/spacing-iconography.md",
+        "bytes": 10691
+      }
+    ],
+    "sha256_skill_md": "0c6970d14f5d5df55c63d1be995205d140489e2d0c39896657fabee6f6a5df84",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "animation-performance",
+    "name": "animation-performance",
+    "description": "Keep web animations inside the frame budget — animate composite-only properties, keep motion off the main thread when the page is busy, and find the cause when an animation drops frames. Use when an animation is janky, choppy, stutters, or drops frames; when choosing which property to animate; when deciding between CSS and JS animation on performance grounds; or when reaching for `will-change` or GPU layers. For choosing easing, duration, or whether to animate at all use animate; for reviewing motion as a whole use review-animations.",
+    "source_repo": "https://github.com/emilkowalski/skills",
+    "source_path": "skills/animation-performance/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/skills/animation-performance/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/emilkowalski/skills/main/LICENSE",
+    "why_top_20": "Keeps motion inside the frame budget: composite-only properties, off-main-thread work, and a diagnostic path when animations drop frames. The performance counterpart to design-taste skills.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 14002
+      }
+    ],
+    "sha256_skill_md": "6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "systematic-debugging",
+    "name": "systematic-debugging",
+    "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/systematic-debugging/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/systematic-debugging/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "The reference debugging discipline skill: reproduce, trace to root cause, form and test hypotheses, never patch symptoms. Widely copied pattern for agentic debugging.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 9530
+      },
+      {
+        "path": "root-cause-tracing.md",
+        "bytes": 5321
+      },
+      {
+        "path": "defense-in-depth.md",
+        "bytes": 3650
+      },
+      {
+        "path": "condition-based-waiting.md",
+        "bytes": 3516
+      },
+      {
+        "path": "find-polluter.sh",
+        "bytes": 1986
+      },
+      {
+        "path": "condition-based-waiting-example.ts",
+        "bytes": 5054
+      }
+    ],
+    "sha256_skill_md": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "test-driven-development",
+    "name": "test-driven-development",
+    "description": "Use when implementing any feature or bugfix, before writing implementation code",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/test-driven-development/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/test-driven-development/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "Enforces RED-GREEN-REFACTOR with verification that the test actually fails first. The canonical TDD skill for coding agents.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 9578
+      },
+      {
+        "path": "writing-good-tests.md",
+        "bytes": 8268
+      }
+    ],
+    "sha256_skill_md": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "requesting-code-review",
+    "name": "requesting-code-review",
+    "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/requesting-code-review/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/requesting-code-review/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "Defines how an agent should request and scope a review before merging, with a reviewer sub-agent prompt. Pairs with receiving-code-review to close the loop.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 2974
+      },
+      {
+        "path": "code-reviewer.md",
+        "bytes": 6449
+      }
+    ],
+    "sha256_skill_md": "2180e14a448e9410bec88e6646a2d1f0ce7fdd58de27388c1e052e929679d2bc",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "verification-before-completion",
+    "name": "verification-before-completion",
+    "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/verification-before-completion/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/verification-before-completion/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "Blocks 'it should work now' claims: run the command, read the output, then report. Directly attacks the most common agent failure mode (false completion claims).",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 3646
+      }
+    ],
+    "sha256_skill_md": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "brainstorming",
+    "name": "brainstorming",
+    "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/brainstorming/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "Forces requirements/design exploration before code, with a one-question-at-a-time interview and a visual companion. Highest-leverage upstream skill for avoiding wasted implementation.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 15190
+      },
+      {
+        "path": "visual-companion.md",
+        "bytes": 13413
+      }
+    ],
+    "sha256_skill_md": "2c9ca71f94886f9ca9f4aef055f7cafb3e1a9bdf3aeebf8f4cb547c69405d207",
+    "fetched_utc": "2026-12-02",
+    "omitted_assets": "scripts/ (HTML frame template, helper.js, server.cjs) not copied - optional local visual companion server."
+  },
+  {
+    "slug": "writing-plans",
+    "name": "writing-plans",
+    "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
+    "source_repo": "https://github.com/obra/superpowers",
+    "source_path": "skills/writing-plans/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+    "why_top_20": "Turns a spec into a bite-sized, verifiable implementation plan that other agents can execute. Bridges brainstorming and execution in agent workflows.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 10335
+      }
+    ],
+    "sha256_skill_md": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "webapp-testing",
+    "name": "webapp-testing",
+    "description": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs.",
+    "source_repo": "https://github.com/anthropics/skills",
+    "source_path": "skills/webapp-testing/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/webapp-testing/SKILL.md",
+    "license": "Apache-2.0",
+    "license_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/webapp-testing/LICENSE.txt",
+    "why_top_20": "Official Anthropic Playwright toolkit for driving and verifying local web apps: element discovery, console logs, screenshots. The practical browser-verification skill.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 3913
+      },
+      {
+        "path": "scripts/with_server.py",
+        "bytes": 3693
+      }
+    ],
+    "sha256_skill_md": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "mcp-builder",
+    "name": "mcp-builder",
+    "description": "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (FastMCP) or Node/TypeScript (MCP SDK).",
+    "source_repo": "https://github.com/anthropics/skills",
+    "source_path": "skills/mcp-builder/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/mcp-builder/SKILL.md",
+    "license": "Apache-2.0",
+    "license_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/mcp-builder/LICENSE.txt",
+    "why_top_20": "Official guide to building high-quality MCP servers with well-designed tools, plus an evaluation harness. The standard reference for tool/server authoring quality.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 11129
+      },
+      {
+        "path": "reference/mcp_best_practices.md",
+        "bytes": 7330
+      }
+    ],
+    "sha256_skill_md": "b483b56d6673134497e45489c317f26ae0f1429c194db0297e43073e17e6748c",
+    "fetched_utc": "2026-12-02",
+    "omitted_assets": "Large language guides (node_mcp_server.md, node_mcp_server_v2.md, python_mcp_server.md, evaluation.md; ~113KB) and scripts/ not copied."
+  },
+  {
+    "slug": "code-review-excellence",
+    "name": "code-review-excellence",
+    "description": "Master effective code review practices to provide constructive feedback, catch bugs early, and foster knowledge sharing while maintaining team morale. Use when reviewing pull requests, establishing review standards, or mentoring developers.",
+    "source_repo": "https://github.com/wshobson/agents",
+    "source_path": "plugins/developer-essentials/skills/code-review-excellence/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/wshobson/agents/main/plugins/developer-essentials/skills/code-review-excellence/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/wshobson/agents/main/LICENSE",
+    "why_top_20": "Concrete review practice: severity framing, constructive feedback, what to look for, and how to keep review from becoming nitpicking. From the largest curated agent-skills collection (~185 skills).",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 6804
+      },
+      {
+        "path": "references/review-patterns.md",
+        "bytes": 4530
+      },
+      {
+        "path": "references/review-techniques.md",
+        "bytes": 2192
+      }
+    ],
+    "sha256_skill_md": "1e264e04e7d2db9f4de3d34576f444650233752ba79396ea96c1f8dc8df486ea",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "accessibility-compliance",
+    "name": "accessibility-compliance",
+    "description": "Implement WCAG 2.2 compliant interfaces with mobile accessibility, inclusive design patterns, and assistive technology support. Use when auditing accessibility, implementing ARIA patterns, building for screen readers, or ensuring inclusive user experiences.",
+    "source_repo": "https://github.com/wshobson/agents",
+    "source_path": "plugins/ui-design/skills/accessibility-compliance/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/wshobson/agents/main/plugins/ui-design/skills/accessibility-compliance/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/wshobson/agents/main/LICENSE",
+    "why_top_20": "WCAG 2.2 compliant interface patterns: ARIA, focus management, mobile accessibility and assistive-tech support in implementation terms.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 2402
+      },
+      {
+        "path": "references/details.md",
+        "bytes": 9668
+      },
+      {
+        "path": "references/aria-patterns.md",
+        "bytes": 13204
+      },
+      {
+        "path": "references/wcag-guidelines.md",
+        "bytes": 14206
+      },
+      {
+        "path": "references/mobile-accessibility.md",
+        "bytes": 13077
+      }
+    ],
+    "sha256_skill_md": "3ad0fbcb0a69b69e70652641a8eeb59f168cceb4bc9d9b9c8b47154072b9e1a2",
+    "fetched_utc": "2026-12-02"
+  },
+  {
+    "slug": "sast-configuration",
+    "name": "sast-configuration",
+    "description": "Configure Static Application Security Testing (SAST) tools for automated vulnerability detection in application code. Use when setting up security scanning, implementing DevSecOps practices, or automating code vulnerability detection.",
+    "source_repo": "https://github.com/wshobson/agents",
+    "source_path": "plugins/security-scanning/skills/sast-configuration/SKILL.md",
+    "raw_url": "https://raw.githubusercontent.com/wshobson/agents/main/plugins/security-scanning/skills/sast-configuration/SKILL.md",
+    "license": "MIT",
+    "license_url": "https://raw.githubusercontent.com/wshobson/agents/main/LICENSE",
+    "why_top_20": "Security review at the tooling layer: wiring SAST (Semgrep/CodeQL-class) into CI with triage rules. The security-review representative in this set.",
+    "files": [
+      {
+        "path": "SKILL.md",
+        "bytes": 5798
+      }
+    ],
+    "sha256_skill_md": "9fdd58afb507f1256c7fde3b385e214deabad39874bb9511121915dbda935965",
+    "fetched_utc": "2026-12-02"
+  }
+]

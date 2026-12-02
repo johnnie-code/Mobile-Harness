@@ -30,3 +30,15 @@ Validation: **296 tests, 0 failures, 0 errors, 0 skipped** (286 before this reme
 - Tests: actual temporary host git repositories, origin/prompt boundaries, light retry and dark create interaction fixtures. **304 tests, 0 failures, 0 errors, 0 skipped** (296 before). Debug assembly succeeded; expected signer verified. Evidence in `docs/releases/1.0.25/repository-evidence/`.
 
 No actual phone GitHub authentication, PRoot git operation or device install was tested. Branch switch deliberately requires a clean workspace; new branches remain local until an explicit push outside this surface. Item 19 worktree binding is separate. Validation APK remains local; metadata/hash and signer output are recorded in evidence.
+
+## Item 25 — Cloud PC interaction remediation
+
+- `CloudPcScreen.kt`: retains Connection/Control/Terminal/Files/Monitor/Agent/SSH, logs and the existing full-screen immersive desktop dialog. Active machine requests show a named indeterminate operation; stage counters never claim a total percentage. Start/stop/restart cannot overlap. Failed actions have safe copy and explicit Try again; the original response remains in explicit logs. The overlay uses a themed Surface with wrapping, scrolling 48dp keyboard/clipboard/fit/exit/hide controls and safe drawing/IME insets. Hidden controls leave only the Controls restore action. Terminal colors now use semantic roles.
+- `CloudPcModel.kt`: one Open desktop request starts a stopped machine, then opens only after an actual ready/running status poll. Cancel stops waiting without claiming the machine was stopped. Disconnect, failed status, control failure and a 120-second wait end the pending open honestly. Per-action errors are recoverable and explicit diagnostics redact the stored key and common credential labels.
+- `PcPresentation.kt`: shared ready-status boundary and bounded credential redaction.
+- `MainViewModel.kt`: corrected the queued-branch recovery toast to name the existing Steer control.
+- `DesktopControlsTest`, `PcPresentationTest`: dark landscape at 1.3x, all retained keyboard/clipboard actions, 48dp targets, light pending launch/duplicate prevention, ready boundary and diagnostic redaction. Existing desktop hide/restore/exit tests remain.
+
+The app-wide Settings → All settings route already restores Connections, automation, backup, runtime, language and diagnostics; this phase retains it. No controls were removed. Cloud PC server provisioning, cutouts/system bars/IME, pointer gestures and physical-device acceptance remain unverified. Renders are host fixtures, not device certification.
+
+Validation: **308 tests, 0 failures, 0 errors, 0 skipped** (304 before). `testOnlineDebugUnitTest assembleOnlineRelease --no-daemon --max-workers=1 --stacktrace` succeeded. Package com.jarves.mh, 1.0.25 / 25 and required certificate verified; local artifact facts in `docs/releases/1.0.25/cloudpc-evidence/`. No upload.

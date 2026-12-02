@@ -5334,7 +5334,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendPrompt(prompt: String) {
         if(_state.value.repositoryContext.mutating) {
             _state.value.activeProject?.let {queueFollowUp(it,prompt,_state.value.pendingAttachments)}
-            _state.update {it.copy(toastMessage="Message queued while the branch changes. If the change fails, review the branch and choose Use now.")}
+            _state.update {it.copy(toastMessage="Message queued while the branch changes. If the change fails, review the branch and use the queued message’s Steer action.")}
             return
         }
         if(_state.value.phoneAgentName!=null && (_state.value.phoneInstalling || (_state.value.phoneLoginNeeded && _state.value.agentKind!=AgentKind.ANTIGRAVITY))) {

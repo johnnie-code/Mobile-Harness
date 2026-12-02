@@ -76,6 +76,27 @@ class KageScreensTest {
         compose.onAllNodesWithText("Mirror",substring=true).assertCountEquals(0)
     }
     @Test fun chatShowsRealMarkdownAndMessageActions() {render(empty=false);compose.onNodeWithText("Your reading space").assertExists();shot("05-chat")}
+    @Test fun composerShortcutsProduceAnEditableDraftAndMediaControlsRemainAvailable() {
+        render();compose.onNodeWithContentDescription("Prompt shortcuts").performClick()
+        compose.onNodeWithText("/review").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("Review the actual project diff",substring=true)
+        compose.onNodeWithContentDescription("Hold to talk").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(com.jarves.mh.R.string.chat_attach_files)).performClick()
+        compose.onNodeWithText("Choose photos").assertExists()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(com.jarves.mh.R.string.chat_take_photo)).assertExists()
+        shot("21-composer-shortcuts-media")
+    }
+    @Test @Config(qualifiers="w915dp-h412dp-xhdpi") fun voiceInfoIsHonestAndReadableInLargeFontLightLandscape() {
+        val texts=mutableListOf<String>()
+        compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.LIGHT) {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density,1.3f)) {Surface(Modifier.fillMaxSize()) {Column {HoldToTalk(texts::add)}}}
+        }}
+        compose.onNodeWithContentDescription("Speech input settings").performClick()
+        compose.onNodeWithText("Speech input",substring=false).assertExists()
+        compose.onNodeWithText("Close",substring=false).performScrollTo().assertHeightIsAtLeast(48.dp)
+        assertTrue(texts.isEmpty());shot("22-voice-light-landscape")
+    }
     @Test fun instructionsEditorShowsDiffAndSavesVersion() {
         compose.setContent {renderedView=androidx.compose.ui.platform.LocalView.current;KageTheme(AppThemeMode.DARK) {Surface(Modifier.fillMaxSize()) {OwnerInstructionsScreen()}}}
         compose.onNodeWithText("Owner instructions").assertExists()

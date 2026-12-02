@@ -1,6 +1,6 @@
 # Roadmap status — 1.0.25
 
-Conservative implemented count: **13 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
+Conservative implemented count: **16 / 31**. “Done” means code plus repository/host evidence, not physical-device acceptance. Foundations do not count as completed features. Other existing features remain in progress until their complete required behavior is audited. No new APK is distributed while this run remains incomplete.
 
 | Item | Status | Evidence / remaining work |
 |---|---|---|
@@ -8,9 +8,9 @@ Conservative implemented count: **13 / 31**. “Done” means code plus reposito
 | 2 | Done | Composer @ selection → removable plugin chip → granted plugin prompt prefix; existing production source and skills surface tests. |
 | 3 | Done | 7d9a054; repository sheet, branch/create and issue/PR prompts; repository-evidence. |
 | 4 | Done with accepted transport limit | Plugins list/detail/grants/import; starting-state audit. Streamable HTTP only; no Cloud PC forwarding. PocketForge grants disabled pending own auth identity. |
-| 5 | In progress | Existing code requires full command-palette audit. |
-| 6 | In progress | Existing attachments require camera/gallery audit. |
-| 7 | In progress | Voice/transcription behavior requires audit. |
+| 5 | Done for app-owned prompt shortcuts | ComposerCommands: searchable /plan, /review, /test, /explain, /fix drafts; no vendor slash API claim. Composer input evidence. |
+| 6 | Done; device acceptance open | Explicit camera/gallery/files, private unique FileProvider output, bounded import and conversation identity checks. Composer input evidence. |
+| 7 | Done; Android service/device acceptance open | Real SpeechRecognizer, hold/release and accessible toggle, final-only draft insertion, permission/error/cancel recovery. Android service may need network. Composer input evidence. |
 | 8 | Done | Mid-run queue in MainViewModel; starting-state audit. |
 | 9 | In progress | Stop/Steer exist; pause/continue/correction semantics require audit. |
 | 10 | In progress | Real MiMo once/deny; shared Claude permission gating and session grants remain. |

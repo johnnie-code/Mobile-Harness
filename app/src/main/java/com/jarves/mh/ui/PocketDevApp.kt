@@ -4307,10 +4307,20 @@ private fun WorkspaceScreen(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
         onResult = { uri -> if (uri != null) onExportProject(uri, exportSelection) },
     )
+    val mediaChatKey="${state.activeProject?.id}:${state.activeChatId}"
+    var pendingFilesChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var pendingGalleryChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var pendingCameraChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var mediaError by remember {mutableStateOf<String?>(null)}
+    fun receiveMedia(uris: List<Uri>,owner: String?) {
+        if(uris.isNotEmpty()) {if(owner==mediaChatKey)onAddAttachments(uris) else mediaError="The chat changed before media selection finished. Choose the intended chat and attach again."}
+    }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
-        onResult = onAddAttachments,
+        onResult = {uris -> receiveMedia(uris,pendingFilesChat);pendingFilesChat=null},
     )
+    val galleryLauncher=rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5),onResult={uris -> receiveMedia(uris,pendingGalleryChat);pendingGalleryChat=null})
+    fun openGallery() {runCatching {pendingGalleryChat=mediaChatKey;galleryLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {pendingGalleryChat=null;mediaError="The photo picker couldn’t open. Try Choose files, or enable an Android photo/document picker and retry."}}
     var pendingUploadParent by rememberSaveable { mutableStateOf<String?>(null) }
     val uploadLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -4328,15 +4338,28 @@ private fun WorkspaceScreen(
             pendingCopyPath = null
         },
     )
+    var cameraFailed by remember {mutableStateOf(false)}
     var pendingPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
         onResult = { saved ->
             val uri = pendingPhotoUri?.let(Uri::parse)
             pendingPhotoUri = null
-            if (saved && uri != null) onAddAttachments(listOf(uri))
+            if (saved && uri != null) receiveMedia(listOf(uri),pendingCameraChat)
+            pendingCameraChat=null
         },
     )
+    fun openCamera() {
+        cameraFailed=false
+        runCatching {
+            val uri=createCameraPhotoUri(context);pendingPhotoUri=uri.toString();pendingCameraChat=mediaChatKey;takePhotoLauncher.launch(uri)
+        }.onFailure {pendingPhotoUri=null;pendingCameraChat=null;cameraFailed=true}
+    }
+    if(cameraFailed) AlertDialog(onDismissRequest={cameraFailed=false},title={Text("Camera couldn’t open")},
+        text={Text("Check that a camera app is available and app storage has space. Try again, or choose a photo from your gallery.")},
+        confirmButton={TextButton(onClick={openCamera()},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Try camera again")}},
+        dismissButton={TextButton(onClick={cameraFailed=false;openGallery()},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Choose photos")}})
+    if(mediaError!=null) AlertDialog(onDismissRequest={mediaError=null},title={Text("Attachment needs attention")},text={Text(mediaError.orEmpty())},confirmButton={TextButton(onClick={mediaError=null},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Back to chat")}})
     val unknownAppsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
         onResult = {
@@ -4592,18 +4615,10 @@ private fun WorkspaceScreen(
                     agentKind = state.agentKind,
                     pendingAttachments = state.pendingAttachments,
                     onAttach = {
-                        attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))
+                        runCatching {pendingFilesChat=mediaChatKey;attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))}.onFailure {pendingFilesChat=null;mediaError="The document picker couldn’t open. Enable an Android document picker, then try Choose files again."}
                     },
-                    onTakePhoto = {
-                        runCatching {
-                            val uri = createCameraPhotoUri(context)
-                            pendingPhotoUri = uri.toString()
-                            takePhotoLauncher.launch(uri)
-                        }.onFailure {
-                            pendingPhotoUri = null
-                            Toast.makeText(context, context.getString(R.string.chat_camera_unavailable), Toast.LENGTH_LONG).show()
-                        }
-                    },
+                    onTakePhoto = {openCamera()},
+                    onPickImages = {openGallery()},
                     onRemoveAttachment = onRemoveAttachment,
                     onOpenAttachment = onOpenAttachment,
                     onRunInTerminal = { command ->
@@ -6078,12 +6093,12 @@ private fun FolderActionItems(onNewFile: () -> Unit, onNewFolder: () -> Unit, on
 }
 
 /** Creates an empty file in the app cache for the camera app to write into, shared via FileProvider. */
-private fun createCameraPhotoUri(context: Context): Uri {
+internal fun createCameraPhotoUri(context: Context): Uri {
     val folder = File(context.cacheDir, "camera").apply { mkdirs() }
     // Photos are copied into the project as attachments, so older captures are no longer needed.
     val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
     folder.listFiles()?.filter { it.lastModified() < staleBefore }?.forEach { it.delete() }
-    val file = File(folder, "photo-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.jpg")
+    val file = File.createTempFile("photo-", ".jpg",folder)
     return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
@@ -6107,6 +6122,7 @@ internal fun ChatTab(
     onOpenAttachment: (ChatAttachment) -> Unit,
     onRunInTerminal: (String) -> Unit,
     onTakePhoto: () -> Unit = {},
+    onPickImages: () -> Unit = onAttach,
     queuedFollowUps: List<QueuedFollowUp> = emptyList(),
     onSteerFollowUp: (String) -> Unit = {},
     onRemoveFollowUp: (String) -> Unit = {},
@@ -6127,6 +6143,7 @@ internal fun ChatTab(
     val draftStore = remember(draftContext) { com.jarves.mh.data.ChatHistoryStore(draftContext) }
     var prompt by rememberSaveable(kageNavigation.chatKey) { mutableStateOf(draftStore.text(kageNavigation.chatKey,"draft")) }
     LaunchedEffect(prompt,kageNavigation.chatKey) { draftStore.put(kageNavigation.chatKey,"draft",prompt) }
+    var dismissedCommandDraft by remember(kageNavigation.chatKey) {mutableStateOf<String?>(null)}
     val visibleMessages=remember(messages) {messages.filterNot {it.text=="Hi! Tell me what you want to build or change."}}
     val chatScope = rememberCoroutineScope()
     // True while the newest item (message, live panel, or approval card) is on screen.
@@ -6298,7 +6315,8 @@ internal fun ChatTab(
                     Column {
                     var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
                     KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
-                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext) {pluginContext=it}
+                    if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
+                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})
 
                     Row(
                         modifier = Modifier
@@ -6325,6 +6343,11 @@ internal fun ChatTab(
                                     text = { Text(stringResource(R.string.chat_take_photo)) },
                                     leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
                                     onClick = { attachMenuOpen = false; onTakePhoto() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Choose photos") },
+                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                                    onClick = {attachMenuOpen=false;onPickImages()},
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chat_choose_files)) },

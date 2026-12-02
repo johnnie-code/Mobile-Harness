@@ -5310,7 +5310,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val (added, errors) = result
             _state.update { state ->
-                state.copy(
+                if(state.activeProject?.id!=project.id || state.activeChatId!=chatId) state.copy(toastMessage="Chat changed while files were being copied. Return to the original chat and attach again.")
+                else state.copy(
                     pendingAttachments = state.pendingAttachments + added,
                     toastMessage = errors.firstOrNull() ?: if (uris.size > remaining) plural(R.plurals.vm_more_files_can_be_added, remaining, remaining) else null,
                 )

@@ -117,7 +117,7 @@ private fun java.io.Reader.readTextBounded(): String {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun ComposerContextTools(agent: String, project: String?, selectedPlugin: String?, selectPlugin: (String?)->Unit) {
+@Composable internal fun ComposerContextTools(agent: String, project: String?, selectedPlugin: String?, commands: (()->Unit)? = null, voice: (@Composable ()->Unit)? = null, selectPlugin: (String?)->Unit) {
     val context=LocalContext.current
     var panel by remember {mutableStateOf("")}
     val toolAgent=when(agent) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->agent}
@@ -126,7 +126,9 @@ private fun java.io.Reader.readTextBounded(): String {
     val toolsEnabled=com.jarves.mh.capabilities.AgentToolAccess.enabled(context,toolAgent)
     FlowRow(Modifier.fillMaxWidth().padding(horizontal=KageSpace.sm),horizontalArrangement=Arrangement.spacedBy(KageSpace.sm),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
         TextButton(onClick={panel="plugins"},modifier=Modifier.heightIn(min=KageSize.control).semantics {contentDescription="Add plugin context"}) {Text("@")}
+        if(commands!=null) TextButton(onClick=commands,modifier=Modifier.heightIn(min=KageSize.control).semantics {contentDescription="Prompt shortcuts"}) {Text("/")}
         AgentSkillsAction(agent,project)
+        voice?.invoke()
         if(selectedPlugin!=null) InputChip(modifier=Modifier.heightIn(min=KageSize.control),selected=true,onClick={selectPlugin(null)},label={Text((external.firstOrNull {it.id==selectedPlugin}?.name ?: "App tools")+" ×")})
     }
     if(panel=="plugins") KageSheet(onDismiss={panel=""}) {

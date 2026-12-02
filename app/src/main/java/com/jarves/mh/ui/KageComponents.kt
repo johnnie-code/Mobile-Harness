@@ -47,11 +47,11 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
         Box(Modifier.size(6.dp).background(color,CircleShape));Text(text,style=MaterialTheme.typography.labelSmall,color=color)
     } }
 }
-@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,leading:(@Composable () -> Unit)?=null,trailing:@Composable () ->Unit={}) {
+@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,maxTitleLines:Int=1,leading:(@Composable () -> Unit)?=null,trailing:@Composable () ->Unit={}) {
     Surface(onClick=onClick,color=if(selected)MaterialTheme.colorScheme.primary.copy(alpha=.10f) else Color.Transparent,shape=RoundedCornerShape(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             if(leading!=null)leading() else Icon(icon,null,Modifier.size(20.dp),tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f)) {Text(title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+            Column(Modifier.weight(1f)) {Text(title,maxLines=maxTitleLines,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                 if(subtitle.isNotBlank())Text(subtitle,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             };trailing()
         }

@@ -96,7 +96,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
-        detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
+        detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories();viewModel.refreshRepositoryContext()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
@@ -187,6 +187,10 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     if(repositoryPicker) KageSheet(onDismiss={repositoryPicker=false}) {
         Text("GitHub repositories",style=MaterialTheme.typography.titleLarge)
         Text("Choose a repository to open its local project, or clone it into a new project. Running turns keep their existing workspace.",style=MaterialTheme.typography.bodySmall)
+        if(state.activeProject!=null) RepositoryContext(state.repositoryContext,
+            state.isRunning || state.projectTerminalRunning || state.androidBuildRunning || state.gitCloneRunning || state.changes.isNotEmpty() || state.openedFile?.dirty==true || state.openedFile?.saving==true,
+            viewModel::refreshRepositoryContext,viewModel::switchRepositoryBranch,viewModel::loadRepositoryReferences,
+            { reference -> viewModel.promptRepositoryReference(reference);repositoryPicker=false;destination="Chat" })
         if(state.githubAuthStatus != GitHubAuthStatus.CONNECTED) {
             Text(state.githubMessage ?: "Connect GitHub from Projects to browse your repositories.")
             Button(onClick={repositoryPicker=false;destination="Projects"}) {Text("Open Projects · connect GitHub")}
@@ -207,6 +211,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                     })
                 }
             }
+            if(state.githubRepositories.isEmpty() && !state.githubRepositoriesLoading) Text("No repositories loaded. Refresh or check your GitHub connection.",style=MaterialTheme.typography.bodySmall)
             if(state.isRunning) Text("Stop or finish this turn before changing repositories.",color=MaterialTheme.colorScheme.error)
         }
     }

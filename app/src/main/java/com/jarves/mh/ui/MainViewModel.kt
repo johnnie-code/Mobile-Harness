@@ -322,6 +322,7 @@ data class AppUiState(
     val githubMessage: String? = null,
     val githubRepositories: List<GitHubRepository> = emptyList(),
     val githubRepositoriesLoading: Boolean = false,
+    val repositoryContext: RepositoryUiState = RepositoryUiState(),
     val activeProject: Project? = null,
     val workspaceVisible: Boolean = false,
     val readOnlyProject: Project? = null,
@@ -845,6 +846,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runProjectTerminalCommand(command: String) {
+        if(_state.value.repositoryContext.mutating) return
         val project = _state.value.activeProject ?: return
         if (_state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
         val startingCwd = _state.value.projectTerminalCwd
@@ -1423,6 +1425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startAndroidGradleTask(task: String, action: AndroidAction) {
+        if(_state.value.repositoryContext.mutating) return
         val project = _state.value.activeProject ?: return
         if (_state.value.androidBuildRunning) return
         if (!installer.isStackInstalled(DevStack.ANDROID)) {
@@ -3160,6 +3163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openProject(project: Project) {
+        if(_state.value.repositoryContext.mutating) return
         val current = _state.value
         if (current.activeProject?.id == project.id) {
             _state.update {
@@ -3692,6 +3696,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createProject(name: String) {
+        if(_state.value.repositoryContext.mutating) return
         if (name.isBlank()) return
         if (_state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_before_new_project)) }
@@ -3965,7 +3970,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun cloneGitRepository(url: String, repositoryName: String?, branch: String?, useGitHubCli: Boolean) {
-        if (_state.value.gitCloneRunning || _state.value.projectImporting || _state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
+        if (_state.value.repositoryContext.mutating || _state.value.gitCloneRunning || _state.value.projectImporting || _state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
         val normalized = runCatching { validateGitUrl(url) }.getOrElse { error ->
             _state.update { it.copy(toastMessage = error.message ?: str(R.string.vm_invalid_git_url)) }
             return
@@ -4257,6 +4262,90 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun projectGit(project: Project, args: List<String>): com.jarves.mh.runtime.RepositoryCommandResult {
+        val runtime=installer.installedRuntime()
+        val log=File(getApplication<Application>().cacheDir,"repository-${System.nanoTime()}.log")
+        val command=if(args.firstOrNull()=="git") listOf("git","-c","credential.helper=!${RuntimeInstaller.GITHUB_CLI_GUEST_PATH} auth git-credential")+args.drop(1) else args
+        val process=installer.process(runtime.proot,runtime.rootfs,projectWorkspaceRoot(project),
+            githubCliEnvironment()+mapOf("GIT_TERMINAL_PROMPT" to "0"),command,
+            guestWorkspacePath=projectGuestRoot(project),outputFile=log)
+        return try {
+            check(process.waitFor(45,java.util.concurrent.TimeUnit.SECONDS)) {"Git timed out. Check your connection and retry."}
+            com.jarves.mh.runtime.RepositoryCommandResult(process.exitValue(),log.readTailText(MAX_PROCESS_OUTPUT_BYTES))
+        } finally {if(process.isAlive)process.destroyForcibly();log.delete()}
+    }
+
+    fun refreshRepositoryContext(fetch: Boolean = false) {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.mutating || (state.repositoryContext.busy && state.repositoryContext.projectId==project.id) || (fetch && repositoryMutationBlocked(state))) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=if(it.repositoryContext.projectId==project.id)
+            it.repositoryContext.copy(requestId=request,busy=true,error="",operation=if(fetch) "Fetching remote branches…" else "Checking branches…")
+            else RepositoryUiState(project.id,requestId=request,busy=true,operation="Checking branches…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {
+                if(fetch) check(projectGit(project,listOf("git","fetch","--no-tags","origin","refs/heads/*:refs/remotes/origin/*")).exit==0) {"Couldn’t fetch branches. Check GitHub sign-in and connection, then retry."}
+                com.jarves.mh.runtime.RepositoryActions {projectGit(project,it)}.inspect()
+            }}
+            if(_state.value.activeProject?.id==project.id && _state.value.repositoryContext.requestId==request) _state.update {it.copy(repositoryContext=it.repositoryContext.copy(
+                busy=false,branches=result.getOrNull() ?: it.repositoryContext.branches,
+                error=if(result.isFailure) (if(fetch) "Couldn’t fetch remote branches. Check GitHub sign-in and connection, then try again." else "Couldn’t read repository branches. Check that this project is a Git checkout and try again.") else ""))}
+        }
+    }
+
+    private fun repositoryMutationBlocked(state: AppUiState) = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning || state.gitCloneRunning || state.changes.isNotEmpty() || state.openedFile?.dirty==true || state.openedFile?.saving==true
+
+    fun switchRepositoryBranch(branch: String, create: Boolean) {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.busy || state.repositoryContext.projectId!=project.id || repositoryMutationBlocked(state)) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=it.repositoryContext.copy(requestId=request,busy=true,mutating=true,error="",operation=if(create) "Creating branch…" else "Switching branch…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {com.jarves.mh.runtime.RepositoryActions {projectGit(project,it)}.switch(branch,create)}}
+            if(_state.value.repositoryContext.projectId==project.id && _state.value.repositoryContext.requestId==request) {
+                _state.update {it.copy(repositoryContext=it.repositoryContext.copy(busy=false,
+                    mutating=false,branches=result.getOrNull() ?: it.repositoryContext.branches,
+                    error=if(result.isFailure) "Couldn’t switch branches. Review uncommitted files, refresh branches and try again." else ""))}
+                if(result.isSuccess && _state.value.activeProject?.id==project.id) {
+                    _state.update {it.copy(openedFile=null,messages=it.messages+ChatMessage(fromUser=false,text="Branch changed to ${result.getOrThrow().current}. Verify the current workspace before continuing."))}
+                    persistMessages()
+                    refreshProjectFiles()
+                    if(pendingFollowUps.isNotEmpty()) startNextFollowUp()
+                }
+            }
+        }
+    }
+
+    fun loadRepositoryReferences() {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.mutating || (state.repositoryContext.busy && state.repositoryContext.projectId==project.id)) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=(if(it.repositoryContext.projectId==project.id) it.repositoryContext else RepositoryUiState(project.id))
+            .copy(requestId=request,busy=true,error="",operation="Loading issues and pull requests…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {
+                val remote=projectGit(project,listOf("git","remote","get-url","origin"))
+                check(remote.exit==0)
+                val repo=com.jarves.mh.network.githubRepositorySlug(remote.output.trim())
+                val (exit,output)=runGitHubCli(listOf("api","repos/$repo/issues?state=open&sort=updated&per_page=100","--jq", "map({number,title,body:((.body // \"\")[0:500]),html_url} + (if has(\"pull_request\") then {pull_request:{}} else {} end))"), timeoutSeconds=45)
+                check(exit==0)
+                repo to com.jarves.mh.network.GitHubPromptReference.parsePages(JSONArray().put(JSONArray(output)))
+            }}
+            if(_state.value.activeProject?.id==project.id && _state.value.repositoryContext.requestId==request) _state.update {it.copy(repositoryContext=it.repositoryContext.copy(
+                busy=false,repository=result.getOrNull()?.first.orEmpty(),references=result.getOrNull()?.second.orEmpty(),referencesLoaded=result.isSuccess,
+                error=if(result.isFailure) "Couldn’t load GitHub issues. Check this project's origin, GitHub sign-in and connection, then try again." else ""))}
+        }
+    }
+
+    fun promptRepositoryReference(reference: com.jarves.mh.network.GitHubPromptReference) {
+        val state=_state.value
+        if(state.repositoryContext.projectId!=state.activeProject?.id || reference !in state.repositoryContext.references) return
+        sendPrompt(reference.prompt(state.repositoryContext.repository))
+    }
+
     private fun githubCliEnvironment(): Map<String, String> = mapOf(
         "GH_PROMPT_DISABLED" to "1",
         "GH_NO_UPDATE_NOTIFIER" to "1",
@@ -4265,11 +4354,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "BROWSER" to "/bin/false",
     )
 
-    private fun runGitHubCli(arguments: List<String>): Pair<Int, String> {
+    private fun runGitHubCli(arguments: List<String>, timeoutSeconds: Long? = null): Pair<Int, String> {
         check(installer.isGitHubCliInstalled()) { str(R.string.vm_github_cli_missing) }
         val runtime = installer.installedRuntime()
         val outputFile = File(getApplication<Application>().cacheDir, "github-cli-${System.nanoTime()}.log")
         val workspace = File(getApplication<Application>().filesDir, "workspaces/github-auth").apply { mkdirs() }
+        var running: Process? = null
         return try {
             val process = installer.process(
                 runtime.proot,
@@ -4280,9 +4370,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 guestWorkspacePath = "/workspace/github-auth",
                 outputFile = outputFile,
             )
+            running=process
+            if(timeoutSeconds!=null) check(process.waitFor(timeoutSeconds,java.util.concurrent.TimeUnit.SECONDS)) {"GitHub request timed out"}
             val exit = process.waitFor()
             exit to sanitizeTerminalOutput(outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)).trim()
         } finally {
+            running?.takeIf {it.isAlive}?.destroyForcibly()
             outputFile.delete()
         }
     }
@@ -4523,7 +4616,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun switchChat(chatId: String) {
         val current = _state.value
         val project = current.activeProject ?: return
-        if (current.isRunning || current.activeChatId == chatId) return
+        if (current.isRunning || current.repositoryContext.mutating || current.activeChatId == chatId) return
         val chat = current.projectChats.firstOrNull { it.id == chatId } ?: return
         persistMessages()
         val saved = preferences.loadMessages(project.id, chat.id)
@@ -5239,6 +5332,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendPrompt(prompt: String) {
+        if(_state.value.repositoryContext.mutating) {
+            _state.value.activeProject?.let {queueFollowUp(it,prompt,_state.value.pendingAttachments)}
+            _state.update {it.copy(toastMessage="Message queued while the branch changes. If the change fails, review the branch and choose Use now.")}
+            return
+        }
         if(_state.value.phoneAgentName!=null && (_state.value.phoneInstalling || (_state.value.phoneLoginNeeded && _state.value.agentKind!=AgentKind.ANTIGRAVITY))) {
             _state.update { it.copy(phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Sign in above to start") }; return
         }
@@ -5383,6 +5481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startNextFollowUp() {
+        if(_state.value.repositoryContext.mutating) return
         val next = if (pendingFollowUps.isEmpty()) null else pendingFollowUps.removeFirst()
         if (next == null) {
             _state.update { it.copy(queuedFollowUps = emptyList()) }

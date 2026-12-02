@@ -20,3 +20,13 @@ The approved design contract is `kage-design-contract.md` supplied in Task TASK/
 - Tests: `OperationProgressTest`, `OperationSurfaceTest`, `CloudCliPreparationTest`, and the updated `MimoAgentSurfaceTest` cover real byte ratios, reduced motion, readable status, pipeline ordering/cancellation/failure, and production existing surfaces in both themes/large-font landscape.
 
 Validation: **296 tests, 0 failures, 0 errors, 0 skipped** (286 before this remediation). `testOnlineDebugUnitTest assembleOnlineRelease --no-daemon --max-workers=1 --stacktrace` passed. Local APK metadata, certificate and Gradle log are in `docs/releases/1.0.25/design-evidence/`. The local APK was not uploaded. Foreground phone setup now also covers noncancellable older adapters, with notification Stop suppressed when no stop hook exists; Settings/phone setup cannot overlap. Device-only acceptance (cutout/IME/navigation/TalkBack, Android PRoot, physical install-over and actual inference) remains open. MiMo OAuth/custom providers and arbitrary question forms, plus freebuff phone chat, retain the precise blockers in the Phase 1 report. No Codex runtime exists in the starting tree; instruction synchronization is not a Codex adapter.
+
+## Items 3 / 21 — repository context
+
+- `RepositoryActions.kt`: argument-array git operations, current/local/remote branch discovery, validated clean-only switch/create; no force, stash, push or implicit commit.
+- `GitHubPromptReference.kt`: strict GitHub origin parsing and issue/PR prompt references with explicitly untrusted excerpts.
+- `MainViewModel.kt`: bounded git/gh calls through existing phone runtime authentication, stale-request guards, busy/dirty editor protection and queued prompts during branch mutation.
+- `RepositoryContext.kt`, `KageHome.kt`, `KageComponents.kt`: existing GitHub sheet includes local branch controls, remote refresh and first 100 recently updated open issues/PRs as prompt actions. Existing repository picker remains. Wrapped titles, semantic roles, retry/empty/loading states and 48dp actions reuse existing components.
+- Tests: actual temporary host git repositories, origin/prompt boundaries, light retry and dark create interaction fixtures. **304 tests, 0 failures, 0 errors, 0 skipped** (296 before). Debug assembly succeeded; expected signer verified. Evidence in `docs/releases/1.0.25/repository-evidence/`.
+
+No actual phone GitHub authentication, PRoot git operation or device install was tested. Branch switch deliberately requires a clean workspace; new branches remain local until an explicit push outside this surface. Item 19 worktree binding is separate. Validation APK remains local; metadata/hash and signer output are recorded in evidence.

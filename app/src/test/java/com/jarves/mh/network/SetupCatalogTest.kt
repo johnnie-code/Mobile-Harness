@@ -31,7 +31,7 @@ class SetupCatalogTest {
         val worker=Executors.newSingleThreadExecutor()
         val seen=java.util.Collections.synchronizedList(mutableListOf<Pair<String,String>>())
         val served=worker.submit {
-            repeat(2) { index -> server.accept().use { call ->
+            repeat(3) { index -> server.accept().use { call ->
                 call.soTimeout=15000
                 val reader=call.getInputStream().bufferedReader()
                 val request=reader.readLine().split(" ")
@@ -46,8 +46,8 @@ class SetupCatalogTest {
                 var offset=0
                 while(offset<input.size) {val count=reader.read(input,offset,input.size-offset);check(count>0);offset+=count}
                 if(index==1) check(String(input).contains("my-model"))
-                val body=if(index==0) """{"data":[{"id":"my-model"}]}""" else """{"error":{"message":"This account cannot use my-model"}}"""
-                val status=if(index==0) "200 OK" else "403 Forbidden"
+                val body=when(index) {0 -> """{"data":[{"id":"my-model"}]}"""; 1 -> """{"error":{"message":"This account cannot use my-model: entered-key"}}"""; else -> """{"data":[]}"""}
+                val status=if(index==1) "403 Forbidden" else "200 OK"
                 call.getOutputStream().write(("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n"+body).toByteArray())
             } }
         }
@@ -56,9 +56,11 @@ class SetupCatalogTest {
             val url="http://127.0.0.1:${server.localPort}/v1"
             assertTrue(client.discoverModels(url,"entered-key",ProviderProtocol.OPENAI_CHAT) is ModelDiscoveryResult.Success)
             val result=client.validate(url,"my-model","entered-key",ProviderProtocol.OPENAI_CHAT,emptyList()) as ConnectionValidation.Failure
-            assertEquals("This account cannot use my-model",result.providerMessage)
+            assertEquals("This account cannot use my-model: [redacted]",result.providerMessage)
+            val empty=client.discoverModels(url,"second-key",ProviderProtocol.OPENAI_CHAT) as ModelDiscoveryResult.Success
+            assertTrue(empty.models.isEmpty())
             served.get(20,TimeUnit.SECONDS)
-            assertEquals(listOf("Bearer entered-key" to "/v1/models","Bearer entered-key" to "/v1/chat/completions"),seen)
+            assertEquals(listOf("Bearer entered-key" to "/v1/models","Bearer entered-key" to "/v1/chat/completions", "Bearer second-key" to "/v1/models"),seen)
         } finally {server.close();worker.shutdownNow()}
     }
 }

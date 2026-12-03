@@ -84,7 +84,10 @@ class ProviderApiClient(private val context: Context? = null) {
                         page = runCatching { JSONObject(next.body) }.getOrNull()
                     }
                     val models = chatCapableModels(collected.distinctBy { it.id }, endpoint)
-                    if (models.isNotEmpty()) return@withContext ModelDiscoveryResult.Success(models, endpoint)
+                    val supportedCatalog = response.body.trim().startsWith("[") || runCatching {
+                        JSONObject(response.body).let { it.optJSONArray("data") != null || it.optJSONArray("models") != null }
+                    }.getOrDefault(false)
+                    if (models.isNotEmpty() || supportedCatalog) return@withContext ModelDiscoveryResult.Success(models, endpoint)
                     lastMessage = text(
                         R.string.rt_api_empty_model_list,
                         "The provider replied, but its model list was empty or unsupported.",

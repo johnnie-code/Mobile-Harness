@@ -58,16 +58,16 @@ data class PhoneCli(override val id: String, override val name: String, override
 }
 object PhoneClis {
     val all = listOf(
-        PhoneCli("pi","Pi","Coding agent with read, edit and shell tools","@earendil-works/pi-coding-agent@1.7.0","pi","Anthropic sign-in key"),
-        PhoneCli("crush","Crush","Charm coding agent in your phone workspace","0.104.0","crush","Anthropic sign-in key"),
+        PhoneCli("pi","Pi","Coding agent with read, edit and shell tools","@earendil-works/pi-coding-agent@1.7.0","pi","Anthropic API key"),
+        PhoneCli("crush","Crush","Charm coding agent in your phone workspace","0.104.0","crush","Anthropic API key"),
         PhoneCli("copilot","Copilot CLI","GitHub's coding agent on this phone","@github/copilot@1.0.117","copilot","GitHub Copilot access token"),
-        PhoneCli("opencode","OpenCode","Code, edit and run tasks locally","@opencode/cli@2.4.3","opencode","Anthropic sign-in key"),
-        PhoneCli("kilo","Kilo","Local coding with streamed tools","@kilocode/cli@7.8.40","kilo","Anthropic sign-in key"),
-        PhoneCli("alphacode","AlphaCode","Local workspace coding agent","1.1.28","alphacode","Anthropic sign-in key"),
-        PhoneCli("clai","Clai","Coding and security agent","@pentoshi/clai@5.10.1","clai","Anthropic sign-in key"),
+        PhoneCli("opencode","OpenCode","Code, edit and run tasks locally","@opencode/cli@2.4.3","opencode","Anthropic API key"),
+        PhoneCli("kilo","Kilo","Local coding with streamed tools","@kilocode/cli@7.8.40","kilo","Anthropic API key"),
+        PhoneCli("alphacode","AlphaCode","Local workspace coding agent","1.1.28","alphacode","Anthropic API key"),
+        PhoneCli("clai","Clai","Coding and security agent","@pentoshi/clai@5.10.1","clai","Anthropic API key"),
         PhoneCli("kiro","Kiro","AWS coding agent on this phone","3.8.0","kiro-cli","Kiro API key"),
         PhoneCli("free-code","Free-code","Free.ai coding tasks, no key required","0.3.1","free-code","",requiresKey=false),
-        PhoneCli("miii","Miii","Coding agent running in your phone workspace","miii-agent@3.14.1","miii","Anthropic sign-in key"),
+        PhoneCli("miii","Miii","Coding agent running in your phone workspace","miii-agent@3.14.1","miii","Anthropic API key"),
     )
 }
 

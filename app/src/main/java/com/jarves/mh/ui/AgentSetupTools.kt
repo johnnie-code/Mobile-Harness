@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
@@ -107,8 +108,9 @@ internal fun SetupModelPicker(discover: suspend ()->ModelDiscoveryResult, onDism
         catch(error: Exception) {result=ModelDiscoveryResult.Failure("Could not load models. Check the provider and retry.")}
         finally {loading=false}
     }
+    val pickerHeight=(LocalConfiguration.current.screenHeightDp * .85f).dp
     Dialog(onDismissRequest=onDismiss) {
-        Surface(shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth().fillMaxHeight(.9f)) {
+        Surface(shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth().height(pickerHeight)) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text("Choose a model",style=MaterialTheme.typography.headlineSmall)
                 Text("Live catalog from this account. Only provider-reported specifications are shown.",style=MaterialTheme.typography.bodySmall)

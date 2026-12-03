@@ -31,19 +31,18 @@ class AntigravityAuthControllerTest {
         assertFalse(credential.exists());assertTrue(sibling.exists())
         assertEquals(false,saved);assertEquals(AntigravityAuthStatus.SIGNED_OUT,controller.state.value.status)
     }
-    @Test fun cancelIsVisibleAndDoesNotEraseAnExistingCredential() {
+    @Test fun cancelReturnsToSignedOutAndDoesNotEraseAnExistingCredential() {
         credential.parentFile.mkdirs();credential.writeText("opaque-test-fixture")
         val controller=AntigravityAuthController(app,false,"") {_,_->}
         controller.cancel()
         assertEquals(AntigravityAuthStatus.SIGNED_OUT,controller.state.value.status)
-        assertTrue(controller.state.value.message!!.contains("cancelled"));assertTrue(credential.exists())
+        assertTrue(credential.exists())
     }
-    @Test fun missingCliAndBrowserFailuresAreActionableAndNeverSignedIn() = runBlocking {
+    @Test fun missingCliIsActionableAndNeverSignedIn() = runBlocking {
         val controller=AntigravityAuthController(app,false,"") {_,_->}
         controller.beginLogin()
         assertEquals(AntigravityAuthStatus.ERROR,controller.state.value.status)
-        controller.browserLaunchFailed()
-        assertTrue(controller.state.value.message!!.contains("copy the sign-in link"))
+        assertEquals(app.getString(com.jarves.mh.R.string.rt_agy_install_first),controller.state.value.message)
         assertNotEquals(AntigravityAuthStatus.SIGNED_IN,controller.state.value.status)
     }
 }

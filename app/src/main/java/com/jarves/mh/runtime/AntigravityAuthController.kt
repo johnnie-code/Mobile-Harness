@@ -34,8 +34,6 @@ class AntigravityAuthController(
     private val logoutOutput = File(context.cacheDir, "antigravity-logout-output.log")
     @Volatile private var process: Process? = null
     @Volatile private var codeSubmitted = false
-    @Volatile private var cancelled = false
-    private val loginLock = kotlinx.coroutines.sync.Mutex()
 
     init {
         // Remove output left by an app/process crash before starting a new OAuth flow.
@@ -56,18 +54,7 @@ class AntigravityAuthController(
 
     fun hasOfficialCredential(): Boolean = officialCredentialFile().isFile
 
-    suspend fun beginLogin() {
-        if (!loginLock.tryLock()) return
-        cancelled = false
-        try { runLogin() }
-        catch (error: kotlinx.coroutines.CancellationException) { cancel(); throw error }
-        catch (error: Exception) {
-            if (!cancelled) mutableState.value = AntigravityAuthState(AntigravityAuthStatus.ERROR,
-                message = error.message?.take(240) ?: "Could not start Google sign-in. Try again.")
-        } finally { loginLock.unlock() }
-    }
-
-    private suspend fun runLogin() = withContext(Dispatchers.IO) {
+    suspend fun beginLogin() = withContext(Dispatchers.IO) {
         if (process?.isAlive == true) return@withContext
         if (!installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) {
             mutableState.value = AntigravityAuthState(
@@ -86,7 +73,7 @@ class AntigravityAuthController(
             runtime.rootfs,
             workspace,
             // SSH selects agy's official manual browser URL + one-time code flow.
-            // NativeSpawn supplies a real PTY; kage remains only the terminal.
+            // NativeSpawn supplies a real PTY; PocketDev remains only the terminal.
             mapOf(
                 "SSH_CONNECTION" to "127.0.0.1 1 127.0.0.1 1",
                 "TERM" to "xterm-256color",
@@ -111,13 +98,9 @@ class AntigravityAuthController(
         var renderingScreenCompleted = false
         var privacyScreenCompleted = false
         var workspaceTrustCompleted = false
-        var phase = mutableState.value.status
-        var phaseStartedAt = System.currentTimeMillis()
+        var licenseAnswered = false
         try {
-            while (!cancelled && (running.isAlive || native.outputFile.length() > offset)) {
-                val currentPhase=mutableState.value.status
-                if(currentPhase!=phase) { phase=currentPhase;phaseStartedAt=System.currentTimeMillis() }
-                check(System.currentTimeMillis()-phaseStartedAt < antigravityAuthTimeout(phase)) { "Sign-in expired. Check your connection and start again to get a fresh code." }
+            while (running.isAlive || native.outputFile.length() > offset) {
                 val available = native.outputFile.length() - offset
                 if (available <= 0) {
                     delay(80)
@@ -175,7 +158,29 @@ class AntigravityAuthController(
                         message = str(R.string.rt_agy_finish_sign_in),
                     )
                 }
-                if (isSignedInScreen(clean)) {
+                // Google AI Pro / Workspace accounts get a license picker after OAuth. Quitting
+                // agy there kept the token but never saved the license tier and project, so
+                // the app showed "connected" while every task failed with "authentication
+                // required" (#95). Accept the highlighted (first) license, as a user would.
+                val licensePromptAt = latestLicensePrompt(clean)
+                // Answer once: Ink repaints the picker, and a second Enter could confirm
+                // something else on the next screen.
+                if (!licenseAnswered && licensePromptAt >= 0 &&
+                    clean.length - licensePromptAt > LICENSE_PROMPT_MIN_CHARS
+                ) {
+                    running.outputStream.write("\r\n".toByteArray())
+                    running.outputStream.flush()
+                    licenseAnswered = true
+                    mutableState.value = mutableState.value.copy(
+                        message = str(R.string.rt_agy_selecting_license),
+                    )
+                }
+                if (clean.contains("Account ineligible", true)) {
+                    val reason = clean.substringAfterLast("Account ineligible", "")
+                        .trimStart(':', ' ').lineSequence().firstOrNull().orEmpty().take(200)
+                    error(str(R.string.rt_agy_account_ineligible, reason.ifBlank { "-" }))
+                }
+                if (isSignedInScreen(clean, licensePromptAt)) {
                     val email = extractSignedInEmail(clean)
                     mutableState.value = AntigravityAuthState(
                         AntigravityAuthStatus.COMPLETING,
@@ -185,9 +190,8 @@ class AntigravityAuthController(
                     // account's tier and project next to the token. Newer releases
                     // discard a token without them, so killing agy right away left
                     // every later task with "authentication required". Let it
-                    // settle, then quit cleanly. kage never reads that state.
+                    // settle, then quit cleanly. PocketDev never reads that state.
                     awaitCredentialSettled(running)
-                    if(cancelled) break
                     runCatching {
                         running.outputStream.write("/quit\r\n".toByteArray())
                         running.outputStream.flush()
@@ -199,9 +203,7 @@ class AntigravityAuthController(
                     if (running.isAlive) running.destroy()
                     // Confirm the sign-in works the way tasks use agy: headless,
                     // without a terminal, before calling the account connected.
-                    val verified=verifySignIn(runtime)
-                    if(cancelled) break
-                    if (verified != AntigravitySignInCheck.SIGNED_IN) {
+                    if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
@@ -228,7 +230,7 @@ class AntigravityAuthController(
                     clean.contains("Native Terminal experience (inline)", true)
                 ) {
                     // Select inline rendering, which is the appropriate mode for
-                    // kage's captured PTY output.
+                    // PocketDev's captured PTY output.
                     running.outputStream.write("\u001B[B\r\n".toByteArray())
                     running.outputStream.flush()
                     renderingScreenCompleted = true
@@ -238,7 +240,7 @@ class AntigravityAuthController(
                     clean.contains("help improve Antigravity CLI", true)
                 ) {
                     // Optional interaction-data collection is selected by default.
-                    // kage uses the privacy-preserving choice: Space clears
+                    // PocketDev uses the privacy-preserving choice: Space clears
                     // the checkbox, then two Tabs focus Done and Enter confirms.
                     val optOutAndFinish = if (clean.contains("[x] Yes", true)) {
                         " \t\t\r\n"
@@ -257,20 +259,21 @@ class AntigravityAuthController(
                     clean.contains("Yes, I trust this folder", true)
                 ) {
                     // The authentication workspace is created and owned privately
-                    // by kage and contains no user project files.
+                    // by PocketDev and contains no user project files.
                     running.outputStream.write("\r\n".toByteArray())
                     running.outputStream.flush()
                     workspaceTrustCompleted = true
                 }
-                antigravityOAuthError(clean)?.let { error(it) }
+                if (clean.contains("authentication failed", true) || clean.contains("failed to exchange", true)) {
+                    error(str(R.string.rt_agy_auth_failed))
+                }
             }
-            if (!cancelled && mutableState.value.status !in setOf(AntigravityAuthStatus.SIGNED_IN, AntigravityAuthStatus.ERROR)) {
+            if (!codeSubmitted && mutableState.value.status == AntigravityAuthStatus.STARTING) {
                 val exit = running.waitFor()
                 error(str(R.string.rt_agy_closed_early, exit))
             }
         } catch (error: Throwable) {
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            if (!cancelled && mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
+            if (mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
                 mutableState.value = AntigravityAuthState(
                     AntigravityAuthStatus.ERROR,
                     message = error.message?.take(240) ?: str(R.string.rt_agy_sign_in_failed),
@@ -293,7 +296,14 @@ class AntigravityAuthController(
         val startedAt = System.currentTimeMillis()
         while (running.isAlive && System.currentTimeMillis() - startedAt < CREDENTIAL_SETTLE_TIMEOUT_MS) {
             delay(250)
-            val signature = if (credential.isFile) credential.length() to credential.lastModified() else -1L to -1L
+            // Watch agy's whole state directory: the license tier and project are written
+            // next to the token, sometimes after it.
+            val signature = if (credential.isFile) {
+                val files = credential.parentFile?.walkTopDown()?.filter(File::isFile)?.toList().orEmpty()
+                files.sumOf(File::length) to (files.maxOfOrNull(File::lastModified) ?: -1L)
+            } else {
+                -1L to -1L
+            }
             val now = System.currentTimeMillis()
             if (signature != lastSignature) {
                 lastSignature = signature
@@ -332,7 +342,8 @@ class AntigravityAuthController(
     }.getOrDefault(AntigravitySignInCheck.UNKNOWN)
 
     fun submitCode(code: String) {
-        val value = validatedAntigravityCode(code, mutableState.value.status)
+        val value = code.trim()
+        require(value.isNotBlank()) { str(R.string.rt_agy_paste_code) }
         val running = process ?: error(str(R.string.rt_agy_start_again))
         check(running.isAlive) { str(R.string.rt_agy_session_expired) }
         // agy's interactive editor runs the PTY in raw mode and treats CR+LF as
@@ -347,7 +358,6 @@ class AntigravityAuthController(
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
-        cancelled = true
         process?.destroy()
         val previousEmail = mutableState.value.accountEmail
         mutableState.value = AntigravityAuthState(
@@ -359,7 +369,7 @@ class AntigravityAuthController(
             // Under Android PRoot agy deliberately uses this file instead of a
             // Linux Secret Service keyring. Deleting this exact app-private file
             // is the deterministic equivalent of agy's /logout; its contents are
-            // never read, copied, or logged by kage.
+            // never read, copied, or logged by PocketDev.
             val credential = officialCredentialFile()
             if (credential.exists()) {
                 check(credential.delete()) {
@@ -383,13 +393,8 @@ class AntigravityAuthController(
     }
 
     fun cancel() {
-        cancelled = true
         process?.destroy()
-        mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT, message = "Sign-in cancelled. You can start again.")
-    }
-
-    fun browserLaunchFailed() {
-        mutableState.value = mutableState.value.copy(message = "No browser could open Google sign-in. Install a browser or copy the sign-in link below, then return here with the code.")
+        mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT)
     }
 
     fun invalidateSession(message: String) {
@@ -421,7 +426,7 @@ internal fun extractGoogleOAuthUrl(output: String): String? {
             .map { it.value.trimEnd { char -> char !in URL_CHARACTERS } }
             .filter { it.length >= 30 && "." in it }
             .toList()
-        return candidates.firstOrNull { runCatching { java.net.URI(it).let { u -> u.scheme == "https" && u.host == "accounts.google.com" } }.getOrDefault(false) }
+        return candidates.firstOrNull { "google" in it } ?: candidates.firstOrNull()
     }
     return null
 }
@@ -452,13 +457,30 @@ private val AGY_SIGNED_OUT_MARKERS = listOf(
 )
 
 private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 20_000L
-private const val CREDENTIAL_STABLE_MS = 3_000L
+private const val CREDENTIAL_STABLE_MS = 5_000L
 private const val QUIT_WAIT_STEPS = 100 // 10 seconds
 private const val SIGN_IN_CHECK_TIMEOUT_MS = 90_000L
 
-private fun isSignedInScreen(output: String): Boolean =
-    output.contains("for shortcuts", true) ||
+private const val LICENSE_PROMPT_MIN_CHARS = 40
+
+/** Index of the most recent license-picker prompt, or -1. */
+internal fun latestLicensePrompt(output: String): Int = maxOf(
+    output.lastIndexOf("Select available license", ignoreCase = true),
+    output.lastIndexOf("Select License", ignoreCase = true),
+)
+
+/**
+ * After a license prompt only agy's real main screen ("? for shortcuts") counts: the picker
+ * itself lists "Google AI Pro" and used to be mistaken for a finished sign-in.
+ */
+internal fun isSignedInScreen(output: String, licensePromptAt: Int = latestLicensePrompt(output)): Boolean {
+    if (output.contains("Account ineligible", true)) return false
+    if (licensePromptAt >= 0) {
+        return output.substring(licensePromptAt).contains("for shortcuts", true)
+    }
+    return output.contains("for shortcuts", true) ||
         (output.contains("Antigravity CLI", true) && output.contains("Google AI", true))
+}
 
 private fun extractSignedInEmail(output: String): String? =
     Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)
@@ -479,24 +501,3 @@ private val AUTH_ANSI = Regex("\\u001B(?:\\][^\\u0007]*(?:\\u0007|\\u001B\\\\)|\
 private fun sanitizeTerminalOutput(text: String): String = text
     .replace(AUTH_ANSI, "")
     .filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
-
-/** Only a single authorization code can be sent to the CLI terminal. */
-internal fun validatedAntigravityCode(code: String, status: AntigravityAuthStatus): String {
-    check(status == AntigravityAuthStatus.AWAITING_CODE) { "Start Google sign-in and wait for the code step first." }
-    val value = code.trim()
-    require(value.isNotEmpty()) { "Paste the authorization code from your browser." }
-    require(value.none { it.isWhitespace() || it.code < 32 || it.code == 127 }) { "Paste only the code, on one line." }
-    return value
-}
-
-internal fun antigravityOAuthError(output: String): String? = when {
-    output.contains("invalid_grant", true) -> "Google rejected this code. It may be wrong, expired or already used. Start sign-in again for a fresh code."
-    output.contains("access_denied", true) -> "Google sign-in was cancelled or access was denied. Start again when ready."
-    output.contains("authentication failed", true) || output.contains("failed to exchange", true) -> "Google could not exchange the code. Check your connection, then start again with a fresh code."
-    else -> null
-}
-
-internal fun antigravityAuthTimeout(status: AntigravityAuthStatus): Long = when(status) {
-    AntigravityAuthStatus.AWAITING_CODE -> 10 * 60_000L
-    else -> 90_000L
-}

@@ -12,35 +12,6 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class DiscoveredModel(val id: String, val displayName: String = id, val isFree: Boolean = false,
-    val contextTokens: Long? = null, val inputPrice: String? = null, val outputPrice: String? = null,
-    val modalities: List<String> = emptyList()) {
-    val details: String get() = listOfNotNull(contextTokens?.let { "$it context tokens" },
-        inputPrice?.let { "Input $$it / token" }, outputPrice?.let { "Output $$it / token" },
-        modalities.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
-}
-
-fun filterModels(models: List<DiscoveredModel>, query: String): List<DiscoveredModel> =
-    models.filter { query.isBlank() || it.id.contains(query.trim(), true) || it.displayName.contains(query.trim(), true) }
-
-sealed interface ModelDiscoveryResult {
-    data class Success(val models: List<DiscoveredModel>, val endpoint: String) : ModelDiscoveryResult
-    data class Failure(val message: String, val providerMessage: String? = null) : ModelDiscoveryResult
-}
-
-sealed interface ConnectionValidation {
-    data class Success(val message: String) : ConnectionValidation
-    data class Failure(
-        val message: String,
-        val providerMessage: String? = null,
-        val label: String = "Failed",
-    ) : ConnectionValidation
-}
-
-/**
- * [context] is optional so existing call sites keep compiling; pass the application
- * context to return user-facing messages in the language picked inside the app.
- */
 class ProviderApiClient(private val context: Context? = null) {
     private fun text(@androidx.annotation.StringRes id: Int, fallback: String, vararg args: Any): String =
         context?.let { AppStrings.get(it, id, *args) } ?: fallback
@@ -49,6 +20,7 @@ class ProviderApiClient(private val context: Context? = null) {
         baseUrl: String,
         apiKey: String,
         protocol: ProviderProtocol,
+        customHeaders: Map<String, String> = emptyMap(),
     ): ModelDiscoveryResult = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) {
             return@withContext ModelDiscoveryResult.Failure(text(R.string.rt_api_enter_base_url, "Enter a base URL first."))
@@ -61,33 +33,20 @@ class ProviderApiClient(private val context: Context? = null) {
         )
         var lastProviderMessage: String? = null
         for (endpoint in modelEndpoints(baseUrl, protocol)) {
-            // Use the credential entered for this setup, including account-scoped catalogs.
-            val response = request(endpoint, "GET", apiKey, protocol = protocol)
+            // OpenRouter's complete catalog is public. Fetch it anonymously even when
+            // OpenRouter is configured through Custom API so an account-scoped key does
+            // not reduce discovery to the models allowed by that key's preferences.
+            // The saved key is still used for validation and all inference requests.
+            val discoveryKey = if (isOpenRouterCatalogEndpoint(endpoint)) "" else apiKey
+            val response = request(endpoint, "GET", discoveryKey, protocol = protocol, customHeaders = customHeaders)
             when {
                 response.code == 401 || response.code == 403 -> {
                     authError = true
-                    lastProviderMessage = providerErrorMessage(response.body, apiKey)
+                    lastProviderMessage = providerErrorMessage(response.body)
                 }
                 response.code in 200..299 -> {
-                    val collected = ModelResponseParser.parse(response.body).toMutableList()
-                    var page = runCatching { JSONObject(response.body) }.getOrNull()
-                    val cursors = mutableSetOf<String>()
-                    while (page?.optBoolean("has_more") == true) {
-                        val cursor = page.optString("last_id")
-                        if(cursor.isBlank() || !cursors.add(cursor) || cursors.size > 50) {
-                            return@withContext ModelDiscoveryResult.Failure("Provider returned an invalid model pagination cursor. Try refreshing.")
-                        }
-                        val next = request(endpoint + "?after_id=" + java.net.URLEncoder.encode(cursor, "UTF-8"), "GET", apiKey, protocol = protocol)
-                        if(next.code !in 200..299) return@withContext ModelDiscoveryResult.Failure(
-                            "Could not finish loading the model catalog. Retry.", providerErrorMessage(next.body, apiKey) ?: next.error)
-                        collected += ModelResponseParser.parse(next.body)
-                        page = runCatching { JSONObject(next.body) }.getOrNull()
-                    }
-                    val models = chatCapableModels(collected.distinctBy { it.id }, endpoint)
-                    val supportedCatalog = response.body.trim().startsWith("[") || runCatching {
-                        JSONObject(response.body).let { it.optJSONArray("data") != null || it.optJSONArray("models") != null }
-                    }.getOrDefault(false)
-                    if (models.isNotEmpty() || supportedCatalog) return@withContext ModelDiscoveryResult.Success(models, endpoint)
+                    val models = chatCapableModels(OriginalModelResponseParser.parse(response.body), endpoint)
+                    if (models.isNotEmpty()) return@withContext ModelDiscoveryResult.Success(models, endpoint)
                     lastMessage = text(
                         R.string.rt_api_empty_model_list,
                         "The provider replied, but its model list was empty or unsupported.",
@@ -95,7 +54,7 @@ class ProviderApiClient(private val context: Context? = null) {
                 }
                 response.code > 0 && response.code != 404 -> {
                     lastMessage = friendlyHttpError(response.code)
-                    lastProviderMessage = providerErrorMessage(response.body, apiKey)
+                    lastProviderMessage = providerErrorMessage(response.body)
                 }
                 response.error != null -> lastMessage = response.error
             }
@@ -131,6 +90,7 @@ class ProviderApiClient(private val context: Context? = null) {
         discoveredModels: List<DiscoveredModel>,
         openRouterProviderOrder: String = "",
         openRouterAllowFallbacks: Boolean = true,
+        customHeaders: Map<String, String> = emptyMap(),
     ): ConnectionValidation = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank() || model.isBlank()) {
             return@withContext ConnectionValidation.Failure(text(R.string.rt_api_required_fields, "Base URL, model, and API key are required."))
@@ -140,38 +100,38 @@ class ProviderApiClient(private val context: Context? = null) {
         // Gateways may need to cold-start a model before returning the first token.
         // A ten-second validation timeout produced false "network" failures even
         // though discovery and the endpoint itself were healthy.
-        val response = request(endpoint, "POST", apiKey, body, protocol, connectTimeoutMs = 12_000, readTimeoutMs = 45_000)
+        val response = request(endpoint, "POST", apiKey, body, protocol, readTimeoutMs = 45_000, customHeaders = customHeaders)
         when {
             response.code in 200..299 -> ConnectionValidation.Success(text(R.string.rt_api_connection_verified, "Connection verified."))
             response.code == 401 || response.code == 403 -> ConnectionValidation.Failure(
                 text(R.string.rt_api_check_key, "Check this API key or select another saved key."),
-                providerErrorMessage(response.body, apiKey),
+                providerErrorMessage(response.body),
                 text(R.string.rt_api_label_rejected, "Rejected"),
             )
             response.code == 404 -> ConnectionValidation.Failure(
                 text(R.string.rt_api_check_base_url, "Check the Base URL and selected gateway protocol."),
-                providerErrorMessage(response.body, apiKey),
+                providerErrorMessage(response.body),
                 text(R.string.rt_api_label_endpoint_error, "Endpoint error"),
             )
             response.code == 400 && response.body.contains("model", ignoreCase = true) ->
                 ConnectionValidation.Failure(
                     text(R.string.rt_api_refresh_models, "Refresh the model list or select a different model."),
-                    providerErrorMessage(response.body, apiKey),
+                    providerErrorMessage(response.body),
                     text(R.string.rt_api_label_model_error, "Model error"),
                 )
             response.code == 429 -> ConnectionValidation.Failure(
                 text(R.string.rt_api_rate_limited_retry, "Wait a moment, then retry or use another API key."),
-                providerErrorMessage(response.body, apiKey),
+                providerErrorMessage(response.body),
                 text(R.string.rt_api_label_rate_limited, "Rate limited"),
             )
             response.code in 500..599 -> ConnectionValidation.Failure(
                 text(R.string.rt_api_provider_unavailable, "The provider is temporarily unavailable. Try again shortly."),
-                providerErrorMessage(response.body, apiKey),
+                providerErrorMessage(response.body),
                 text(R.string.rt_api_label_provider_error, "Provider error"),
             )
             response.code > 0 -> ConnectionValidation.Failure(
                 text(R.string.rt_api_review_settings, "Review the model, protocol, and endpoint settings."),
-                providerErrorMessage(response.body, apiKey),
+                providerErrorMessage(response.body),
                 text(R.string.rt_api_label_request_failed, "Request failed"),
             )
             response.error?.contains("timeout", ignoreCase = true) == true ||
@@ -197,6 +157,7 @@ class ProviderApiClient(private val context: Context? = null) {
         protocol: ProviderProtocol,
         connectTimeoutMs: Int = 12_000,
         readTimeoutMs: Int = 20_000,
+        customHeaders: Map<String, String> = emptyMap(),
     ): HttpResult {
         if (!LocalNetwork.isPlainHttpAllowed(endpoint)) {
             return HttpResult(0, "", text(R.string.rt_api_http_public, "Plain http:// is only allowed for local network addresses. Use https:// for this server."))
@@ -216,10 +177,17 @@ class ProviderApiClient(private val context: Context? = null) {
                     setRequestProperty("User-Agent", "opencode/1.18.20")
                     setRequestProperty("x-session-id", "session-${UUID.randomUUID()}")
                 }
-                if (apiKey.isNotBlank() && protocol == ProviderProtocol.CLAUDE_LOGIN) setRequestProperty("anthropic-beta", "oauth-2025-04-20")
-                if (apiKey.isNotBlank() && protocol != ProviderProtocol.CLAUDE_LOGIN && protocol != ProviderProtocol.OPENROUTER && protocol != ProviderProtocol.OPENAI_CHAT && protocol != ProviderProtocol.OPENAI_RESPONSES) {
-                    setRequestProperty("x-api-key", apiKey)
+                openCodeGoHeaders(endpoint, "ses_${UUID.randomUUID().toString().replace("-", "")}")
+                    .forEach { (name, value) -> setRequestProperty(name, value) }
+                if (protocol != ProviderProtocol.OPENROUTER && protocol != ProviderProtocol.OPENAI_CHAT &&
+                    protocol != ProviderProtocol.OPENAI_RESPONSES
+                ) {
                     setRequestProperty("anthropic-version", "2023-06-01")
+                    if (apiKey.isNotBlank()) setRequestProperty("x-api-key", apiKey)
+                }
+                if (customHeaders.isNotEmpty()) {
+                    instanceFollowRedirects = false
+                    customHeaders.forEach(::setRequestProperty)
                 }
                 if (body != null) doOutput = true
             }
@@ -241,18 +209,18 @@ class ProviderApiClient(private val context: Context? = null) {
         }.getOrElse { HttpResult(0, "", it.message ?: text(R.string.rt_api_network_failed, "Network connection failed")) }
     }
 
-    private fun modelEndpoints(baseUrl: String, protocol: ProviderProtocol): List<String> {
+    internal fun modelEndpoints(baseUrl: String, protocol: ProviderProtocol): List<String> {
         val base = baseUrl.trim().trimEnd('/')
         val withoutAnthropic = base.removeSuffix("/anthropic")
         val candidates = when (protocol) {
             ProviderProtocol.OPENROUTER -> listOf("$base/v1/models")
             ProviderProtocol.OPENAI_CHAT, ProviderProtocol.OPENAI_RESPONSES -> listOf("$base/models")
-            else -> if(base.endsWith("/v1")) listOf("$base/models") else listOf("$base/v1/models", "$base/models", "$withoutAnthropic/models", "$withoutAnthropic/v1/models")
+            else -> listOf("$base/v1/models", "$base/models", "$withoutAnthropic/models", "$withoutAnthropic/v1/models")
         }
         return candidates.distinct()
     }
 
-    private fun messagesEndpoint(baseUrl: String, protocol: ProviderProtocol): String {
+    internal fun messagesEndpoint(baseUrl: String, protocol: ProviderProtocol): String {
         val base = baseUrl.trim().trimEnd('/')
         return when (protocol) {
             ProviderProtocol.OPENROUTER -> "$base/v1/messages"
@@ -261,6 +229,12 @@ class ProviderApiClient(private val context: Context? = null) {
             else -> if (base.endsWith("/v1")) "$base/messages" else "$base/v1/messages"
         }
     }
+
+    private fun isOpenRouterCatalogEndpoint(endpoint: String): Boolean = runCatching {
+        val url = URL(endpoint)
+        url.host.equals("openrouter.ai", ignoreCase = true) &&
+            url.path.trimEnd('/').endsWith("/models")
+    }.getOrDefault(false)
 
     internal fun validationBody(
         model: String,
@@ -318,7 +292,7 @@ class ProviderApiClient(private val context: Context? = null) {
         else -> text(R.string.rt_api_http_error, "The provider returned HTTP $code. Check the URL and account access.", code)
     }
 
-    private fun providerErrorMessage(body: String, apiKey: String): String? {
+    internal fun providerErrorMessage(body: String): String? {
         if (body.isBlank()) return null
         val extracted = runCatching {
             val root = JSONObject(body)
@@ -329,9 +303,10 @@ class ProviderApiClient(private val context: Context? = null) {
             }
         }.getOrNull().orEmpty()
         if (extracted.isBlank()) return null
-        return (if(apiKey.isBlank()) extracted else extracted.replace(apiKey, "[redacted]"))
+        return extracted
             .replace(Regex("(?i)bearer\\s+\\S+"), "Bearer ••••")
             .replace(Regex("(?i)sk-[a-z0-9_-]{8,}"), "sk-••••")
+            .replace(Regex("(?i)oc_sk_[a-z0-9_-]{8,}"), "oc_sk_••••")
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(280)
@@ -353,7 +328,7 @@ class ProviderApiClient(private val context: Context? = null) {
     }
 }
 
-object ModelResponseParser {
+object OriginalModelResponseParser {
     fun parse(json: String): List<DiscoveredModel> = runCatching {
         val trimmed = json.trim()
         val array = when {
@@ -370,23 +345,14 @@ object ModelResponseParser {
                     is JSONObject -> {
                         val id = item.optString("id").ifBlank { item.optString("name") }
                         if (id.isNotBlank()) {
-                            val label = item.optString("display_name").ifBlank { item.optString("displayName") }.ifBlank { item.optString("name") }.ifBlank { id }
+                            val label = item.optString("display_name").ifBlank { item.optString("displayName") }.ifBlank { id }
                             val pricing = item.optJSONObject("pricing")
                             val free = id.endsWith(":free", ignoreCase = true) || pricing?.let {
                                 listOf("prompt", "completion", "request").all { field ->
                                     it.optString(field, "0").toDoubleOrNull() == 0.0
                                 }
                             } == true
-                            val architecture = item.optJSONObject("architecture")
-                            val modalities = architecture?.optJSONArray("input_modalities")
-                                ?: item.optJSONArray("input_modalities")
-                            val context = item.optLong("context_length", 0).takeIf { it > 0 }
-                                ?: item.optLong("max_input_tokens", 0).takeIf { it > 0 }
-                                ?: item.optLong("context_window", 0).takeIf { it > 0 }
-                            add(DiscoveredModel(id, label, free, context,
-                                pricing?.optString("prompt")?.takeIf { it.toDoubleOrNull() != null },
-                                pricing?.optString("completion")?.takeIf { it.toDoubleOrNull() != null },
-                                modalities?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty()))
+                            add(DiscoveredModel(id, label, free))
                         }
                     }
                 }
@@ -394,3 +360,21 @@ object ModelResponseParser {
         }.distinctBy { it.id }.sortedWith(compareByDescending<DiscoveredModel> { it.isFree }.thenBy { it.displayName.lowercase() })
     }.getOrDefault(emptyList())
 }
+
+/** OpenCode Go lives under /inference/go/; OpenCode Zen shares the host but not this path. */
+internal fun isOpenCodeGoEndpoint(endpoint: String): Boolean =
+    endpoint.startsWith("https://opencode.ai/inference/go/", ignoreCase = true)
+
+/**
+ * OpenCode Go requires a session id on every inference call. The catalog is public,
+ * but sending the same identifying headers there is harmless and keeps one code path.
+ */
+internal fun openCodeGoHeaders(endpoint: String, sessionId: String): Map<String, String> =
+    if (!isOpenCodeGoEndpoint(endpoint)) {
+        emptyMap()
+    } else {
+        mapOf(
+            "User-Agent" to "MobileHarness/${com.jarves.mh.BuildConfig.VERSION_NAME}",
+            "x-opencode-session" to sessionId,
+        )
+    }

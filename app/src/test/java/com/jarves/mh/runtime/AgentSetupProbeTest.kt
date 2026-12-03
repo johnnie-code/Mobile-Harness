@@ -54,8 +54,6 @@ class AgentSetupProbeTest {
         assertEquals("anthropic/chosen-model",runtime.selectedModel())
         runtime.selectModel("")
         assertNull(runtime.selectedModel())
-        val schema=com.jarves.mh.model.agentSetupSchema("mimo","MiMo","",requiresKey=true)
-        assertTrue(schema.errors(mapOf("secret" to "saved-key")).isEmpty())
     }
 
 }

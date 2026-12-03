@@ -267,6 +267,8 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.GitHubRepository
+import com.jarves.mh.ui.theme.PocketOrange
+import com.jarves.mh.ui.theme.PocketGreen
 import com.jarves.mh.ui.theme.PocketBlue
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.delay
@@ -369,7 +371,33 @@ fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProje
             onToggleTheme = viewModel::toggleTheme,
             onRetry = viewModel::retryStartup,
         )
-        state.startupStage == StartupStage.MODEL_SETUP -> AgentSetupRoute(state.agentKind.stableId, state, viewModel)
+        state.startupStage == StartupStage.MODEL_SETUP && state.agentKind == AgentKind.ANTIGRAVITY ->
+            AntigravityOnboardingScreen(
+                state = state,
+                currentLanguageCode = state.languageCode,
+                onSetLanguage = viewModel::setLanguage,
+                onStartLogin = viewModel::startAntigravityLogin,
+                onSubmitCode = viewModel::submitAntigravityCode,
+                onContinue = viewModel::finishAntigravityOnboarding,
+                onSkip = viewModel::skipOnboarding,
+                onSelectAgent = viewModel::chooseOnboardingAgent,
+                onToggleTheme = viewModel::toggleTheme,
+            )
+        state.startupStage == StartupStage.MODEL_SETUP -> ProviderSetupScreen(
+            initial = state.provider,
+            onboarding = true,
+            agentKind = state.agentKind,
+            initialStep = 1,
+            currentLanguageCode = state.languageCode,
+            onSetLanguage = viewModel::setLanguage,
+            onSave = viewModel::finishOnboarding,
+            onSkip = viewModel::skipOnboarding,
+            onDiscover = viewModel::discoverModels,
+            onValidate = viewModel::validateProvider,
+            onSelectAgent = viewModel::chooseOnboardingAgent,
+            onToggleTheme = viewModel::toggleTheme,
+            themeMode = state.themeMode,
+        )
         state.startupStage == StartupStage.READY && !state.backgroundSetupComplete ->
             BackgroundTaskSetupScreen(
                 currentLanguageCode = state.languageCode,
@@ -466,7 +494,7 @@ internal fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AntigravityOnboardingScreen(
+internal fun AntigravityOnboardingScreen(
     state: AppUiState,
     currentLanguageCode: String,
     onSetLanguage: (String) -> Unit,
@@ -579,7 +607,7 @@ private fun AntigravityOnboardingScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InitialLanguageSetupScreen(
+internal fun InitialLanguageSetupScreen(
     currentLanguageCode: String,
     themeMode: AppThemeMode = AppThemeMode.DARK,
     onToggleTheme: () -> Unit = {},
@@ -1122,7 +1150,7 @@ private fun getDevStackVisuals(stack: DevStack): DevStackVisuals = when (stack) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RuntimeSetupPromptScreen(
+internal fun RuntimeSetupPromptScreen(
     selectedStacks: Set<DevStack>,
     selectedAgent: AgentKind = AgentKind.CLAUDE_CODE,
     themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -1426,7 +1454,7 @@ private fun RuntimeSetupPromptScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column {
-                        AgentKind.entries.forEachIndexed { index, agent ->
+                        com.jarves.mh.model.originalAgentKinds.forEachIndexed { index, agent ->
                             AgentChoiceRow(
                                 agent = agent,
                                 title = stringResource(agent.titleRes()),
@@ -1435,7 +1463,7 @@ private fun RuntimeSetupPromptScreen(
                                 selected = selectedAgent == agent,
                                 onClick = { onSelectAgent(agent) },
                             )
-                            if (index != AgentKind.entries.lastIndex) {
+                            if (index != com.jarves.mh.model.originalAgentKinds.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 62.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -1742,10 +1770,11 @@ private fun AgentChoiceRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AgentSwitchSheet(
+internal fun AgentSwitchSheet(
     selected: AgentKind,
     onSelect: (AgentKind) -> Unit,
     onDismiss: () -> Unit,
+    workspaceActions: @Composable () -> Unit = {},
 ) {
     // Resolve text before entering ModalBottomSheet. Dialog windows can expose
     // the activity's base resources instead of our dynamically localized context.
@@ -1753,7 +1782,7 @@ private fun AgentSwitchSheet(
     val sheetTitle = localizedContext.getString(R.string.agent_choose_title)
     val sheetDescription = localizedContext.getString(R.string.agent_choose_desc)
     val recommendedLabel = localizedContext.getString(R.string.agent_recommended)
-    val agentLabels = AgentKind.entries.associateWith { agent ->
+    val agentLabels = com.jarves.mh.model.originalAgentKinds.associateWith { agent ->
         localizedContext.getString(agent.titleRes()) to
             localizedContext.getString(agent.subtitleRes())
     }
@@ -1775,6 +1804,7 @@ private fun AgentSwitchSheet(
                 fontSize = 13.sp,
             )
             Spacer(Modifier.height(16.dp))
+            workspaceActions()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -1782,7 +1812,7 @@ private fun AgentSwitchSheet(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column {
-                    AgentKind.entries.forEachIndexed { index, agent ->
+                    com.jarves.mh.model.originalAgentKinds.forEachIndexed { index, agent ->
                         val labels = agentLabels.getValue(agent)
                         AgentChoiceRow(
                             agent = agent,
@@ -1792,7 +1822,7 @@ private fun AgentSwitchSheet(
                             selected = agent == selected,
                             onClick = { onSelect(agent) },
                         )
-                        if (index != AgentKind.entries.lastIndex) {
+                        if (index != com.jarves.mh.model.originalAgentKinds.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 62.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -2474,8 +2504,7 @@ internal fun RootScreenHost(
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
                 )
-                RootScreen.AGENT -> PhoneAgentsScreen(viewModel.agentRows(state), viewModel::showAgentSetup,
-                    onProjects={kageNavigation.openChat()},setup={AgentSessionAccess(state,viewModel)})
+                RootScreen.AGENT -> OriginalAgentHub(state, viewModel)
                 RootScreen.SETTINGS -> AppWideSettings(state, viewModel)
             }
         }
@@ -2584,7 +2613,7 @@ private fun QuickTerminalSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProviderSetupScreen(
+internal fun ProviderSetupScreen(
     initial: ProviderProfile,
     onboarding: Boolean,
     agentKind: AgentKind = AgentKind.CLAUDE_CODE,
@@ -2607,6 +2636,7 @@ private fun ProviderSetupScreen(
     var baseUrl by rememberSaveable { mutableStateOf(initial.baseUrl.ifBlank { initial.kind.defaultBaseUrl }) }
     var model by rememberSaveable { mutableStateOf(initial.model.ifBlank { initial.kind.defaultModel }) }
     var dshApi by rememberSaveable { mutableStateOf(initial.dshApi.ifBlank { "anthropic-messages" }) }
+    var customHeaders by remember(agentKind, initial.customHeaders) { mutableStateOf(initial.customHeaders) }
     var apiKey by rememberSaveable { mutableStateOf("") }
     var showAgentPicker by rememberSaveable { mutableStateOf(false) }
 
@@ -2677,6 +2707,7 @@ private fun ProviderSetupScreen(
                             selected = it
                             baseUrl = it.defaultBaseUrl
                             model = it.defaultModel
+                            customHeaders = ""
                             apiKey = ""
                         }
                     },
@@ -2691,8 +2722,11 @@ private fun ProviderSetupScreen(
                     model = model,
                     dshApi = dshApi,
                     apiKey = apiKey,
+                    customHeaders = customHeaders,
+                    onCustomHeaders = { customHeaders = it },
                     onBaseUrl = {
                         baseUrl = it
+                        customHeaders = ""
                         if (agentKind == AgentKind.DEEPSEEK_HARNESS && selected == ProviderKind.CUSTOM) {
                             dshApi = inferredDshApiForUrl(it)
                         }
@@ -2703,15 +2737,15 @@ private fun ProviderSetupScreen(
                     hasStoredSecret = initial.kind == selected && initial.hasSecret,
                     onDiscover = {
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onDiscover(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey)
+                        onDiscover(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey)
                     },
                     onValidate = { models ->
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onValidate(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey, models)
+                        onValidate(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey, models)
                     },
                     onSave = {
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onSave(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey)
+                        onSave(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey)
                     },
                     onChangeAgent = { showAgentPicker = true },
                     onSkip = onSkip,
@@ -2765,7 +2799,7 @@ private fun StepDots(step: Int) {
         repeat(3) { index ->
             Box(
                 Modifier.height(5.dp).weight(1f)
-                    .background(if (index <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    .background(if (index <= step) PocketOrange else MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
         }
     }
@@ -2803,14 +2837,14 @@ private fun DeviceCheckStep(context: Context, onContinue: () -> Unit) {
 private fun CheckRow(icon: ImageVector, title: String, value: String, passed: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-            Icon(icon, null, Modifier.padding(11.dp).size(22.dp), tint = if (passed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+            Icon(icon, null, Modifier.padding(11.dp).size(22.dp), tint = if (passed) PocketGreen else MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
-        Icon(if (passed) Icons.Default.Check else Icons.Default.Warning, null, tint = if (passed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+        Icon(if (passed) Icons.Default.Check else Icons.Default.Warning, null, tint = if (passed) PocketGreen else MaterialTheme.colorScheme.error)
     }
 }
 
@@ -2830,21 +2864,21 @@ private fun ProviderChoiceStep(
                 stringResource(R.string.provider_step_of, 2, 3),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = PocketOrange,
                 letterSpacing = 1.1.sp,
             )
             Spacer(Modifier.weight(1f))
             Surface(
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
+                color = PocketGreen.copy(alpha = 0.10f),
                 shape = RoundedCornerShape(50),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.Shield, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.Shield, null, tint = PocketGreen, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.provider_secure_setup), color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.provider_secure_setup), color = PocketGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -2945,6 +2979,7 @@ private fun providerTitleResource(provider: ProviderKind): Int = when (provider)
     ProviderKind.DEEPSEEK -> R.string.provider_title_deepseek
     ProviderKind.KIMI -> R.string.provider_title_kimi
     ProviderKind.OPENCODE_ZEN -> R.string.provider_title_opencode
+    ProviderKind.OPENCODE_GO -> R.string.provider_title_opencode_go
     ProviderKind.NVIDIA_NIM -> R.string.provider_title_nvidia
     ProviderKind.CUSTOM -> R.string.provider_title_custom
 }
@@ -2957,6 +2992,7 @@ private fun providerSubtitleResource(provider: ProviderKind): Int = when (provid
     ProviderKind.DEEPSEEK -> R.string.provider_subtitle_deepseek
     ProviderKind.KIMI, ProviderKind.CUSTOM -> R.string.provider_subtitle_anthropic_compatible
     ProviderKind.OPENCODE_ZEN -> R.string.provider_subtitle_opencode
+    ProviderKind.OPENCODE_GO -> R.string.provider_subtitle_opencode_go
     ProviderKind.NVIDIA_NIM -> R.string.provider_subtitle_nvidia
 }
 
@@ -2973,8 +3009,9 @@ private fun ProviderChoiceRow(
         ProviderKind.DEEPSEEK -> Color(0xFF4D6BFE)
         ProviderKind.KIMI -> Color(0xFF8B7CF6)
         ProviderKind.OPENCODE_ZEN -> Color(0xFF22C55E)
+        ProviderKind.OPENCODE_GO -> Color(0xFF0EA5E9)
         ProviderKind.NVIDIA_NIM -> Color(0xFF76B900)
-        ProviderKind.CUSTOM -> MaterialTheme.colorScheme.primary
+        ProviderKind.CUSTOM -> PocketOrange
     }
     val mark = when (provider) {
         ProviderKind.CLAUDE -> "C"
@@ -2983,6 +3020,7 @@ private fun ProviderChoiceRow(
         ProviderKind.DEEPSEEK -> "DS"
         ProviderKind.KIMI -> "K"
         ProviderKind.OPENCODE_ZEN -> "Z"
+        ProviderKind.OPENCODE_GO -> "GO"
         ProviderKind.NVIDIA_NIM -> "NV"
         ProviderKind.CUSTOM -> "<>"
     }
@@ -3063,6 +3101,8 @@ private fun ProviderCredentialsStep(
     model: String,
     dshApi: String = "anthropic-messages",
     apiKey: String,
+    customHeaders: String,
+    onCustomHeaders: (String) -> Unit,
     onBaseUrl: (String) -> Unit,
     onModel: (String) -> Unit,
     onDshApi: (String) -> Unit = {},
@@ -3199,12 +3239,12 @@ private fun ProviderCredentialsStep(
                                 Box(
                                     Modifier.size(20.dp).border(
                                         if (model == option.id) 2.dp else 1.dp,
-                                        if (model == option.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        if (model == option.id) PocketOrange else MaterialTheme.colorScheme.outline,
                                         CircleShape,
                                     ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (model == option.id) Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                    if (model == option.id) Box(Modifier.size(9.dp).background(PocketOrange, CircleShape))
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -3222,7 +3262,7 @@ private fun ProviderCredentialsStep(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.provider_step_of, 3, 3), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(stringResource(R.string.provider_step_of, 3, 3), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.weight(1f))
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3263,6 +3303,14 @@ private fun ProviderCredentialsStep(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (agentKind == AgentKind.CLAUDE_CODE && provider == ProviderKind.CUSTOM) {
+                        CustomProviderHeadersField(customHeaders) {
+                            onCustomHeaders(it)
+                            status = null
+                            statusDetails = null
+                            models = emptyList()
+                        }
+                    }
                     if (agentKind == AgentKind.DEEPSEEK_HARNESS && provider in DSH_PROTOCOL_PROVIDERS && !provider.fixedProtocol) {
                         DshApiProtocolPicker(selected = dshApi, onSelected = { onDshApi(it); status = null })
                     }
@@ -3383,7 +3431,7 @@ private fun ClaudeSubscriptionCredentialsStep(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.provider_step_of, 3, 3), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(stringResource(R.string.provider_step_of, 3, 3), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.weight(1f))
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3414,7 +3462,7 @@ private fun ClaudeSubscriptionCredentialsStep(
                             "claude setup-token",
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PocketOrange,
                         )
                     }
                     Text(stringResource(R.string.provider_claude_step_two), fontSize = 13.sp)

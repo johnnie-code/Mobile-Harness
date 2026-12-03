@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">Servidores MCP</string>
+    <string name="mcp_none">Ninguno. Añade tus propias herramientas para Claude Code.</string>
+    <string name="mcp_count">%1$d configurados: %2$s</string>
+    <string name="mcp_help">Pega una configuración MCP de Claude Code (el mismo JSON que .mcp.json). Los servidores se ejecutan dentro del entorno Linux privado, así que sus comandos (por ejemplo npx o uvx) deben estar instalados allí. Se aplica a las nuevas tareas de Claude Code.</string>
+    <string name="mcp_invalid_json">No es una configuración MCP válida. Cada servidor necesita un \"command\" o una \"url\".</string>
+    <string name="mcp_saved">Servidores MCP guardados</string>
+    <string name="mcp_clear">Quitar todos</string>
+</resources>

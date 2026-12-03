@@ -30,12 +30,19 @@ import androidx.compose.ui.unit.dp
 import com.jarves.mh.pocketforge.PocketforgeSettings
 import com.jarves.mh.ui.theme.AppThemeMode
 
-val phoneBuiltIns = listOf(
+val phoneBuiltIns = com.jarves.mh.model.originalAgentKinds
+
+/** Preserve the fork plugin/skill manager targets independently of the restored agents hub. */
+internal fun pluginAgentTargets(): List<Pair<String, String>> = listOf(
     com.jarves.mh.model.AgentKind.CLAUDE_CODE,
     com.jarves.mh.model.AgentKind.ANTIGRAVITY,
     com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS,
     com.jarves.mh.model.AgentKind.POCKETFORGE,
-)
+).map { kind -> kind.stableId to when (kind) {
+    com.jarves.mh.model.AgentKind.ANTIGRAVITY -> "Antigravity"
+    com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
+    else -> kind.title
+} } + com.jarves.mh.runtime.PhoneAgents.all.map { it.id to it.name }
 
 data class PhoneAgentRow(
     val id: String, val name: String, val description: String, val state: String,
@@ -55,85 +62,6 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     "kilo" -> "K" to Color(0xFFE5D481)
     "clai" -> "cl" to Color(0xFF80CBB6)
     else -> id.take(2).uppercase() to Color(0xFFA4B4CC)
-}
-
-/** One selection surface. Selection never creates or opens a project. */
-@Composable fun PhoneAgentsScreen(
-    rows: List<PhoneAgentRow>, open: (String)->Unit,
-    onProjects: ()->Unit = {}, setup: @Composable ()->Unit = {},
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val selected=rows.firstOrNull { it.selected }
-    val filtered=rows.filter { it.name.contains(query,true) || it.description.contains(query,true) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().testTag("agents-screen")) {
-        Column(Modifier.padding(horizontal=KageSpace.md,vertical=KageSpace.md),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
-            Text("Agents",style=MaterialTheme.typography.headlineMedium)
-            Text("Choose your agent. Bring your ideas to Chat.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LazyColumn(Modifier.fillMaxSize().testTag("agent-list"),contentPadding=PaddingValues(start=KageSpace.md,end=KageSpace.md,bottom=KageSpace.lg),verticalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
-            if(selected!=null) item(key="selection") {
-                Surface(shape=RoundedCornerShape(KageRadius.card),color=MaterialTheme.colorScheme.primary.copy(alpha=.08f),border=BorderStroke(KageSize.border,MaterialTheme.colorScheme.primary.copy(alpha=.3f))) {
-                    Column(Modifier.padding(KageSpace.sm),verticalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
-                            KageAgentMark(selected.id,36)
-                            Column(Modifier.weight(1f)) {Text(selected.name,style=MaterialTheme.typography.titleMedium);Text("Selected for Chat",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                            TextButton(onClick={if(selected.state=="Ready") onProjects() else open(selected.id)},modifier=Modifier.heightIn(min=KageSize.control)) {Text(if(selected.state=="Ready") "Chat" else "Set up");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
-                        }
-                        setup()
-                    }
-                }
-            }
-            if(rows.isNotEmpty() && rows.none {it.enabled}) item(key="switch-explanation") {
-                Text("An agent operation is active. Stop the current turn or wait for setup before switching agents.",style=MaterialTheme.typography.bodySmall)
-            }
-            item(key="search") {
-                OutlinedTextField(query,{query=it},placeholder={Text("Find an agent")},singleLine=true,
-                    leadingIcon={Icon(Icons.Default.Search,null)},
-                    trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query=""}) {Icon(Icons.Default.Close,"Clear search")}},
-                    shape=RoundedCornerShape(KageRadius.brand),modifier=Modifier.fillMaxWidth())
-            }
-            items(filtered,key={it.id}) { row -> PhoneAgentCard(row) {open(row.id)} }
-            if(filtered.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(KageSpace.lg),horizontalAlignment=Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Search,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp));Text("No matching agents",style=MaterialTheme.typography.titleMedium)
-                TextButton(onClick={query=""}) {Text("Clear search")}
-            } }
-        }
-    }
-}
-
-@Composable private fun PhoneAgentCard(row: PhoneAgentRow,onClick: ()->Unit) {
-    val (mark,accent)=agentMark(row.id)
-    val statusColor=when {
-        row.state=="Ready" -> MaterialTheme.colorScheme.tertiary
-        row.state in setOf("Checking", "Installing", "Running") -> MaterialTheme.colorScheme.primary
-        row.state=="Needs attention" || row.state.startsWith("Needs setup") -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(onClick=onClick,enabled=row.enabled,modifier=Modifier.fillMaxWidth().testTag("agent:${row.id}"),
-        shape=RoundedCornerShape(KageRadius.card),color=if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.06f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        border=BorderStroke(KageSize.border,if(row.selected) MaterialTheme.colorScheme.primary.copy(alpha=.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))) {
-        Row(Modifier.padding(start=KageSpace.md,end=KageSpace.sm,top=KageSpace.md,bottom=KageSpace.md).heightIn(min=KageSize.row),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
-            Surface(shape=RoundedCornerShape(KageRadius.brand),color=accent.copy(alpha=.12f),border=BorderStroke(KageSize.border,accent.copy(alpha=.25f))) {
-                Box(Modifier.size(KageSize.mark),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,style=if(mark.length==1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)}
-            }
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
-                Text(row.name,style=MaterialTheme.typography.titleMedium,)
-                Text(row.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,)
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Surface(color=statusColor.copy(alpha=.1f),shape=RoundedCornerShape(KageRadius.badge)) {
-                        Row(Modifier.padding(horizontal=KageRadius.badge,vertical=KageSize.badgeInset),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.xxs)) {
-                            Box(Modifier.size(KageSize.dot).background(statusColor,CircleShape))
-                            Text(row.state,color=statusColor,style=MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    Text(if(row.selected) "Selected" else "Set up agent",color=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelSmall)
-                }
-            }
-            Icon(if(row.selected) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
-                if(row.selected) "Selected agent" else "Set up ${row.name}",tint=if(row.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(KageSize.icon))
-        }
-    }
 }
 
 @Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel, includeCredentials: Boolean = true) {
@@ -177,8 +105,8 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         when(page) {
             "phone" -> PhoneControlScreen {page=""}
             "instructions" -> OwnerInstructionsScreen {page=""}
-            "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
-            "plugins" -> PluginsScreen(nav.agentId,model.agentRows(state).map {it.id to it.name}) {page=""}
+            "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,pluginAgentTargets()) {page=""}
+            "plugins" -> PluginsScreen(nav.agentId,pluginAgentTargets()) {page=""}
             else -> RestoredSettings(state,model) {page=""}
         }
         return
@@ -209,10 +137,8 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
         } }
-        item { SettingsSection("Agents & models", "Accounts, live model catalogs and connection tests") {
-            model.agentRows(state).forEach { agent ->
-                KageListItem(agent.name,agent.state,onClick={model.showAgentSetup(agent.id)})
-            }
+        item { SettingsSection("Agents & models", "Coding agents and AI connection") {
+            TextButton(onClick={model.showAgentSetup(state.agentKind.stableId)}) { Text("Open Agents") }
         } }
         item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
             KageListItem("Skills","Browse, import and enable per agent",onClick={page="skills"})
@@ -237,7 +163,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick=back,modifier=Modifier.statusBarsPadding()) {Text("Back to Settings")}
         SettingsScreen(
-            state=state,onOpenAgents=LocalKageNavigation.current.pickAgent,
+            state=state,onOpenAgents={model.showAgentSetup(state.agentKind.stableId)},
             onSaveProvider=model::updateProvider,onDiscoverModels=model::discoverModels,onValidateProvider=model::validateProvider,
             onSetThemeMode=model::setThemeMode,onSetLanguage=model::setLanguage,onPing=model::pingApi,onClearTerminal=model::clearTerminal,
             getSavedApiKey=model::getSavedApiKey,getSavedApiKeys=model::getSavedApiKeys,

@@ -59,7 +59,7 @@ class KageScreensTest {
                 canvas.save();canvas.translate(location[0].toFloat(),location[1].toFloat());root.draw(canvas);canvas.restore()
             }
         }
-        val file=File("../docs/releases/1.0.25/screenshots/$name.png").canonicalFile
+        val file=File("../proof/kage-regression/$name.png").canonicalFile
         file.parentFile.mkdirs();file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
     @Test fun drawerKeepsHistoryProjectsAndCreateChoicesReachable() {
@@ -68,11 +68,11 @@ class KageScreensTest {
     }
     @Test fun emptyChatHasSuggestionsAndAgentChipOpensPicker() {
         render();compose.onNodeWithText("Build something with Claude Code").assertIsDisplayed();shot("02-chat-empty")
-        compose.onNodeWithContentDescription("Switch agent").performClick();compose.onNodeWithText("Choose your agent").assertIsDisplayed();shot("03-agent-picker")
+        compose.onNodeWithContentDescription("Switch agent").performClick();compose.waitForIdle();shot("03-agent-picker");compose.onNodeWithText("Choose coding agent").assertIsDisplayed()
         compose.onAllNodesWithText("Unavailable",substring=true).assertCountEquals(0)
     }
-    @Test fun agentsDestinationHasBubbleAndNoUnsupportedRows() {
-        render(destination="Agents");compose.onNodeWithContentDescription("Chat",useUnmergedTree=true).assertIsDisplayed();shot("04-agents-bubble")
+    @Test fun agentsDestinationUsesOriginalHubAndNoUnsupportedRows() {
+        render(destination="Agents");compose.onNodeWithText("AI Agent",useUnmergedTree=true).assertIsDisplayed();shot("04-original-agents")
         compose.onAllNodesWithText("Unavailable",substring=true).assertCountEquals(0)
         compose.onAllNodesWithText("Mirror",substring=true).assertCountEquals(0)
     }

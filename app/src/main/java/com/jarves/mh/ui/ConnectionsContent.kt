@@ -186,8 +186,8 @@ import java.io.File
         AlertDialog(onDismissRequest={editing=null}, title={Text("Configure ${initial.kind}")}, text={Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(name,{name=it},label={Text("Name")})
             OutlinedTextField(endpoint,{endpoint=it},label={Text("HTTPS endpoint (loopback HTTP allowed)")})
-            if(initial.kind in setOf("openai","anthropic","agent")) SetupModelChoice(model,true,true,{model=it},discover={
-                com.jarves.mh.network.ProviderApiClient(context).discoverModels(endpoint,
+            if(initial.kind in setOf("openai","anthropic","agent")) ConnectionModelChoice(model,true,true,{model=it},discover={
+                com.jarves.mh.network.ConnectionProviderApiClient(context).discoverModels(endpoint,
                     secret.ifBlank {vault.get(initial.credentialId).orEmpty()},
                     if(initial.kind=="anthropic") com.jarves.mh.model.ProviderProtocol.ANTHROPIC else com.jarves.mh.model.ProviderProtocol.OPENAI_CHAT)
             }) else OutlinedTextField(model,{model=it},label={Text("Resource ID")})

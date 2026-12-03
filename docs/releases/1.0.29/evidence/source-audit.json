@@ -1,0 +1,15 @@
+{
+  "baseline": "60e1172082f43f1e38fdf57da5a0b1502df041dc",
+  "fork_start": "f3976ee16e6f74e967f21c3bb419f03c52211cad",
+  "connections_client_identical_except_name": true,
+  "retired_tests": {
+    "app/src/test/java/com/jarves/mh/model/AgentSetupTest.kt": 12,
+    "app/src/test/java/com/jarves/mh/network/SetupCatalogTest.kt": 3,
+    "app/src/test/java/com/jarves/mh/ui/AgentSetupScreenTest.kt": 7,
+    "app/src/test/java/com/jarves/mh/ui/AgentSetupToolsTest.kt": 15,
+    "app/src/test/java/com/jarves/mh/ui/MimoAgentSurfaceTest.kt": 3,
+    "app/src/test/java/com/jarves/mh/ui/PhoneAgentsTest.kt": 2,
+    "app/src/test/java/com/jarves/mh/runtime/AgentSetupProbeTest.kt assertions_removed": 2,
+    "AntigravityOAuthStateTest obsolete fork-only strict URL assertions": true
+  }
+}

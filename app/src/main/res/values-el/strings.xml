@@ -193,7 +193,7 @@
     <string name="theme_toggle">Εναλλαγή θέματος</string>
     <string name="provider_setup_settings_title">Πάροχος AI &amp; ρυθμίσεις</string>
     <string name="provider_device_title">Το τηλέφωνό σας είναι ο χώρος εργασίας</string>
-    <string name="provider_device_desc">Το kage ελέγχει τη συμβατότητα πριν από τη λήψη του ιδιωτικού περιβάλλοντος Linux.</string>
+    <string name="provider_device_desc">Το Mobile Harness ελέγχει τη συμβατότητα πριν από τη λήψη του ιδιωτικού περιβάλλοντος Linux.</string>
     <string name="provider_memory">Μνήμη</string>
     <string name="provider_memory_mode">%1$s GB διαθέσιμα · %2$s</string>
     <string name="provider_full_mode">Πλήρης λειτουργία</string>
@@ -204,7 +204,7 @@
     <string name="provider_step_of">ΒΗΜΑ %1$d ΑΠΟ %2$d</string>
     <string name="provider_secure_setup">Ασφαλής ρύθμιση</string>
     <string name="provider_connect_ai">Συνδέστε το AI σας</string>
-    <string name="provider_connect_ai_desc">Επιλέξτε πώς θα αποκτά πρόσβαση το kage στο μοντέλο προγραμματισμού σας.</string>
+    <string name="provider_connect_ai_desc">Επιλέξτε πώς θα αποκτά πρόσβαση το Mobile Harness στο μοντέλο προγραμματισμού σας.</string>
     <string name="provider_keys_secure">Τα κλειδιά API κρυπτογραφούνται στον ασφαλή χώρο αποθήκευσης του Android.</string>
     <string name="provider_continue">Συνέχεια</string>
     <string name="provider_use_another_agent">Χρήση άλλου coding agent</string>
@@ -236,7 +236,7 @@
     <string name="provider_free"> ΔΩΡΕΑΝ</string>
     <string name="provider_encrypted_locally">Κρυπτογραφημένο τοπικά</string>
     <string name="provider_endpoint_deepseek">Το DeepSeek Harness θα συνδεθεί μέσω αυτού του endpoint API.</string>
-    <string name="provider_endpoint_translate">Το kage θα μετατρέπει τα αιτήματα του Claude Code για αυτόν τον πάροχο.</string>
+    <string name="provider_endpoint_translate">Το Mobile Harness θα μετατρέπει τα αιτήματα του Claude Code για αυτόν τον πάροχο.</string>
     <string name="provider_endpoint_claude">Το Claude Code θα συνδεθεί μέσω αυτού του endpoint API.</string>
     <string name="provider_fixed_by">Ορίζεται από %1$s</string>
     <string name="provider_saved_key_placeholder">Αποθηκεύτηκε με ασφάλεια — αφήστε κενό για διατήρηση</string>
@@ -479,4 +479,6 @@
     <string name="diagnostics_inactive_stopped">Οι ανενεργές διεργασίες διακόπηκαν</string>
     <string name="diagnostics_cache_busy">Περιμένετε να ολοκληρωθούν οι ενεργές εργασίες πριν από την εκκαθάριση της εξόδου</string>
     <string name="diagnostics_cache_cleared">Η προσωρινή έξοδος περιβάλλοντος εκκαθαρίστηκε</string>
+    <string name="provider_title_opencode_go">OpenCode Go</string>
+    <string name="provider_subtitle_opencode_go">Μοντέλα μέσω της συνδρομής OpenCode Go</string>
 </resources>

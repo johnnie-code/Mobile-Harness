@@ -12,7 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.jarves.mh.runtime.*
 import kotlinx.coroutines.launch
 
-@Composable internal fun ParallelTaskBoard(state: AppUiState, model: MainViewModel, onDismiss: ()->Unit, onAgents: ()->Unit, onReport: ()->Unit, onTerminal: ()->Unit) {
+@Composable internal fun ParallelTaskBoard(state: AppUiState, model: MainViewModel, onDismiss: ()->Unit, onReport: ()->Unit, onTerminal: ()->Unit) {
     val context=LocalContext.current
     val controller=remember {ParallelRunController.get(context)}
     val run by controller.state.collectAsState()
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
     KageSheet(onDismiss=onDismiss) {
         ParallelBoardContent(run,review,state.activeProject?.name.orEmpty(),
             canStart=state.activeProject!=null && !state.isRunning && !state.repositoryContext.busy,
-            onStart={error=model.startParallelRun(it).orEmpty()},onAgents=onAgents,
+            onStart={error=model.startParallelRun(it).orEmpty()},
             onStop=model::stopParallelTask,
             onAnswer=model::answerParallelPermission,
             onReview={task,action -> error=model.reviewParallelTask(task,action).orEmpty()},
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ParallelBoardContent(
     run: ParallelRunSnapshot,review: ParallelReviewState,projectName: String,canStart: Boolean,
-    onStart: (List<String>)->Unit,onAgents: ()->Unit,onStop: (String?)->Unit,
+    onStart: (List<String>)->Unit,onStop: (String?)->Unit,
     onAnswer: (String,String,String,Boolean)->Unit,onReview: (String,ParallelReviewAction)->Unit,
     onReport: ()->Unit,onSource: ()->Unit,onTerminal: ()->Unit,onTaskTerminal: (String)->Unit,onRecover: ()->Unit={},error: String="",
 ) {
@@ -124,8 +124,8 @@ import kotlinx.coroutines.launch
         }
     } else if(!run.active)KageEmptyState("Separate tasks, shared goal","Add two or three independent tasks below. Every task starts from the same clean Git revision.")
     if(!run.active)SettingsSection("Start in ${projectName.ifBlank {"a project"}}","Uses MiMo Code’s selected model and your provider account. Concurrent tasks consume that account’s resources. Git commits use the repository’s configured identity.") {
-        Text("Install or sign in through the existing agent row. Save and commit source changes before starting. Retained worktrees are not deleted.",style=MaterialTheme.typography.bodySmall)
-        TextButton(onClick=onAgents,modifier=Modifier.heightIn(min=KageSize.control)) {Text("Open MiMo Code in Agents")}
+        Text("Save and commit source changes before starting. Retained worktrees are not deleted.",style=MaterialTheme.typography.bodySmall)
+        Text("First-time parallel-task setup is unavailable in this version. Previously configured runs can still be used.",style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(first,{first=it},label={Text("Task 1")},modifier=Modifier.fillMaxWidth(),isError=first.length>32_000)
         OutlinedTextField(second,{second=it},label={Text("Task 2")},modifier=Modifier.fillMaxWidth(),isError=second.length>32_000)
         if(thirdEnabled)OutlinedTextField(third,{third=it},label={Text("Task 3")},modifier=Modifier.fillMaxWidth(),isError=third.length>32_000)

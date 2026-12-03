@@ -74,8 +74,31 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getString("agent_antigravity_effort", "high") ?: "high"
         set(value) { preferences.edit().putString("agent_antigravity_effort", value).apply() }
 
+    /** Legacy original MCP registry; migrated to the encrypted managed store on access. */
+    var mcpServersJson: String
+        get() = preferences.getString("agent_mcp_servers_json", "").orEmpty()
+        set(value) { preferences.edit().putString("agent_mcp_servers_json", value).apply() }
+
     fun saveAntigravitySetup(model: String, effort: String) {
         check(preferences.edit().putString("agent_antigravity_model",model).putString("agent_antigravity_effort",effort).commit()) {"Could not save Antigravity configuration"}
+    }
+
+    /** Models the signed-in account offered on the last `agy models` run, in agy's order. */
+    var antigravityModels: List<String>
+        get() = preferences.getString("agent_antigravity_models", "").orEmpty()
+            .split('\n').map(String::trim).filter(String::isNotEmpty)
+        set(value) { preferences.edit().putString("agent_antigravity_models", value.joinToString("\n")).apply() }
+
+    var antigravityModelsRefreshedMillis: Long
+        get() = preferences.getLong("agent_antigravity_models_refreshed", 0L)
+        set(value) { preferences.edit().putLong("agent_antigravity_models_refreshed", value).apply() }
+
+    fun clearAntigravityModelCache() {
+        preferences.edit()
+            .remove("agent_antigravity_model")
+            .remove("agent_antigravity_models")
+            .remove("agent_antigravity_models_refreshed")
+            .apply()
     }
 
     var antigravitySignedIn: Boolean
@@ -250,6 +273,23 @@ class AppPreferences(private val context: Context) {
         if(confirmed) check(editor.commit()) {"Could not persist provider"} else editor.apply()
     }
 
+    fun saveClaudeCustomHeaders(vault: ApiKeyVault, profile: ProviderProfile) {
+        if (profile.customHeaders.isBlank()) {
+            vault.remove(CLAUDE_CUSTOM_HEADERS_ID)
+        } else {
+            val value = "${profile.resolvedBaseUrl.trim().trimEnd('/')}\n${profile.customHeaders}"
+            vault.put(CLAUDE_CUSTOM_HEADERS_ID, java.util.Base64.getUrlEncoder().encodeToString(value.toByteArray()))
+        }
+    }
+
+    private fun loadClaudeCustomHeaders(vault: ApiKeyVault, baseUrl: String): String {
+        val encoded = vault.get(CLAUDE_CUSTOM_HEADERS_ID) ?: return ""
+        val decoded = runCatching { java.util.Base64.getUrlDecoder().decode(encoded).decodeToString() }
+            .getOrDefault("")
+        val prefix = "${baseUrl.trim().trimEnd('/')}\n"
+        return if (decoded.startsWith(prefix)) decoded.removePrefix(prefix) else ""
+    }
+
     fun loadProvider(vault: ApiKeyVault, agent: AgentKind? = null): ProviderProfile {
         val prefix = agent?.let(::providerPrefix)
         val hasAgentProfile = prefix != null && preferences.contains("${prefix}kind")
@@ -296,12 +336,18 @@ class AppPreferences(private val context: Context) {
         } else {
             savedModel
         }
+        val baseUrl = if (useStoredValues) {
+            preferences.getString("${sourcePrefix}base_url", kind.defaultBaseUrl) ?: kind.defaultBaseUrl
+        } else {
+            kind.defaultBaseUrl
+        }
         return ProviderProfile(
             kind = kind,
-            baseUrl = if (useStoredValues) {
-                preferences.getString("${sourcePrefix}base_url", kind.defaultBaseUrl) ?: kind.defaultBaseUrl
+            baseUrl = baseUrl,
+            customHeaders = if (agent == AgentKind.CLAUDE_CODE && kind == ProviderKind.CUSTOM) {
+                loadClaudeCustomHeaders(vault, baseUrl)
             } else {
-                kind.defaultBaseUrl
+                ""
             },
             model = model,
             hasSecret = vault.contains(kind.name),
@@ -562,6 +608,7 @@ class AppPreferences(private val context: Context) {
     }
 
     companion object {
+        private const val CLAUDE_CUSTOM_HEADERS_ID = "claude_custom_provider_headers"
         /** Install and update state that describes this phone, not the user's work. */
         val DEVICE_ONLY_KEYS = setOf(
             "runtime_setup_complete",

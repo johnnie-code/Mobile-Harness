@@ -193,7 +193,7 @@
     <string name="theme_toggle">Toggle theme</string>
     <string name="provider_setup_settings_title">AI Provider &amp; Settings</string>
     <string name="provider_device_title">Your phone is the workspace</string>
-    <string name="provider_device_desc">kage checks compatibility before downloading the private Linux runtime.</string>
+    <string name="provider_device_desc">Mobile Harness checks compatibility before downloading the private Linux runtime.</string>
     <string name="provider_memory">Memory</string>
     <string name="provider_memory_mode">%1$s GB usable · %2$s</string>
     <string name="provider_full_mode">Full mode</string>
@@ -204,7 +204,7 @@
     <string name="provider_step_of">STEP %1$d OF %2$d</string>
     <string name="provider_secure_setup">Secure setup</string>
     <string name="provider_connect_ai">Connect your AI</string>
-    <string name="provider_connect_ai_desc">Choose how kage should access your coding model.</string>
+    <string name="provider_connect_ai_desc">Choose how Mobile Harness should access your coding model.</string>
     <string name="provider_keys_secure">API keys are encrypted in Android secure storage.</string>
     <string name="provider_continue">Continue</string>
     <string name="provider_use_another_agent">Use another coding agent</string>
@@ -236,7 +236,7 @@
     <string name="provider_free"> FREE</string>
     <string name="provider_encrypted_locally">Encrypted locally</string>
     <string name="provider_endpoint_deepseek">DeepSeek Harness will connect through this API endpoint.</string>
-    <string name="provider_endpoint_translate">kage will translate Claude Code requests for this provider.</string>
+    <string name="provider_endpoint_translate">Mobile Harness will translate Claude Code requests for this provider.</string>
     <string name="provider_endpoint_claude">Claude Code will connect through this API endpoint.</string>
     <string name="provider_fixed_by">Fixed by %1$s</string>
     <string name="provider_saved_key_placeholder">Saved securely — leave blank to keep it</string>
@@ -392,4 +392,6 @@
     <string name="nav_cloud_pc">Cloud PC</string>
     <string name="phone_control_service_label">kage Phone control</string>
     <string name="phone_control_accessibility_description">Allows agents you approve in kage to inspect the foreground app, tap the display, and capture screenshots. Enable only if you want agents to control this phone. Each action also requires kage consent; secure windows remain protected by Android.</string>
+    <string name="provider_title_opencode_go">OpenCode Go</string>
+    <string name="provider_subtitle_opencode_go">Models through the OpenCode Go subscription</string>
 </resources>

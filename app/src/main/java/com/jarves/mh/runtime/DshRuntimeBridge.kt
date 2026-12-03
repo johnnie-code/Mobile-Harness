@@ -87,6 +87,7 @@ class DshRuntimeBridge(
             return@withContext sessionId
         }
 
+        var skillSession: AgentSkillSession? = null
         var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         var openRouterGateway: OpenRouterRoutingGateway? = null
         runCatching {
@@ -114,11 +115,11 @@ class DshRuntimeBridge(
             openRouterGateway = if (
                 provider.kind == ProviderKind.LLM_ROUTER && provider.openRouterProviders.isNotEmpty()
             ) OpenRouterRoutingGateway(provider, secret).start() else null
-            val route = if (openRouterGateway != null && baseRoute.custom != null) {
+            val route = withOpenCodeGoSession(if (openRouterGateway != null && baseRoute.custom != null) {
                 baseRoute.copy(custom = baseRoute.custom.copy(baseUrl = openRouterGateway!!.url))
             } else {
                 baseRoute
-            }
+            }, provider, projectId)
             com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"deepseek",installed.rootfs)
             writeDshSettings(installed.rootfs, route, provider)
             val environment = linkedMapOf(
@@ -134,8 +135,9 @@ class DshRuntimeBridge(
             if (route.keyEnv != FALLBACK_KEY_ENV) environment.remove(FALLBACK_KEY_ENV)
 
             val guestWorkspacePath = "/workspace/$projectSlug"
+            skillSession = AgentSkillSession.prepare(context, installed, com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)
             val contextPrompt = com.jarves.mh.capabilities.AgentToolAccess.prompt(context,"deepseek") + buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
-            val command = listOf("/usr/local/bin/dsh", "--profile", "sdk")
+            val command = listOf("/usr/local/bin/dsh", "--profile", "sdk") + skillSession?.arguments.orEmpty()
             Log.d("DshBridge", "Route: ${route.name}, Model: ${provider.model}")
             val process = installer.process(
                 installed.proot,
@@ -144,6 +146,7 @@ class DshRuntimeBridge(
                 environment,
                 command,
                 guestWorkspacePath = guestWorkspacePath,
+                extraBinds = skillSession?.binds.orEmpty(),
                 // dsh's editor saves through an atomic temp-file rename. PRoot's
                 // hard-link emulation turns that rename into a dangling `.l2s`
                 // symlink after the temp file is removed, losing the real file.
@@ -200,6 +203,7 @@ class DshRuntimeBridge(
             }
         }
         openRouterGateway?.close()
+        skillSession?.close()
         toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
         workerControl.clear(sessionId)
         activeProcess = null
@@ -495,6 +499,12 @@ class DshRuntimeBridge(
                 appendLine("      apiKeyEnv: ${route.keyEnv}")
                 appendLine("      api: ${route.custom.api}")
                 appendLine("      baseURL: ${yamlQuote(route.custom.baseUrl)}")
+                if (route.headers.isNotEmpty()) {
+                    appendLine("      headers:")
+                    route.headers.toSortedMap().forEach { (name, value) ->
+                        appendLine("        $name: ${yamlQuote(value)}")
+                    }
+                }
                 appendLine("      models:")
                 appendLine("        - id: ${yamlQuote(provider.model.ifBlank { route.defaultModel })}")
             }
@@ -734,9 +744,32 @@ internal data class DshRoute(
     val keyEnv: String,
     val defaultModel: String,
     val custom: DshCustomRoute? = null,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 internal data class DshCustomRoute(val api: String, val baseUrl: String)
+
+/** `ses_` + alphanumerics, as OpenCode Go expects. */
+internal fun openCodeGoSessionId(sessionId: String): String =
+    "ses_" + sessionId.filter(Char::isLetterOrDigit)
+
+/**
+ * Adds the OpenCode Go session header when this route reaches Go, either through the
+ * dedicated kind or through a Custom profile pointed at the same fixed endpoint.
+ * The id must stay stable across turns so Go can keep routing and prompt caching warm.
+ */
+internal fun withOpenCodeGoSession(
+    route: DshRoute,
+    provider: ProviderProfile,
+    conversationId: String,
+): DshRoute {
+    val reachesGo = provider.kind == ProviderKind.OPENCODE_GO ||
+        com.jarves.mh.network.isOpenCodeGoEndpoint(route.custom?.baseUrl.orEmpty())
+    if (!reachesGo) return route
+    return route.copy(
+        headers = route.headers + ("x-opencode-session" to openCodeGoSessionId(conversationId)),
+    )
+}
 
 internal object DshRouteMapper {
     fun forProfile(profile: ProviderProfile): DshRoute {
@@ -770,6 +803,12 @@ internal object DshRouteMapper {
                 keyEnv = DshRuntimeBridge.FALLBACK_KEY_ENV,
                 defaultModel = model,
                 custom = DshCustomRoute("openai-responses", profile.resolvedBaseUrl),
+            )
+            ProviderKind.OPENCODE_GO -> DshRoute(
+                name = "opencode-go",
+                keyEnv = DshRuntimeBridge.FALLBACK_KEY_ENV,
+                defaultModel = model,
+                custom = DshCustomRoute("anthropic-messages", profile.resolvedBaseUrl),
             )
             ProviderKind.NVIDIA_NIM -> DshRoute(
                 name = "nvidia-nim",

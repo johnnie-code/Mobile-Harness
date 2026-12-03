@@ -369,33 +369,7 @@ fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProje
             onToggleTheme = viewModel::toggleTheme,
             onRetry = viewModel::retryStartup,
         )
-        state.startupStage == StartupStage.MODEL_SETUP && state.agentKind == AgentKind.ANTIGRAVITY ->
-            AntigravityOnboardingScreen(
-                state = state,
-                currentLanguageCode = state.languageCode,
-                onSetLanguage = viewModel::setLanguage,
-                onStartLogin = viewModel::startAntigravityLogin,
-                onSubmitCode = viewModel::submitAntigravityCode,
-                onContinue = viewModel::finishAntigravityOnboarding,
-                onSkip = viewModel::skipOnboarding,
-                onSelectAgent = viewModel::chooseOnboardingAgent,
-                onToggleTheme = viewModel::toggleTheme,
-            )
-        state.startupStage == StartupStage.MODEL_SETUP -> ProviderSetupScreen(
-            initial = state.provider,
-            onboarding = true,
-            agentKind = state.agentKind,
-            initialStep = 1,
-            currentLanguageCode = state.languageCode,
-            onSetLanguage = viewModel::setLanguage,
-            onSave = viewModel::finishOnboarding,
-            onSkip = viewModel::skipOnboarding,
-            onDiscover = viewModel::discoverModels,
-            onValidate = viewModel::validateProvider,
-            onSelectAgent = viewModel::chooseOnboardingAgent,
-            onToggleTheme = viewModel::toggleTheme,
-            themeMode = state.themeMode,
-        )
+        state.startupStage == StartupStage.MODEL_SETUP -> AgentSetupRoute(state.agentKind.stableId, state, viewModel)
         state.startupStage == StartupStage.READY && !state.backgroundSetupComplete ->
             BackgroundTaskSetupScreen(
                 currentLanguageCode = state.languageCode,

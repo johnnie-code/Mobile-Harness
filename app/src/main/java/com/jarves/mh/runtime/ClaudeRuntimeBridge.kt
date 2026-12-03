@@ -303,9 +303,9 @@ class ClaudeRuntimeBridge(
      * authenticate. Used by Test connection for Claude subscriptions, which have no HTTP endpoint
      * the app could ping directly. Returns the reply, or throws with Claude Code's error text.
      */
-    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L): String = withContext(Dispatchers.IO) {
+    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L, authToken: String? = null): String = withContext(Dispatchers.IO) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        val secret = secretFor(provider).orEmpty()
+        val secret = authToken ?: secretFor(provider).orEmpty()
         check(secret.isNotBlank()) { "No Claude subscription token is saved." }
         val installed = installer.installedRuntime()
         val probeDir = File(context.cacheDir, "claude-hello").apply { mkdirs() }

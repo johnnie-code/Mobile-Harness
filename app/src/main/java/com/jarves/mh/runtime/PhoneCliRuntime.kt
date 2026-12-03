@@ -110,6 +110,29 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             File(rt.rootfs,"opt/mh-agents/${cli.id}/.ready").writeText(cli.npm)
         } finally { if(p.isAlive) p.destroyForcibly() }
     }
+    /** An explicit, isolated one-turn probe; does not touch chat history or project files. */
+    suspend fun testConnection(key: String, model: String): String = withContext(Dispatchers.IO) {
+        check(installed()) { "Install ${cli.name} first, then retry Test connection." }
+        check(!cli.requiresKey || key.isNotBlank()) { "Enter ${cli.loginLabel} first." }
+        preparePhoneCliDefaults(cli, guest.rootfs)
+        val workspace = File(context.cacheDir, "probe-${cli.id}").apply { mkdirs() }
+        val output = File.createTempFile("probe-${cli.id}-", ".log", context.cacheDir)
+        val marker="MH_OK_" + UUID.randomUUID().toString().replace("-", "")
+        val p = guest.launch(workspace, "/workspace/connection-test", cli.environment(key),
+            cli.command("Reply with exactly $marker. Do not call tools or change files.", model), output)
+        try {
+            p.outputStream.close()
+            withTimeout(90_000) { while (p.isAlive) delay(100) }
+            val raw = output.readTailText(8000).let { if (key.isBlank()) it else it.replace(key, "[redacted]") }
+            val decoder = PhoneCliOutputDecoder(cli.id, "probe")
+            val events = decoder.feed(raw, final = true)
+            check(p.waitFor() == 0 && decoder.failure == null) { decoder.failure ?: raw.takeLast(1500).ifBlank { "CLI exited with code ${p.exitValue()}" } }
+            check(events.any { it is RuntimeEvent.AssistantSnapshot || it is RuntimeEvent.AssistantDelta }) { "CLI exited without an assistant reply. ${raw.takeLast(1000)}" }
+            check(raw.contains(marker)) { "CLI did not return the requested test reply. ${raw.takeLast(1000)}" }
+            "${cli.name} replied using the configured account and model."
+        } finally { if (p.isAlive) p.destroyForcibly(); output.delete(); workspace.deleteRecursively() }
+    }
+
     override suspend fun startSession(projectId: String, projectSlug: String, projectKind: ProjectKind, prompt: String, conversationHistory: List<ChatMessage>, provider: ProviderProfile): String=withContext(Dispatchers.IO) {
         val id=UUID.randomUUID().toString(); stopped=false
         bus.emit(RuntimeEvent.SessionStarted(id))

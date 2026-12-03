@@ -203,7 +203,7 @@ class AntigravityRuntimeBridge(
      * reply text. No foreground service, no checkpoints, no saved conversation.
      * The timeout is intentionally internal — callers only see success/failure.
      */
-    suspend fun hello(timeoutMillis: Long = HELLO_TIMEOUT_MILLIS): String = withContext(Dispatchers.IO) {
+    suspend fun hello(timeoutMillis: Long = HELLO_TIMEOUT_MILLIS, selectedModel: String = model(), selectedEffort: String = effort()): String = withContext(Dispatchers.IO) {
         if (!installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) {
             throw IllegalStateException("Antigravity CLI is not installed.")
         }
@@ -218,7 +218,7 @@ class AntigravityRuntimeBridge(
                     addAll(listOf("--output-format", "stream-json"))
                     addAll(listOf("--print-timeout", "2m"))
                     add("--dangerously-skip-permissions")
-                    addAntigravitySelection(model(), effort())
+                    addAntigravitySelection(selectedModel, selectedEffort)
                     add("--new-project")
                 }
                 val outputFile = File(context.cacheDir, "agy-hello-${System.nanoTime()}.log")

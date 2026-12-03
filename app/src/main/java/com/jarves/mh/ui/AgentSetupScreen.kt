@@ -2,6 +2,8 @@ package com.jarves.mh.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +14,11 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import com.jarves.mh.network.ConnectionValidation
+import com.jarves.mh.runtime.AntigravityAuthStatus
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -22,6 +29,16 @@ import kotlinx.coroutines.launch
 fun AgentSetupRoute(id: String, state: AppUiState, model: MainViewModel) {
     
     val scope=rememberCoroutineScope()
+    val context=LocalContext.current
+    var testing by remember(id) { mutableStateOf(false) }
+    var testResult by remember(id) { mutableStateOf<String?>(null) }
+    var pendingGoogleLogin by remember(id) { mutableStateOf(false) }
+    val installed=state.installedAgentVersions.containsKey(AgentKind.ANTIGRAVITY)
+    LaunchedEffect(pendingGoogleLogin, installed, state.agentInstalling, state.phoneInstalling, state.phoneSetupFailed) {
+        if(pendingGoogleLogin && installed && state.agentInstalling==null && !state.phoneInstalling) {
+            pendingGoogleLogin=false; model.startAntigravityLogin()
+        }
+    }
     var saving by remember(id) {mutableStateOf(false)}
     var saved by remember(id) {mutableStateOf(false)}
     var error by remember(id) {mutableStateOf<String?>(null)}
@@ -34,7 +51,7 @@ fun AgentSetupRoute(id: String, state: AppUiState, model: MainViewModel) {
     BackHandler {if(!saving) model.dismissAgentSetup()}
     AgentSetupForm(schema,values,saving,saved,error,
         onChange={key,value ->
-            saved=false;error=null
+            saved=false;error=null;testResult=null
             values=if(key=="provider") {
                 val provider=ProviderKind.valueOf(value)
                 values + mapOf("provider" to value,"url" to provider.defaultBaseUrl,"model" to provider.defaultModel,
@@ -45,24 +62,53 @@ fun AgentSetupRoute(id: String, state: AppUiState, model: MainViewModel) {
         onSave={scope.launch {
             saving=true;error=null
             try {model.saveAgentSetup(id,values);saved=true}
-            catch(e: Exception) {error="Couldn’t save setup. Your entries are kept here. Check device storage and try again."}
+            catch(e: kotlinx.coroutines.CancellationException) {throw e}
+            catch(e: Exception) {error="Couldn’t save setup. " + e.message.orEmpty().let {if(values["secret"].isNullOrBlank()) it else it.replace(values.getValue("secret"), "[redacted]")}.take(240)}
             finally {saving=false}
         }},
-        access={
-            if(id==AgentKind.ANTIGRAVITY.stableId && values["account"]!="Connected") {
-                val installed=state.installedAgentVersions.containsKey(AgentKind.ANTIGRAVITY)
-                state.antigravityAuth.message?.let {Text(it,style=MaterialTheme.typography.bodyMedium)}
-                TextButton(onClick={model.openAgent(id);if(installed) model.startAntigravityLogin()},enabled=!state.phoneInstalling,modifier=Modifier.heightIn(min=48.dp)) {Text(if(installed) "Connect Google account" else "Prepare Google sign-in")}
+        fieldContent={field ->
+            when(field.id) {
+                "account" -> {GoogleAccountSetup(state.antigravityAuth,installed,state.agentInstalling!=null || state.phoneInstalling,
+                    start={if(installed) model.startAntigravityLogin() else {pendingGoogleLogin=true;model.openAgent(id)}},
+                    submit=model::submitSetupAntigravityCode,cancel={pendingGoogleLogin=false;model.cancelAntigravityLogin()},logout=model::logoutAntigravity);true}
+                "model" -> {SetupModelChoice(values["model"].orEmpty(),field.required,!saving && !testing,
+                    change={values=values+("model" to it);saved=false;testResult=null},
+                    discover={model.discoverSetupModels(id,values)});true}
+                else -> false
             }
-            if((state.guestAgentId ?: state.agentKind.stableId)==id) AgentSessionAccess(state,model,includeCredentials=id==AgentKind.ANTIGRAVITY.stableId)
+        },
+        access={
+            val selected=(state.guestAgentId ?: state.agentKind.stableId)==id
+            Text("Runtime & connection",style=MaterialTheme.typography.titleMedium)
+            Text(if(id=="free-code") "No key required. The CLI still needs installation and network access." else "Installation and a real model reply are checked separately from saving your configuration.",style=MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick={model.openAgent(id)},enabled=!state.phoneInstalling && state.agentInstalling==null && !testing,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("Prepare runtime / retry installation")}
+            if(selected) AgentSessionAccess(state,model,includeCredentials=false)
+            Text("Test sends a small request using the entries above; provider usage charges may apply. It does not save your entries.",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick={scope.launch {
+                testing=true;testResult=null
+                try {
+                    testResult=when(val result=model.testAgentSetup(id,values)) {
+                        is ConnectionValidation.Success -> result.message
+                        is ConnectionValidation.Failure -> listOfNotNull(result.message,result.providerMessage).joinToString("\n")
+                    }
+                } finally {testing=false}
+            }},enabled=!testing && !saving && schema.errors(values).isEmpty(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                Text(if(testing) "Testing connection…" else "Test connection")
+            }
+            if(testing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            testResult?.let {SetupDiagnostics("$id · " + values["model"].orEmpty() + "\n" + it)}
+            if(saved) TextButton(onClick={model.dismissAgentSetup()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("Continue to workspace")}
         })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentSetupForm(schema: AgentSetupSchema, values: Map<String,String>, saving: Boolean=false, saved: Boolean=false, error: String?=null,
-    onChange: (String,String)->Unit, onBack: ()->Unit, onSave: ()->Unit, access: @Composable ()->Unit={}) {
+    onChange: (String,String)->Unit, onBack: ()->Unit, onSave: ()->Unit, access: @Composable ()->Unit={}, fieldContent: @Composable (SetupField)->Boolean={false}) {
     val errors=schema.errors(values)
+    val formScope=rememberCoroutineScope()
+    val targets=remember(schema.fields) {schema.fields.associate {it.id to BringIntoViewRequester()}}
+    var showAdvanced by remember {mutableStateOf(false)}
     Scaffold(modifier=Modifier.fillMaxSize().imePadding(),topBar={
         TopAppBar(title={Text("Agent setup")},navigationIcon={IconButton(onClick=onBack,enabled=!saving) {Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back to agents")}})
     },bottomBar={
@@ -88,12 +134,24 @@ internal fun AgentSetupForm(schema: AgentSetupSchema, values: Map<String,String>
             Surface(shape=MaterialTheme.shapes.medium,color=if(errors.isEmpty()) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(if(errors.isEmpty()) if(schema.fields.isEmpty()) "Ready" else "Configuration complete" else "Needs setup · ${errors.size} ${if(errors.size==1) "item" else "items"}",style=MaterialTheme.typography.titleMedium)
-                    Text(if(errors.isEmpty()) "Save to select this agent and check its runtime." else schema.fields.filter {it.id in errors}.joinToString("\n") {errors.getValue(it.id)},style=MaterialTheme.typography.bodyMedium)
+                    if(errors.isEmpty()) Text("Save to select this agent and check its runtime.",style=MaterialTheme.typography.bodyMedium)
+                    else schema.fields.filter {it.id in errors}.forEach { field ->
+                        TextButton(onClick={showAdvanced=true;formScope.launch { kotlinx.coroutines.delay(100);targets[field.id]?.bringIntoView() }},modifier=Modifier.heightIn(min=48.dp)) {Text(errors.getValue(field.id))}
+                    }
                 }
             }
+            Text(agentSetupInstructions(schema.id),style=MaterialTheme.typography.bodyMedium)
             schema.fields.groupBy {it.section}.forEach { (section,fields) ->
-                Text(section,style=MaterialTheme.typography.titleMedium)
-                fields.forEach { field -> SetupFieldInput(field,values[field.id].orEmpty(),errors[field.id],!saving,field.id==schema.fields.lastOrNull()?.id) {onChange(field.id,it)} }
+                if(section=="Advanced") TextButton(onClick={showAdvanced=!showAdvanced},modifier=Modifier.heightIn(min=48.dp)) {Text("Advanced connection settings")}
+                else Text(section,style=MaterialTheme.typography.titleMedium)
+                if(section!="Advanced" || showAdvanced) fields.forEach { field ->
+                    Column(Modifier.fillMaxWidth().bringIntoViewRequester(targets.getValue(field.id)),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(!fieldContent(field)) {
+                        SetupFieldInput(field,values[field.id].orEmpty(),errors[field.id],!saving,field.id==schema.fields.lastOrNull()?.id) {onChange(field.id,it)}
+                        if(field.type==SetupFieldType.SECRET) CredentialActions(schema.id,values["provider"]) {onChange(field.id,it)}
+                    }
+                    }
+                }
             }
             if(schema.fields.isEmpty()) Text("No account credentials are required. Save to prepare this agent's runtime.",style=MaterialTheme.typography.bodyMedium)
             access()
@@ -132,3 +190,26 @@ private fun SetupFieldInput(field: SetupField,value: String,error: String?,enabl
 @Composable private fun SavingAgentSetupPreview() {MaterialTheme {AgentSetupForm(agentSetupSchema("free-code","Free-code","Local coding",requiresKey=false),emptyMap(),saving=true,onChange={_,_->},onBack={},onSave={})}}
 @Preview(showBackground=true)
 @Composable private fun SavedAgentSetupPreview() {MaterialTheme {AgentSetupForm(agentSetupSchema("pi","Pi","Local coding agent","Anthropic API key"),mapOf("secret" to "example","model" to "claude-sonnet-4-6"),saved=true,onChange={_,_->},onBack={},onSave={})}}
+
+@Composable
+private fun CredentialActions(id: String, provider: String?, paste: (String)->Unit) {
+    val clipboard=LocalClipboardManager.current
+    val context=LocalContext.current
+    var error by remember {mutableStateOf<String?>(null)}
+    val url=when {
+        id=="copilot" -> "https://github.com/settings/personal-access-tokens"
+        id=="kiro" -> "https://app.kiro.dev/"
+        provider==ProviderKind.LLM_ROUTER.name -> "https://openrouter.ai/settings/keys"
+        provider==ProviderKind.DEEPSEEK.name -> "https://platform.deepseek.com/api_keys"
+        provider==ProviderKind.KIMI.name -> "https://platform.moonshot.ai/console/api-keys"
+        provider==ProviderKind.NVIDIA_NIM.name -> "https://build.nvidia.com/"
+        provider==ProviderKind.CUSTOM.name -> null
+        provider==ProviderKind.CLAUDE.name -> "https://code.claude.com/docs/en/authentication"
+        else -> "https://console.anthropic.com/settings/keys"
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        TextButton(onClick={paste(clipboard.getText()?.text.orEmpty().trim())},modifier=Modifier.heightIn(min=48.dp)) {Text("Paste credential")}
+        if(url!=null) TextButton(onClick={runCatching {context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}.onFailure {error="No browser available. Open $url in a browser to continue."}},modifier=Modifier.heightIn(min=48.dp)) {Text(if(provider==ProviderKind.CLAUDE.name) "Get subscription token" else "Get a key")}
+    }
+    error?.let {SetupDiagnostics(it)}
+}

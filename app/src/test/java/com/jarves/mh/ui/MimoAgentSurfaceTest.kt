@@ -29,8 +29,9 @@ import java.io.File
 class MimoAgentSurfaceTest {
     @get:Rule val compose=createComposeRule()
     private lateinit var view: android.view.View
+    private lateinit var model: MainViewModel
     private fun render(theme: AppThemeMode, failed: Boolean=false, installing: Boolean=false, fontScale: Float=1f) {
-        val model=MainViewModel(RuntimeEnvironment.getApplication())
+        model=MainViewModel(RuntimeEnvironment.getApplication())
         val descriptor=PhoneAgents.all.single {it.id=="mimo"}
         val state=AppUiState(guestAgentId="mimo",phoneAgentName=descriptor.name,
             phoneSetupFailed=failed,phoneInstalling=installing,phoneSetupStage=if(installing) "Installing" else "Checking",phoneModelPicker=true,phoneCanCancelSetup=true,
@@ -62,12 +63,11 @@ class MimoAgentSurfaceTest {
     @Test fun connectedModelUsesExistingSelectedSummaryAndRowInDarkTheme() {
         render(AppThemeMode.DARK)
         compose.onNodeWithText("Ready on this phone").assertIsDisplayed()
-        compose.onNodeWithText("Change API key").assertIsDisplayed().assertHasClickAction()
-        compose.onNodeWithText("Model: Connected model").assertIsDisplayed()
+        compose.onNodeWithText("Account & browse models").assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithTag("agent:mimo").assertHeightIsAtLeast(48.dp)
         shot("mimo-dark-ready")
-        compose.onNodeWithText("Model: Connected model").performClick()
-        compose.onNodeWithText("Connected model").assertIsDisplayed()
+        compose.onNodeWithText("Account & browse models").performClick()
+        assertEquals("mimo",model.state.value.agentSetupId)
     }
     @Test fun failureHasPersistentRecoveryAndDiagnosticsInLightTheme() {
         render(AppThemeMode.LIGHT,failed=true)

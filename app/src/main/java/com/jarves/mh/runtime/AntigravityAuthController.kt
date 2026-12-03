@@ -34,6 +34,8 @@ class AntigravityAuthController(
     private val logoutOutput = File(context.cacheDir, "antigravity-logout-output.log")
     @Volatile private var process: Process? = null
     @Volatile private var codeSubmitted = false
+    @Volatile private var cancelled = false
+    private val loginLock = kotlinx.coroutines.sync.Mutex()
 
     init {
         // Remove output left by an app/process crash before starting a new OAuth flow.
@@ -54,7 +56,18 @@ class AntigravityAuthController(
 
     fun hasOfficialCredential(): Boolean = officialCredentialFile().isFile
 
-    suspend fun beginLogin() = withContext(Dispatchers.IO) {
+    suspend fun beginLogin() {
+        if (!loginLock.tryLock()) return
+        cancelled = false
+        try { runLogin() }
+        catch (error: kotlinx.coroutines.CancellationException) { cancel(); throw error }
+        catch (error: Exception) {
+            if (!cancelled) mutableState.value = AntigravityAuthState(AntigravityAuthStatus.ERROR,
+                message = error.message?.take(240) ?: "Could not start Google sign-in. Try again.")
+        } finally { loginLock.unlock() }
+    }
+
+    private suspend fun runLogin() = withContext(Dispatchers.IO) {
         if (process?.isAlive == true) return@withContext
         if (!installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) {
             mutableState.value = AntigravityAuthState(
@@ -98,8 +111,13 @@ class AntigravityAuthController(
         var renderingScreenCompleted = false
         var privacyScreenCompleted = false
         var workspaceTrustCompleted = false
+        var phase = mutableState.value.status
+        var phaseStartedAt = System.currentTimeMillis()
         try {
-            while (running.isAlive || native.outputFile.length() > offset) {
+            while (!cancelled && (running.isAlive || native.outputFile.length() > offset)) {
+                val currentPhase=mutableState.value.status
+                if(currentPhase!=phase) { phase=currentPhase;phaseStartedAt=System.currentTimeMillis() }
+                check(System.currentTimeMillis()-phaseStartedAt < antigravityAuthTimeout(phase)) { "Sign-in expired. Check your connection and start again to get a fresh code." }
                 val available = native.outputFile.length() - offset
                 if (available <= 0) {
                     delay(80)
@@ -169,6 +187,7 @@ class AntigravityAuthController(
                     // every later task with "authentication required". Let it
                     // settle, then quit cleanly. kage never reads that state.
                     awaitCredentialSettled(running)
+                    if(cancelled) break
                     runCatching {
                         running.outputStream.write("/quit\r\n".toByteArray())
                         running.outputStream.flush()
@@ -180,7 +199,9 @@ class AntigravityAuthController(
                     if (running.isAlive) running.destroy()
                     // Confirm the sign-in works the way tasks use agy: headless,
                     // without a terminal, before calling the account connected.
-                    if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
+                    val verified=verifySignIn(runtime)
+                    if(cancelled) break
+                    if (verified != AntigravitySignInCheck.SIGNED_IN) {
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
@@ -241,16 +262,15 @@ class AntigravityAuthController(
                     running.outputStream.flush()
                     workspaceTrustCompleted = true
                 }
-                if (clean.contains("authentication failed", true) || clean.contains("failed to exchange", true)) {
-                    error(str(R.string.rt_agy_auth_failed))
-                }
+                antigravityOAuthError(clean)?.let { error(it) }
             }
-            if (!codeSubmitted && mutableState.value.status == AntigravityAuthStatus.STARTING) {
+            if (!cancelled && mutableState.value.status !in setOf(AntigravityAuthStatus.SIGNED_IN, AntigravityAuthStatus.ERROR)) {
                 val exit = running.waitFor()
                 error(str(R.string.rt_agy_closed_early, exit))
             }
         } catch (error: Throwable) {
-            if (mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (!cancelled && mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
                 mutableState.value = AntigravityAuthState(
                     AntigravityAuthStatus.ERROR,
                     message = error.message?.take(240) ?: str(R.string.rt_agy_sign_in_failed),
@@ -312,8 +332,7 @@ class AntigravityAuthController(
     }.getOrDefault(AntigravitySignInCheck.UNKNOWN)
 
     fun submitCode(code: String) {
-        val value = code.trim()
-        require(value.isNotBlank()) { str(R.string.rt_agy_paste_code) }
+        val value = validatedAntigravityCode(code, mutableState.value.status)
         val running = process ?: error(str(R.string.rt_agy_start_again))
         check(running.isAlive) { str(R.string.rt_agy_session_expired) }
         // agy's interactive editor runs the PTY in raw mode and treats CR+LF as
@@ -328,6 +347,7 @@ class AntigravityAuthController(
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
+        cancelled = true
         process?.destroy()
         val previousEmail = mutableState.value.accountEmail
         mutableState.value = AntigravityAuthState(
@@ -363,8 +383,13 @@ class AntigravityAuthController(
     }
 
     fun cancel() {
+        cancelled = true
         process?.destroy()
-        mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT)
+        mutableState.value = AntigravityAuthState(AntigravityAuthStatus.SIGNED_OUT, message = "Sign-in cancelled. You can start again.")
+    }
+
+    fun browserLaunchFailed() {
+        mutableState.value = mutableState.value.copy(message = "No browser could open Google sign-in. Install a browser or copy the sign-in link below, then return here with the code.")
     }
 
     fun invalidateSession(message: String) {
@@ -396,7 +421,7 @@ internal fun extractGoogleOAuthUrl(output: String): String? {
             .map { it.value.trimEnd { char -> char !in URL_CHARACTERS } }
             .filter { it.length >= 30 && "." in it }
             .toList()
-        return candidates.firstOrNull { "google" in it } ?: candidates.firstOrNull()
+        return candidates.firstOrNull { runCatching { java.net.URI(it).let { u -> u.scheme == "https" && u.host == "accounts.google.com" } }.getOrDefault(false) }
     }
     return null
 }
@@ -454,3 +479,24 @@ private val AUTH_ANSI = Regex("\\u001B(?:\\][^\\u0007]*(?:\\u0007|\\u001B\\\\)|\
 private fun sanitizeTerminalOutput(text: String): String = text
     .replace(AUTH_ANSI, "")
     .filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
+
+/** Only a single authorization code can be sent to the CLI terminal. */
+internal fun validatedAntigravityCode(code: String, status: AntigravityAuthStatus): String {
+    check(status == AntigravityAuthStatus.AWAITING_CODE) { "Start Google sign-in and wait for the code step first." }
+    val value = code.trim()
+    require(value.isNotEmpty()) { "Paste the authorization code from your browser." }
+    require(value.none { it.isWhitespace() || it.code < 32 || it.code == 127 }) { "Paste only the code, on one line." }
+    return value
+}
+
+internal fun antigravityOAuthError(output: String): String? = when {
+    output.contains("invalid_grant", true) -> "Google rejected this code. It may be wrong, expired or already used. Start sign-in again for a fresh code."
+    output.contains("access_denied", true) -> "Google sign-in was cancelled or access was denied. Start again when ready."
+    output.contains("authentication failed", true) || output.contains("failed to exchange", true) -> "Google could not exchange the code. Check your connection, then start again with a fresh code."
+    else -> null
+}
+
+internal fun antigravityAuthTimeout(status: AntigravityAuthStatus): Long = when(status) {
+    AntigravityAuthStatus.AWAITING_CODE -> 10 * 60_000L
+    else -> 90_000L
+}

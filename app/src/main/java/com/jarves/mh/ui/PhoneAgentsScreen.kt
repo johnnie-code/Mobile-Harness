@@ -77,7 +77,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
                             KageAgentMark(selected.id,36)
                             Column(Modifier.weight(1f)) {Text(selected.name,style=MaterialTheme.typography.titleMedium);Text("Selected for Chat",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                            TextButton(onClick=onProjects,modifier=Modifier.heightIn(min=KageSize.control)) {Text("Chat");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
+                            TextButton(onClick={if(selected.state=="Ready") onProjects() else open(selected.id)},modifier=Modifier.heightIn(min=KageSize.control)) {Text(if(selected.state=="Ready") "Chat" else "Set up");Icon(Icons.AutoMirrored.Filled.ArrowForward,null,Modifier.size(18.dp))}
                         }
                         setup()
                     }
@@ -139,7 +139,6 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 @Composable fun AgentSessionAccess(state: AppUiState, model: MainViewModel, includeCredentials: Boolean = true) {
     if(state.phoneAgentName==null || (!state.phoneModelPicker && !state.phoneSetupFailed && !state.phoneLoginNeeded && !state.phoneInstalling && state.phoneSetupMessage in listOf(null,"Ready on this phone","Runs locally with Claude Code.","Sign-in saved on this phone"))) return
     var diagnostics by remember(state.phoneAgentName) { mutableStateOf<String?>(null) }
-    var value by remember(state.phoneAgentName,state.phoneLoginLabel) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal=KageSpace.md,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Text(state.phoneAgentName,style=MaterialTheme.typography.titleMedium)
         if(state.isRunning) Text("Stop the current turn to switch agents.",style=MaterialTheme.typography.bodySmall)
@@ -154,32 +153,10 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         if(state.phoneInstalling && state.phoneCanCancelSetup) {
             TextButton(onClick=model::cancelPhoneAgentSetup,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Cancel installation") }
         }
-        if(includeCredentials && state.phoneModelPicker && !state.phoneLoginNeeded && !state.phoneInstalling) {
-            TextButton(onClick=model::editPhoneAgentLogin,enabled=!state.isRunning,modifier=Modifier.heightIn(min=KageSize.control)) { Text("Change API key") }
-        }
-        if(state.phoneModelPicker && state.phoneModels.isNotEmpty() && !state.phoneInstalling) {
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick={expanded=true},enabled=!state.isRunning,modifier=Modifier.heightIn(min=KageSize.control)) {
-                    Text("Model: " + (state.phoneModels.firstOrNull {it.first==state.phoneSelectedModel}?.second ?: "Choose model"))
-                }
-                DropdownMenu(expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=320.dp)) {
-                    state.phoneModels.forEach { (key,name) ->
-                        DropdownMenuItem(text={Text(name)},onClick={model.selectPhoneModel(key);expanded=false},modifier=Modifier.heightIn(min=KageSize.control))
-                    }
-                }
+        if(includeCredentials && !state.phoneInstalling) {
+            OutlinedButton(onClick={model.showAgentSetup(state.guestAgentId ?: state.agentKind.stableId)},enabled=!state.isRunning,modifier=Modifier.fillMaxWidth().heightIn(min=KageSize.control)) {
+                Text(if(state.phoneLoginNeeded) "Finish agent setup" else "Account & browse models")
             }
-        }
-        if(includeCredentials && (if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) state.antigravityAuth.status!=com.jarves.mh.runtime.AntigravityAuthStatus.SIGNED_IN else state.phoneLoginNeeded) && !state.phoneInstalling) {
-            if(state.agentKind==com.jarves.mh.model.AgentKind.ANTIGRAVITY && state.guestAgentId==null) {
-                state.antigravityAuth.authorizationUrl?.let { url ->
-                    val context=LocalContext.current
-                    TextButton(onClick={context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}) { Text("Open Google sign-in") }
-                }
-                TextButton(onClick=model::startAntigravityLogin) { Text("Sign in with Google") }
-            }
-            OutlinedTextField(value,{value=it},label={Text(state.phoneLoginLabel)},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
-            Button(enabled=value.isNotBlank(),onClick={model.saveAgentLogin(value);value=""},modifier=Modifier.heightIn(min=KageSize.control)) { Text("Sign in") }
         }
     }
     diagnostics?.let { log ->
@@ -230,6 +207,11 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                         if(state.themeMode==mode) Icon(Icons.Default.Check,"Selected appearance",tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(KageSize.icon))
                     }
                 }
+            }
+        } }
+        item { SettingsSection("Agents & models", "Accounts, live model catalogs and connection tests") {
+            model.agentRows(state).forEach { agent ->
+                KageListItem(agent.name,agent.state,onClick={model.showAgentSetup(agent.id)})
             }
         } }
         item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {

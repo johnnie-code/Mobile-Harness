@@ -1,0 +1,15 @@
+Full unit regression (four variants, zero exclusions):
+./gradlew testOnlineDebugUnitTest testOfflineDebugUnitTest testOfflineReleaseUnitTest testOnlineReleaseUnitTest --continue --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx1800m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process
+
+Signed online debug build: assembleOnlineDebug with the same local JVM bounds and MH_DEBUG_STORE_* / MH_DEBUG_KEY_* environment configuration as the published CI keystore. No repository build or CI changes beyond version values.
+
+apksigner verify --verbose --print-certs Mobile-Harness-1.0.29-online-debug.apk
+aapt2 dump badging Mobile-Harness-1.0.29-online-debug.apk
+sha256sum Mobile-Harness-1.0.29-online-debug.apk
+
+node --test scripts/test-mh-tools.mjs
+python3 scripts/test-pocketforge-data-migration.py
+python3 tools/validation/agent-startup-regression.py
+python3 tools/validation/claude-permission-smoke.py
+
+Final fixture-specific checks: originalMcpSetupAndEditor (1 passed), originalProviderOnboarding (1 passed). The latter changes only the fixture's initial step to match the app's entry; the production source and APK are unchanged.

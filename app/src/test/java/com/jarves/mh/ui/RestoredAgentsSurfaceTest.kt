@@ -166,9 +166,10 @@ class RestoredAgentsSurfaceTest {
         both("15-first-run-runtime")
     }
     @Test fun originalProviderOnboarding() {
-        render {ProviderSetupScreen(initial=ProviderProfile(ProviderKind.ANTHROPIC),onboarding=true,agentKind=AgentKind.CLAUDE_CODE,
+        render {ProviderSetupScreen(initial=ProviderProfile(ProviderKind.ANTHROPIC),onboarding=true,agentKind=AgentKind.CLAUDE_CODE,initialStep=1,
             currentLanguageCode="en",onSetLanguage={},onSave={_,_->},onSkip={},onDiscover={_,_->ModelDiscoveryResult.Success(emptyList(),"fixture")},
             onValidate={_,_,_->ConnectionValidation.Success("fixture")},onSelectAgent={},onToggleTheme={},themeMode=theme)}
+        compose.onNodeWithText(label(R.string.provider_connect_ai)).assertExists()
         both("16-provider-onboarding")
     }
     @Test fun originalAntigravityOnboardingCode() {

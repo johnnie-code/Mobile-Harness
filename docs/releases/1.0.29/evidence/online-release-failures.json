@@ -1,0 +1,337 @@
+[
+  {
+    "suite": "com.jarves.mh.cloudpc.HarnessScreenTest",
+    "test": "allCatalogAgentsHaveScreenIdentitiesAndUnknownsStayUnknown",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.HarnessScreenTest",
+    "test": "sessionScreenExposesModelBindingHistoryAndDisabledStart",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.DiffReviewSurfaceTest",
+    "test": "lightLargeFontBinaryPreviewDoesNotOfferFakeTextComment",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.DiffReviewSurfaceTest",
+    "test": "hunkCommentEntersDraftOnlyAfterExplicitAction",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.DesktopControlsTest",
+    "test": "lightPendingLaunchDisablesDuplicateRequestsAndExplainsOperation",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.DesktopControlsTest",
+    "test": "darkLandscapeLargeFontKeepsAllKeyboardAndClipboardActions",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ChatPlanSurfaceTest",
+    "test": "editsRequireSaveBeforeExplicitApprovalAndSurviveReopen",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ChatPlanSurfaceTest",
+    "test": "lightLargeFontEmptyPlanDisclosesNativeLimit",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudCliCatalogTest",
+    "test": "catalogRendersNoCredentialsAndUnknownReasonWithoutLaunch",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudCliCatalogTest",
+    "test": "anAdditionalEntryNeedsOnlyDataAndMissingInstallIsUnavailable",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudCliCatalogTest",
+    "test": "freebuffEntryShowsNotConnectedBeforeCredentialsOrMachine",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudCliCatalogTest",
+    "test": "packagedCatalogHasDistinctAgentsAndHonestUnknowns",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.PhoneControlSurfaceTest",
+    "test": "consentDoesNotApproveOnCompositionAndCarriesTheExactAction",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.PhoneControlSurfaceTest",
+    "test": "settingsExplainAndroidPermissionFallbacksAndDoNotEnableControlAutomatically",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.PhoneControlSurfaceTest",
+    "test": "legacyConnectionCannotClaimASessionGrantAndLargeFontWraps",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "voiceInfoIsHonestAndReadableInLargeFontLightLandscape",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "composerShortcutsProduceAnEditableDraftAndMediaControlsRemainAvailable",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "drawerKeepsHistoryProjectsAndCreateChoicesReachable",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "instructionEditorWrapsAtLargeFontInLightLandscape",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "permissionRecoveryWrapsInLightLargeFontLandscape",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "cloudDesktopControlsOverlayCanBeHidden",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "emptyChatHasSuggestionsAndAgentChipOpensPicker",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "skillsAreToggledPerAgentOnTheProductionScreen",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "githubMenuFiltersConnectedAccountRepositories",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "inlinePermissionCardShowsExplicitRunScopeAndRealDecisions",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "chatShowsRealMarkdownAndMessageActions",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "runControlsExplainLocalPauseAndKeepStopAvailable",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "pluginsShowRealSchemasAndPerAgentGrants",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "agentsDestinationUsesOriginalHubAndNoUnsupportedRows",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "instructionsEditorShowsDiffAndSavesVersion",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "instructionSaveFailurePreservesDraftAndOffersRecovery",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.KageScreensTest",
+    "test": "settingsUsesGroupedSectionsAndVersion",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.SkillContextSurfaceTest",
+    "test": "agentChipSkillActionTogglesOnlyTheSelectedAgentsSkill",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.SkillContextSurfaceTest",
+    "test": "composerPluginActionHasAccessibleNameAndMinimumTarget",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.SkillContextSurfaceTest",
+    "test": "countTracksChangesMadeFromAnotherEntryPoint",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ParallelBoardSurfaceTest",
+    "test": "idleBoardStartsExactlyTheEnteredTasksAndDoesNotStartOnComposition",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ParallelBoardSurfaceTest",
+    "test": "permissionCardRequiresAnExplicitChoiceAndCarriesTaskSessionAndApprovalIds",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ParallelBoardSurfaceTest",
+    "test": "committingTaskFilesRequiresTheExplicitConfirmation",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.ParallelBoardSurfaceTest",
+    "test": "interruptedLandscapeUsesReadableStatusAndRetainsRecoveryControlsAtLargeFont",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcStartTest",
+    "test": "networkErrorsAreUnreachableAndKeepTheirText",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcStartTest",
+    "test": "startWithoutKeyStillRequestsAndPreservesUnauthorizedReason",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcStartTest",
+    "test": "successfulStartRetainsHttpStatusAndMessage",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcStartTest",
+    "test": "inlineConnectionAndErrorAreVisibleWithMissingKeyInput",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.OperationSurfaceTest",
+    "test": "downloadPercentIsExplicitlyScopedToDownloadInDarkTheme",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.OperationSurfaceTest",
+    "test": "extractionHasOperationNameAndNoInventedPercentage",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.OperationSurfaceTest",
+    "test": "disabledSystemMotionUsesStaticWorkingState",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.OperationSurfaceTest",
+    "test": "composerStatusIsReadableTextRatherThanOnlyAColorDot",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcNavigationTest",
+    "test": "hidingControlsRemovesToolbarAndCanRestoreWithoutSendingDesktopInput",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcNavigationTest",
+    "test": "playOpensDesktopAndExitPreservesMachineAndSession",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.cloudpc.CloudPcNavigationTest",
+    "test": "sshUnavailableExplainsTunnelWithoutDeadConnectButton",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "customKeylessEndpointAndHeaders",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalMcpSetupAndEditor",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "deepSeekGoSetup",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "settingsKeepsOriginalHubEntryAndSeparatePlugins",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "antigravityOriginalModelSheet",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalThreeCardsAndInstallationGuidance",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "antigravityCodeStepSubmitsEnteredCode",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "antigravityGoogleSignInInvokesOriginalCallback",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalLanguageFirstRun",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalProviderModelSelection",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "claudeApiSetupAndOriginalProviderList",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalProviderOnboarding",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalChatChooserExposesOnlyThreeAgents",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalRuntimeFirstRun",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RestoredAgentsSurfaceTest",
+    "test": "originalAntigravityOnboardingCode",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RepositorySurfaceTest",
+    "test": "issueFailureRetriesIssueLoadingWithoutDiscardingLocalBranch",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  },
+  {
+    "suite": "com.jarves.mh.ui.RepositorySurfaceTest",
+    "test": "branchCreationUsesExplicitNamedActionWith48dpTarget",
+    "message": "java.lang.RuntimeException: Unable to resolve activity for Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.jarves.mh/androidx.activity.ComponentActivity } -- see https://github.com/robolectric/robolectric/pull/4736 for details"
+  }
+]

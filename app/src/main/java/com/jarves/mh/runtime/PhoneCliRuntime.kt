@@ -23,17 +23,17 @@ data class PhoneCli(override val id: String, override val name: String, override
         "alphacode" -> "/opt/mh-agents/alphacode/alphacode"
         else -> "/opt/mh-agents/$id/node_modules/.bin/$binary"
     }
-    fun command(prompt: String): List<String> = when(id) {
+    fun command(prompt: String, model: String = "claude-sonnet-4-6"): List<String> = when(id) {
         "crush" -> listOf(executable,"run","--quiet",prompt)
-        "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model","claude-sonnet-4-6","--",prompt)
+        "pi" -> listOf(executable,"--print","--mode","json","--provider","anthropic","--model",model,"--",prompt)
         "copilot" -> listOf(executable,"--allow-all","--stream","on","--silent","-p",prompt)
-        "miii" -> listOf(executable,"--provider","anthropic","--model","claude-sonnet-4-6","--permission-mode","bypass","-p",prompt)
-        "opencode" -> listOf(executable,"run","--standalone","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
-        "kilo" -> listOf(executable,"--print-logs","run","--auto","--model","anthropic/claude-sonnet-4-6","--format","json",prompt)
-        "clai" -> listOf(executable,"--mode","agent","--yes","--provider","anthropic","--model","claude-sonnet-4-6",prompt)
+        "miii" -> listOf(executable,"--provider","anthropic","--model",model,"--permission-mode","bypass","-p",prompt)
+        "opencode" -> listOf(executable,"run","--standalone","--auto","--model","anthropic/$model","--format","json",prompt)
+        "kilo" -> listOf(executable,"--print-logs","run","--auto","--model","anthropic/$model","--format","json",prompt)
+        "clai" -> listOf(executable,"--mode","agent","--yes","--provider","anthropic","--model",model,prompt)
         "kiro" -> listOf(executable,"chat","--no-interactive","--trust-all-tools",prompt)
         "free-code" -> listOf(executable,"-y","-p",prompt)
-        "alphacode" -> listOf(executable,"run","--no-update","--provider","anthropic-api","--model","claude-sonnet-4-6",prompt)
+        "alphacode" -> listOf(executable,"run","--no-update","--provider","anthropic-api","--model",model,prompt)
         else -> error("Unsupported phone adapter: $id")
     }
     fun environment(secret: String): Map<String,String> {
@@ -58,16 +58,16 @@ data class PhoneCli(override val id: String, override val name: String, override
 }
 object PhoneClis {
     val all = listOf(
-        PhoneCli("pi","Pi","Coding agent with read, edit and shell tools","@earendil-works/pi-coding-agent@1.7.0","pi","Anthropic sign-in key"),
-        PhoneCli("crush","Crush","Charm coding agent in your phone workspace","0.104.0","crush","Anthropic sign-in key"),
+        PhoneCli("pi","Pi","Coding agent with read, edit and shell tools","@earendil-works/pi-coding-agent@1.7.0","pi","Anthropic API key"),
+        PhoneCli("crush","Crush","Charm coding agent in your phone workspace","0.104.0","crush","Anthropic API key"),
         PhoneCli("copilot","Copilot CLI","GitHub's coding agent on this phone","@github/copilot@1.0.117","copilot","GitHub Copilot access token"),
-        PhoneCli("opencode","OpenCode","Code, edit and run tasks locally","@opencode/cli@2.4.3","opencode","Anthropic sign-in key"),
-        PhoneCli("kilo","Kilo","Local coding with streamed tools","@kilocode/cli@7.8.40","kilo","Anthropic sign-in key"),
-        PhoneCli("alphacode","AlphaCode","Local workspace coding agent","1.1.28","alphacode","Anthropic sign-in key"),
-        PhoneCli("clai","Clai","Coding and security agent","@pentoshi/clai@5.10.1","clai","Anthropic sign-in key"),
+        PhoneCli("opencode","OpenCode","Code, edit and run tasks locally","@opencode/cli@2.4.3","opencode","Anthropic API key"),
+        PhoneCli("kilo","Kilo","Local coding with streamed tools","@kilocode/cli@7.8.40","kilo","Anthropic API key"),
+        PhoneCli("alphacode","AlphaCode","Local workspace coding agent","1.1.28","alphacode","Anthropic API key"),
+        PhoneCli("clai","Clai","Coding and security agent","@pentoshi/clai@5.10.1","clai","Anthropic API key"),
         PhoneCli("kiro","Kiro","AWS coding agent on this phone","3.8.0","kiro-cli","Kiro API key"),
         PhoneCli("free-code","Free-code","Free.ai coding tasks, no key required","0.3.1","free-code","",requiresKey=false),
-        PhoneCli("miii","Miii","Coding agent running in your phone workspace","miii-agent@3.14.1","miii","Anthropic sign-in key"),
+        PhoneCli("miii","Miii","Coding agent running in your phone workspace","miii-agent@3.14.1","miii","Anthropic API key"),
     )
 }
 
@@ -110,6 +110,29 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             File(rt.rootfs,"opt/mh-agents/${cli.id}/.ready").writeText(cli.npm)
         } finally { if(p.isAlive) p.destroyForcibly() }
     }
+    /** An explicit, isolated one-turn probe; does not touch chat history or project files. */
+    suspend fun testConnection(key: String, model: String): String = withContext(Dispatchers.IO) {
+        check(installed()) { "Install ${cli.name} first, then retry Test connection." }
+        check(!cli.requiresKey || key.isNotBlank()) { "Enter ${cli.loginLabel} first." }
+        preparePhoneCliDefaults(cli, guest.rootfs)
+        val workspace = File(context.cacheDir, "probe-${cli.id}").apply { mkdirs() }
+        val output = File.createTempFile("probe-${cli.id}-", ".log", context.cacheDir)
+        val marker="MH_OK_" + UUID.randomUUID().toString().replace("-", "")
+        val p = guest.launch(workspace, "/workspace/connection-test", cli.environment(key),
+            cli.command("Reply with exactly $marker. Do not call tools or change files.", model), output)
+        try {
+            p.outputStream.close()
+            withTimeout(90_000) { while (p.isAlive) delay(100) }
+            val raw = output.readTailText(8000).let { if (key.isBlank()) it else it.replace(key, "[redacted]") }
+            val decoder = PhoneCliOutputDecoder(cli.id, "probe")
+            val events = decoder.feed(raw, final = true)
+            check(p.waitFor() == 0 && decoder.failure == null) { decoder.failure ?: raw.takeLast(1500).ifBlank { "CLI exited with code ${p.exitValue()}" } }
+            check(events.any { it is RuntimeEvent.AssistantSnapshot || it is RuntimeEvent.AssistantDelta }) { "CLI exited without an assistant reply. ${raw.takeLast(1000)}" }
+            check(raw.contains(marker)) { "CLI did not return the requested test reply. ${raw.takeLast(1000)}" }
+            "${cli.name} replied using the configured account and model."
+        } finally { if (p.isAlive) p.destroyForcibly(); output.delete(); workspace.deleteRecursively() }
+    }
+
     override suspend fun startSession(projectId: String, projectSlug: String, projectKind: ProjectKind, prompt: String, conversationHistory: List<ChatMessage>, provider: ProviderProfile): String=withContext(Dispatchers.IO) {
         val id=UUID.randomUUID().toString(); stopped=false
         bus.emit(RuntimeEvent.SessionStarted(id))
@@ -128,7 +151,7 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
             toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,cli.id)
-            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt),log)
+            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt,context.getSharedPreferences("agent-setup",0).getString("${cli.id}:model","claude-sonnet-4-6") ?: "claude-sonnet-4-6"),log)
             workerControl.bind(id,(p as? NativeSpawnProcess)?.let {native -> {paused -> native.pauseWorker(paused)}})
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             val decoder=PhoneCliOutputDecoder(cli.id,id)

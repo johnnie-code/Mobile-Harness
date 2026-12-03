@@ -378,7 +378,7 @@ class AgentProviderPresetTest {
         assertFalse(ProviderKind.CLAUDE in DEEPSEEK_HARNESS_PROVIDERS)
         assertTrue(ProviderKind.DEEPSEEK in DEEPSEEK_HARNESS_PROVIDERS)
         assertTrue(ProviderKind.NVIDIA_NIM in DEEPSEEK_HARNESS_PROVIDERS)
-        assertEquals(6, DEEPSEEK_HARNESS_PROVIDERS.size)
+        assertEquals(7, DEEPSEEK_HARNESS_PROVIDERS.size)
     }
 
     @Test

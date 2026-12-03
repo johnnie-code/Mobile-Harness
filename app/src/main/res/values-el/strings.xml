@@ -479,4 +479,6 @@
     <string name="diagnostics_inactive_stopped">Οι ανενεργές διεργασίες διακόπηκαν</string>
     <string name="diagnostics_cache_busy">Περιμένετε να ολοκληρωθούν οι ενεργές εργασίες πριν από την εκκαθάριση της εξόδου</string>
     <string name="diagnostics_cache_cleared">Η προσωρινή έξοδος περιβάλλοντος εκκαθαρίστηκε</string>
+    <string name="provider_title_opencode_go">OpenCode Go</string>
+    <string name="provider_subtitle_opencode_go">Μοντέλα μέσω της συνδρομής OpenCode Go</string>
 </resources>

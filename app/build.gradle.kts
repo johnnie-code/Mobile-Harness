@@ -114,8 +114,8 @@ android {
         targetSdk = if (playBuild) 36 else 28
         // Keep literal defaults so F-Droid's static manifest parser can detect
         // the tagged release. Gradle properties may still override Play builds.
-        versionCode = 25
-        versionName = "1.0.25"
+        versionCode = 30
+        versionName = "1.0.29"
         providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
 
@@ -256,4 +256,11 @@ dependencies {
     testImplementation("org.apache.sshd:sshd-core:2.14.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Unit tests remain runnable without signing. Every APK-producing debug task needs the update key.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name.startsWith("package") && it.name.endsWith("Debug") }) {
+        check(hasDebugSigning) { "Debug APK requires MH_DEBUG_STORE_FILE, MH_DEBUG_STORE_PASSWORD, MH_DEBUG_KEY_ALIAS and MH_DEBUG_KEY_PASSWORD; refusing the ambient debug key." }
+    }
 }

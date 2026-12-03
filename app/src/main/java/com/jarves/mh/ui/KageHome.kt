@@ -87,7 +87,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
         if(entry.chat.id==state.activeChatId && field in setOf("deleted","archived") && value)viewModel.createChat()
     }
-    LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.openAgent(selectedAgent?.id?:"claude-code")}}
+    LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.selectOriginalAgent(com.jarves.mh.model.AgentKind.fromStored(selectedAgent?.id))}}
     LaunchedEffect(state.activeProject?.id,state.gitCloneRunning) {if(repositoryPicker && !state.gitCloneRunning && state.activeProject?.id.orEmpty()!=repositoryProjectAtOpen) {repositoryPicker=false;destination="Chat"}}
     LaunchedEffect(state.activeChatId) {
         if(state.activeChatId!=null && destination in setOf("Projects","New project")) destination="Chat"
@@ -96,7 +96,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         if(state.activeProject!=null && state.activeChatId!=null) {
             store.lastProject=state.activeProject.id;store.lastChat=state.activeChatId
             val saved=store.text(state.activeChatId,"agent",store.text("project:${state.activeProject.id}","agent",store.lastAgent))
-            if(saved.isNotBlank() && saved!=selectedAgent?.id && !state.isRunning)viewModel.openAgent(saved)
+            if(saved.isNotBlank() && saved!=selectedAgent?.id && !state.isRunning)viewModel.selectOriginalAgent(com.jarves.mh.model.originalAgentKinds.firstOrNull {it.stableId==saved} ?: com.jarves.mh.model.AgentKind.CLAUDE_CODE)
         }
     }
     LaunchedEffect(destination,state.messages.lastOrNull()?.text,state.isRunning) {
@@ -196,6 +196,11 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             }}}
         }
     }
+    state.agentSetupId?.let { id ->
+        androidx.compose.ui.window.Dialog(onDismissRequest={viewModel.dismissAgentSetup()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
+            OriginalAgentHub(state,viewModel,onClose=viewModel::dismissAgentSetup)
+        }
+    }
     if(repositoryPicker) KageSheet(onDismiss={repositoryPicker=false}) {
         Text("GitHub repositories",style=MaterialTheme.typography.titleLarge)
         Text("Choose a repository to open its local project, or clone it into a new project. Running turns keep their existing workspace.",style=MaterialTheme.typography.bodySmall)
@@ -232,21 +237,15 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         KageListItem("New chat","A fresh conversation with your agent",Icons.Default.ChatBubbleOutline,onClick={addSheet=false;closeDrawer();destination="Chat";if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()})
         KageListItem("New project","A dedicated workspace for your code",Icons.Default.CreateNewFolder,onClick={addSheet=false;closeDrawer();destination="New project"})
     }
-    if(picker)KageSheet(onDismiss={picker=false}) {
-        Text("Choose your agent",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
-        AgentSkillsAction(nav.agentId,state.activeProject?.id)
-        KageListItem("Parallel tasks","Separate worktrees · review reports before merging",Icons.Default.AccountTree,onClick={picker=false;parallelBoard=true},maxSubtitleLines=Int.MAX_VALUE)
-        LazyColumn(Modifier.heightIn(max=520.dp)) {items(viewModel.agentRows(state),key={it.id}) {agent ->
-            KageListItem(agent.name,agent.description,selected=agent.selected,enabled=agent.enabled,maxTitleLines=Int.MAX_VALUE,maxSubtitleLines=Int.MAX_VALUE,onClick={
-                picker=false
-                if(!state.isRunning) {
-                    viewModel.selectChatAgent(agent.id)
-                    store.lastAgent=agent.id;state.activeChatId?.let {store.put(it,"agent",agent.id)};state.activeProject?.let {store.put("project:${it.id}","agent",agent.id)}
-                }
-            },leading={KageAgentMark(agent.id)},trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
-        }}
-    }
-    if(parallelBoard)ParallelTaskBoard(state,viewModel,onDismiss={parallelBoard=false},onAgents={parallelBoard=false;destination="Agents";viewModel.openAgent("mimo")},onReport={parallelBoard=false;destination="Chat"},onTerminal={parallelBoard=false;destination="Chat"})
+    if(picker) AgentSwitchSheet(
+        selected=state.agentKind.takeIf { it in com.jarves.mh.model.originalAgentKinds } ?: com.jarves.mh.model.AgentKind.CLAUDE_CODE,
+        onSelect={kind -> picker=false;viewModel.selectOriginalAgent(kind)}, onDismiss={picker=false},
+        workspaceActions={
+            AgentSkillsAction(nav.agentId,state.activeProject?.id)
+            KageListItem("Parallel tasks","Separate worktrees · review reports before merging",Icons.Default.AccountTree,onClick={picker=false;parallelBoard=true},maxSubtitleLines=Int.MAX_VALUE)
+        },
+    )
+    if(parallelBoard)ParallelTaskBoard(state,viewModel,onDismiss={parallelBoard=false},onReport={parallelBoard=false;destination="Chat"},onTerminal={parallelBoard=false;destination="Chat"})
     if(search)KageSheet(onDismiss={search=false}) {
         OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("Search chats, projects and messages")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
         var results by remember {mutableStateOf<List<HistoryEntry>>(emptyList())}

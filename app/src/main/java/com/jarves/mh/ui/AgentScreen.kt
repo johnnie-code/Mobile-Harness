@@ -10,8 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -72,7 +70,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,7 +87,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,6 +110,7 @@ import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.ui.theme.PocketBlue
+import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
 
 private data class KeyConnectionStatus(
@@ -133,33 +133,64 @@ private fun localizeAgentInstallMessage(message: String): String {
     }
 }
 
-/** Formats Antigravity model identifiers into clean, human-friendly names. */
-internal fun formatAntigravityModelName(id: String): String = when (id) {
-    "gemini-3.8-flash-high" -> "Gemini 3.8 Flash (High)"
-    "gemini-3.8-flash-medium" -> "Gemini 3.8 Flash"
-    "gemini-3.8-flash-low" -> "Gemini 3.8 Flash (Low)"
-    "gemini-3.6-flash-high" -> "Gemini 3.6 Flash (High)"
-    "gemini-3.6-flash-medium" -> "Gemini 3.6 Flash"
-    "gemini-3.6-flash-low" -> "Gemini 3.6 Flash (Low)"
-    "gemini-3.1-pro-high" -> "Gemini 3.1 Pro (High)"
-    "gemini-3.1-pro-low" -> "Gemini 3.1 Pro (Low)"
-    "claude-sonnet-4-6" -> "Claude 3.7 Sonnet"
-    "claude-opus-4-6-thinking" -> "Claude 3.7 Opus (Thinking)"
-    "gpt-oss-120b-medium" -> "GPT-OSS 120B"
-    else -> id.split("-").joinToString(" ") { word ->
-        word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString() }
+/**
+ * Formats Antigravity model identifiers into human-friendly names without a fixed table, so new
+ * families agy starts listing (for example gemini-4-argon or claude-sonnet-5-5) read correctly.
+ * "gemini-3.8-flash-high" → "Gemini 3.8 Flash (High)", "claude-opus-4-6-thinking" →
+ * "Claude Opus 4.6 (Thinking)". The medium effort is the default and is not labelled.
+ */
+internal fun formatAntigravityModelName(id: String): String {
+    val tokens = id.trim().split('-').filter(String::isNotEmpty).toMutableList()
+    if (tokens.isEmpty()) return id
+    val qualifiers = mutableListOf<String>()
+    while (tokens.size > 1) {
+        when (tokens.last().lowercase(java.util.Locale.ROOT)) {
+            "high" -> qualifiers.add(0, "High")
+            "low" -> qualifiers.add(0, "Low")
+            "minimal" -> qualifiers.add(0, "Minimal")
+            "thinking" -> qualifiers.add(0, "Thinking")
+            "medium" -> Unit
+            else -> break
+        }
+        tokens.removeAt(tokens.lastIndex)
     }
+    val words = mutableListOf<String>()
+    for (token in tokens) {
+        val previous = words.lastOrNull()
+        // Claude-style versions are split into separate numbers: "4-6" means 4.6.
+        if (token.all(Char::isDigit) && token.length <= 2 && previous != null &&
+            previous.all { it.isDigit() } && !previous.contains('.')
+        ) {
+            words[words.lastIndex] = "$previous.$token"
+            continue
+        }
+        words += when (token.lowercase(java.util.Locale.ROOT)) {
+            "gpt" -> "GPT"
+            "oss" -> "OSS"
+            else -> if (token.any(Char::isDigit) && token.any(Char::isLetter)) {
+                token.uppercase(java.util.Locale.ROOT)
+            } else {
+                token.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString() }
+            }
+        }
+    }
+    val name = words.joinToString(" ")
+    return if (qualifiers.isEmpty()) name else "$name (${qualifiers.joinToString(", ")})"
 }
 
 /** Returns tier classification badges for Antigravity models. */
 @Composable
-internal fun formatAntigravityModelTier(id: String): String = when {
-    id.contains("3.8") -> stringResource(R.string.agent_recommended)
-    id.contains("3.6") -> stringResource(R.string.st_tier_stable)
-    id.contains("3.1-pro") -> stringResource(R.string.st_tier_pro_reasoning)
-    id.contains("claude") -> "Anthropic"
-    id.contains("gpt") -> stringResource(R.string.st_tier_open_source)
-    else -> ""
+internal fun formatAntigravityModelTier(id: String): String {
+    val geminiMajor = Regex("gemini-(\\d+)").find(id)?.groupValues?.get(1)?.toIntOrNull()
+    return when {
+        id.contains("claude") -> "Anthropic"
+        id.contains("gpt") -> stringResource(R.string.st_tier_open_source)
+        id.contains("-pro") -> stringResource(R.string.st_tier_pro_reasoning)
+        geminiMajor != null && geminiMajor >= 4 -> stringResource(R.string.agent_recommended)
+        id.contains("3.8") -> stringResource(R.string.agent_recommended)
+        id.contains("3.6") -> stringResource(R.string.st_tier_stable)
+        else -> ""
+    }
 }
 
 /**
@@ -194,6 +225,7 @@ fun AgentScreen(
     onRefreshAntigravityModels: () -> Unit = {},
     onSetAntigravityModel: (String) -> Unit = {},
     onSetAntigravityEffort: (String) -> Unit = {},
+    onOpenMcpServers: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -213,6 +245,7 @@ fun AgentScreen(
     var openRouterAllowFallbacks by rememberSaveable(state.provider.openRouterAllowFallbacks) {
         mutableStateOf(state.provider.openRouterAllowFallbacks)
     }
+    var customHeaders by remember(state.provider.customHeaders) { mutableStateOf(state.provider.customHeaders) }
     var apiKey by rememberSaveable(selectedKind) { mutableStateOf(getSavedApiKey(selectedKind)) }
     var savedKeys by remember(selectedKind, state.activeApiKeyName) {
         mutableStateOf(getSavedApiKeys(selectedKind))
@@ -238,7 +271,7 @@ fun AgentScreen(
     var viewedAgent by rememberSaveable { mutableStateOf(state.agentKind) }
 
     val orderedAgents = remember(state.primaryAgentKind) {
-        listOf(state.primaryAgentKind) + AgentKind.entries.filterNot { it == state.primaryAgentKind }
+        listOf(state.primaryAgentKind).filter { it in com.jarves.mh.model.originalAgentKinds } + com.jarves.mh.model.originalAgentKinds.filterNot { it == state.primaryAgentKind }
     }
     val viewedAgentInstalled = state.installedAgentVersions.containsKey(viewedAgent)
 
@@ -280,6 +313,7 @@ fun AgentScreen(
         val effectiveKey = apiKey.trim().ifBlank { newApiKey.trim() }
         val supportsPublicDiscovery = selectedKind == ProviderKind.LLM_ROUTER ||
             selectedKind == ProviderKind.OPENCODE_ZEN ||
+            selectedKind == ProviderKind.OPENCODE_GO ||
             selectedKind == ProviderKind.CUSTOM // self-hosted servers often need no key
         if (effectiveKey.isBlank() && !supportsPublicDiscovery) {
             status = context.getString(R.string.st_discover_need_key)
@@ -303,6 +337,7 @@ fun AgentScreen(
                 dshApi = dshApi,
                 openRouterProviderOrder = openRouterProviderOrder,
                 openRouterAllowFallbacks = openRouterAllowFallbacks,
+                customHeaders = customHeaders,
             )
             when (val result = onDiscoverModels(profile, effectiveKey)) {
                 is ModelDiscoveryResult.Success -> {
@@ -338,16 +373,16 @@ fun AgentScreen(
 
     val (dot, label, pillBg) = if (isAntigravity) {
         when {
-            antigravityTesting -> Triple(MaterialTheme.colorScheme.primary, stringResource(R.string.agent_status_testing), MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
+            antigravityTesting -> Triple(PocketOrange, stringResource(R.string.agent_status_testing), PocketOrange.copy(alpha = 0.13f))
             state.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN || antigravityHelloFailed ->
                 Triple(MaterialTheme.colorScheme.error, stringResource(R.string.agent_status_attention), MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
-            else -> Triple(MaterialTheme.colorScheme.tertiary, stringResource(R.string.agent_status_online), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f))
+            else -> Triple(Color(0xFF58C9A3), stringResource(R.string.agent_status_online), Color(0xFF58C9A3).copy(alpha = 0.13f))
         }
     } else {
         when (state.apiPingStatus) {
-            ApiPingStatus.OK -> Triple(MaterialTheme.colorScheme.tertiary, stringResource(R.string.agent_status_online), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f))
+            ApiPingStatus.OK -> Triple(Color(0xFF58C9A3), stringResource(R.string.agent_status_online), Color(0xFF58C9A3).copy(alpha = 0.13f))
             ApiPingStatus.FAILED -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.agent_status_attention), MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
-            ApiPingStatus.PINGING -> Triple(MaterialTheme.colorScheme.primary, stringResource(R.string.agent_status_testing), MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
+            ApiPingStatus.PINGING -> Triple(PocketOrange, stringResource(R.string.agent_status_testing), PocketOrange.copy(alpha = 0.13f))
             ApiPingStatus.IDLE -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.agent_status_not_tested), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
         }
     }
@@ -405,10 +440,10 @@ fun AgentScreen(
                             val isSelected = state.antigravityModel == modelId
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                color = if (isSelected) PocketOrange.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    if (isSelected) PocketOrange.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -427,20 +462,20 @@ fun AgentScreen(
                                                 formatAntigravityModelName(modelId),
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = if (isSelected) PocketOrange else MaterialTheme.colorScheme.onSurface,
                                             )
                                             val tier = formatAntigravityModelTier(modelId)
                                             if (tier.isNotEmpty()) {
                                                 Spacer(Modifier.width(8.dp))
                                                 Surface(
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                                                    color = if (isSelected) PocketOrange.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
                                                     shape = RoundedCornerShape(4.dp),
                                                 ) {
                                                     Text(
                                                         tier,
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        color = if (isSelected) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                                     )
                                                 }
@@ -487,7 +522,7 @@ fun AgentScreen(
                     }
                     IconButton(onClick = ::discoverModels, enabled = !isDiscovering) {
                         if (isDiscovering) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = PocketOrange)
                         } else {
                             Icon(Icons.Default.Refresh, stringResource(R.string.provider_refresh_models))
                         }
@@ -508,11 +543,11 @@ fun AgentScreen(
                 if (status != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (statusOk) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
+                        color = if (statusOk) PocketOrange.copy(alpha = 0.09f)
                         else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                         border = BorderStroke(
                             1.dp,
-                            if (statusOk) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            if (statusOk) PocketOrange.copy(alpha = 0.28f)
                             else MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                         ),
                         modifier = Modifier.fillMaxWidth(),
@@ -523,13 +558,13 @@ fun AgentScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(15.dp),
                                     strokeWidth = 1.6.dp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = PocketOrange,
                                 )
                             } else {
                                 Icon(
                                     if (statusOk) Icons.Default.Info else Icons.Default.Warning,
                                     contentDescription = null,
-                                    tint = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    tint = if (statusOk) PocketOrange else MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(15.dp),
                                 )
                             }
@@ -564,7 +599,7 @@ fun AgentScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(Modifier.size(32.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
+                            CircularProgressIndicator(Modifier.size(32.dp), color = PocketOrange, strokeWidth = 3.dp)
                             Spacer(Modifier.height(14.dp))
                             Text(
                                 stringResource(R.string.st_discovering_models_from, selectedKind.localizedTitle()),
@@ -583,8 +618,8 @@ fun AgentScreen(
                         if (modelSearch.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                color = PocketOrange.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -597,11 +632,11 @@ fun AgentScreen(
                                     Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Check, null, tint = PocketOrange, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(stringResource(R.string.st_use_custom_model_id), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PocketOrange)
                                     }
                                 }
                             }
@@ -631,10 +666,10 @@ fun AgentScreen(
                                 val isSelected = model == opt.id
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                    color = if (isSelected) PocketOrange.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        if (isSelected) PocketOrange.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -653,7 +688,7 @@ fun AgentScreen(
                                                 opt.displayName,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = if (isSelected) PocketOrange else MaterialTheme.colorScheme.onSurface,
                                             )
                                             Text(
                                                 opt.id,
@@ -678,8 +713,8 @@ fun AgentScreen(
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                    color = PocketOrange.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.5f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
@@ -692,11 +727,11 @@ fun AgentScreen(
                                         Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Check, null, tint = PocketOrange, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(stringResource(R.string.st_use_custom_model_id), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PocketOrange)
                                         }
                                     }
                                 }
@@ -706,10 +741,10 @@ fun AgentScreen(
                             val isSelected = model == option.id
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                color = if (isSelected) PocketOrange.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    if (isSelected) PocketOrange.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -729,13 +764,13 @@ fun AgentScreen(
                                                 option.displayName,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = if (isSelected) PocketOrange else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             if (option.isFree) {
                                                 Spacer(Modifier.width(6.dp))
-                                                Text(stringResource(R.string.st_free), color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(R.string.st_free), color = Color(0xFF58C99C), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                         if (option.displayName != option.id) {
@@ -782,7 +817,7 @@ fun AgentScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(stringResource(R.string.agent_screen_title), style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.agent_screen_title), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(
                                 if (isAntigravity) {
                                     "Antigravity · ${formatAntigravityModelName(state.antigravityModel)}"
@@ -842,7 +877,7 @@ fun AgentScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(KageSpace.xxs),
+                            modifier = Modifier.padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             orderedAgents.forEach { agent ->
@@ -851,17 +886,16 @@ fun AgentScreen(
                                 val isInstalled = installedVersion != null
                                 val updateAvailable = state.agentUpdates.containsKey(agent)
                                 val shortTitle = when (agent) {
-                                    AgentKind.POCKETFORGE -> "PocketForge"
                                     AgentKind.ANTIGRAVITY -> "Antigravity"
                                     AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
-                                    AgentKind.CLAUDE_CODE -> "Claude Code"
+                                    AgentKind.CLAUDE_CODE, AgentKind.POCKETFORGE -> "Claude Code"
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
                                     border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
                                     modifier = Modifier
-                                        .heightIn(min=KageSize.control)
+                                        .weight(1f)
                                         .clickable(enabled = state.agentInstalling == null) {
                                             viewedAgent = agent
                                             if (isInstalled) onSelectAgent(agent)
@@ -881,7 +915,7 @@ fun AgentScreen(
                                             )
                                             if (updateAvailable) {
                                                 Spacer(Modifier.width(3.dp))
-                                                Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                                                Box(Modifier.size(5.dp).background(PocketOrange, CircleShape))
                                             }
                                         }
                                     }
@@ -899,18 +933,56 @@ fun AgentScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.padding(12.dp)) {
-                                OperationProgress(
-                                    state.agentMessage?.let { localizeAgentInstallMessage(it) } ?: stringResource(R.string.agent_installing_binary),
-                                    state.agentDownloadedBytes, state.agentTotalBytes, state.agentIndeterminate)
-
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.6.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        state.agentMessage?.let { localizeAgentInstallMessage(it) }
+                                            ?: stringResource(R.string.agent_installing_binary),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { state.agentProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                val downloaded = state.agentDownloadedBytes
+                                val total = state.agentTotalBytes
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth()) {
+                                    Text(
+                                        if (downloaded != null || total != null) {
+                                            buildString {
+                                                append(formatAgentBytes(downloaded ?: 0L))
+                                                total?.let { append(" / ${formatAgentBytes(it)}") }
+                                            }
+                                        } else {
+                                            stringResource(R.string.st_processing_files)
+                                        },
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        buildString {
+                                            append("${(state.agentProgress * 100).toInt()}%")
+                                            state.agentBytesPerSecond?.takeIf { it > 0L }?.let {
+                                                append(" · ${formatAgentBytes(it)}/s")
+                                            }
+                                        },
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     } else if (!viewedAgentInstalled) {
                         val viewedAgentTitle = stringResource(
                             when (viewedAgent) {
-                                AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
+                                AgentKind.CLAUDE_CODE, AgentKind.POCKETFORGE -> R.string.agent_title_claude
                                 AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
-                                AgentKind.POCKETFORGE -> R.string.agent_title_pocketforge
                                 AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
                             },
                         )
@@ -934,9 +1006,6 @@ fun AgentScreen(
                                     lineHeight = 17.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if(state.agentInstallFailed==viewedAgent) {
-                                    Text(state.agentMessage.orEmpty(),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
-                                }
                                 Spacer(Modifier.height(12.dp))
                                 Button(
                                     onClick = { onInstallAgent(viewedAgent) },
@@ -944,7 +1013,7 @@ fun AgentScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
-                                    Text(if(state.agentInstallFailed==viewedAgent) "Try again" else stringResource(R.string.agent_install_action, viewedAgentTitle), fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.agent_install_action, viewedAgentTitle), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -956,13 +1025,6 @@ fun AgentScreen(
             item {
                 if (!viewedAgentInstalled || viewedAgent != state.agentKind) {
                     // Installation/selection guidance is shown directly below the tabs.
-                } else if (state.agentKind == AgentKind.POCKETFORGE) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("PocketForge", style = MaterialTheme.typography.titleMedium)
-                        Text("Configure the server and admin token in the PocketForge tab, then start the phone worker. Send prompts in this project's usual Chat tab. The server must support native sessions; there is no cloud checkout fallback.")
-                        val phoneStatus by com.jarves.mh.pocketforge.PocketforgeWorkerService.workerStatus.collectAsState()
-                        Text(phoneStatus)
-                    }
                 } else if (state.agentKind == AgentKind.ANTIGRAVITY) {
                     AgentAntigravityCard(
                         state = state,
@@ -987,6 +1049,7 @@ fun AgentScreen(
                         openRouterProviderOrder = openRouterProviderOrder,
                         openRouterAllowFallbacks = openRouterAllowFallbacks,
                         apiKey = apiKey,
+                        customHeaders = customHeaders,
                         models = models,
                         isDiscovering = isDiscovering,
                         isValidating = isValidating,
@@ -1005,6 +1068,11 @@ fun AgentScreen(
                             dshApi = defaultDshApiForProvider(kind)
                             openRouterProviderOrder = ""
                             openRouterAllowFallbacks = true
+                            customHeaders = if (kind == state.provider.kind && baseUrl == state.provider.baseUrl) {
+                                state.provider.customHeaders
+                            } else {
+                                ""
+                            }
                             models = emptyList()
                             modelSearch = ""
                             showModels = false
@@ -1015,6 +1083,7 @@ fun AgentScreen(
                         },
                         onBaseUrl = {
                             baseUrl = it
+                            customHeaders = ""
                             if (state.agentKind == AgentKind.DEEPSEEK_HARNESS && selectedKind == ProviderKind.CUSTOM) {
                                 dshApi = inferredDshApiForUrl(it)
                             }
@@ -1024,6 +1093,13 @@ fun AgentScreen(
                             keyConnectionStatuses = emptyMap()
                         },
                         onModel = { model = it; status = null; statusProviderMessage = null; keyConnectionStatuses = emptyMap() },
+                        onCustomHeaders = {
+                            customHeaders = it
+                            models = emptyList()
+                            status = null
+                            statusProviderMessage = null
+                            keyConnectionStatuses = emptyMap()
+                        },
                         onDshApi = { dshApi = it; status = null; statusProviderMessage = null; keyConnectionStatuses = emptyMap() },
                         onOpenRouterProviderOrder = {
                             openRouterProviderOrder = it
@@ -1086,6 +1162,7 @@ fun AgentScreen(
                                     dshApi = dshApi,
                                     openRouterProviderOrder = openRouterProviderOrder,
                                     openRouterAllowFallbacks = openRouterAllowFallbacks,
+                                    customHeaders = customHeaders,
                                 )
                                 if (kind == ProviderKind.CLAUDE) {
                                     onSaveProvider(profile, apiKey.trim())
@@ -1121,6 +1198,14 @@ fun AgentScreen(
                             }
                         },
                     )
+                }
+            }
+
+            item(key = "mcp-servers") {
+                OutlinedButton(onClick = onOpenMcpServers, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Link, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.mcp_title))
                 }
             }
 
@@ -1192,11 +1277,11 @@ private fun AgentAntigravityCard(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
+                        .background(Color(0xFF34A853).copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFF34A853).copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("G", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("G", color = Color(0xFF34A853), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -1212,7 +1297,7 @@ private fun AgentAntigravityCard(
                     Text(
                         if (auth.status == AntigravityAuthStatus.SIGNED_IN) stringResource(R.string.st_connected_with_google) else stringResource(R.string.st_required_for_antigravity),
                         fontSize = 11.sp,
-                        color = if (auth.status == AntigravityAuthStatus.SIGNED_IN) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (auth.status == AntigravityAuthStatus.SIGNED_IN) Color(0xFF2E9D72) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (auth.status == AntigravityAuthStatus.SIGNED_IN) {
@@ -1300,7 +1385,7 @@ private fun AgentAntigravityCard(
                             Text(
                                 stringResource(R.string.st_sync),
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = PocketOrange,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -1321,13 +1406,13 @@ private fun AgentAntigravityCard(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
+                                    .background(PocketOrange.copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = PocketOrange,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -1370,6 +1455,7 @@ private fun AgentAntigravityCard(
                         "low" -> stringResource(R.string.st_effort_low_caption)
                         "medium" -> stringResource(R.string.st_effort_medium_caption)
                         "high" -> stringResource(R.string.st_effort_high_caption)
+                        "xhigh" -> stringResource(R.string.st_effort_extra_high)
                         else -> stringResource(R.string.st_effort_medium_caption)
                     }
                     Row(
@@ -1386,7 +1472,7 @@ private fun AgentAntigravityCard(
                         Text(
                             effortCaption,
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PocketOrange,
                             fontWeight = FontWeight.Medium,
                         )
                     }
@@ -1401,11 +1487,17 @@ private fun AgentAntigravityCard(
                             modifier = Modifier.padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            listOf("low", "medium", "high").forEach { effort ->
+                            val extraHigh = antigravityModelWithEffort(state.antigravityModel, "xhigh")
+                            val efforts = if (extraHigh != null && extraHigh in state.antigravityModels) {
+                                listOf("low", "medium", "high", "xhigh")
+                            } else {
+                                listOf("low", "medium", "high")
+                            }
+                            efforts.forEach { effort ->
                                 val isSelected = state.antigravityEffort == effort
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    color = if (isSelected) PocketOrange else Color.Transparent,
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable { onSetEffort(effort) },
@@ -1419,11 +1511,12 @@ private fun AgentAntigravityCard(
                                                 "low" -> stringResource(R.string.st_effort_low)
                                                 "medium" -> stringResource(R.string.st_effort_medium)
                                                 "high" -> stringResource(R.string.st_effort_high)
+                                                "xhigh" -> stringResource(R.string.st_effort_extra_high)
                                                 else -> effort
                                             },
                                             fontSize = 12.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (isSelected) Color(0xFF241107) else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
@@ -1439,18 +1532,18 @@ private fun AgentAntigravityCard(
                     enabled = state.apiPingStatus != ApiPingStatus.PINGING,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = RoundedCornerShape(13.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.7f)),
                 ) {
                     if (state.apiPingStatus == ApiPingStatus.PINGING) {
-                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = MaterialTheme.colorScheme.primary)
+                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = PocketOrange)
                         Spacer(Modifier.width(8.dp))
                     } else {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = PocketOrange)
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         if (state.apiPingStatus == ApiPingStatus.PINGING) stringResource(R.string.st_testing_connection) else stringResource(R.string.agent_test_connection),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = PocketOrange,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1460,7 +1553,7 @@ private fun AgentAntigravityCard(
                         Icon(
                             if (state.apiPingStatus == ApiPingStatus.FAILED) Icons.Default.Warning else Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                            tint = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else Color(0xFF2E9D72),
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1488,6 +1581,32 @@ private fun AgentAntigravityCard(
 }
 
 @Composable
+internal fun CustomProviderHeadersField(value: String, onValueChange: (String) -> Unit) {
+    val invalid = remember(value) { com.jarves.mh.model.parseCustomProviderHeaders(value) == null }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.provider_custom_headers)) },
+        supportingText = {
+            Text(stringResource(if (invalid) R.string.provider_custom_headers_invalid else R.string.provider_custom_headers_help))
+        },
+        isError = invalid,
+        minLines = 2,
+        maxLines = 4,
+        visualTransformation = VisualTransformation { text ->
+            val masked = text.text.split('\n').joinToString("\n") { line ->
+                val separator = line.indexOf(':')
+                if (separator < 0) line else line.take(separator + 1) + "•".repeat(line.length - separator - 1)
+            }
+            TransformedText(AnnotatedString(masked), OffsetMapping.Identity)
+        },
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+    )
+}
+
+@Composable
 private fun AgentProviderCard(
     onTest: () -> Unit = {},
     state: AppUiState,
@@ -1498,6 +1617,7 @@ private fun AgentProviderCard(
     openRouterProviderOrder: String,
     openRouterAllowFallbacks: Boolean,
     apiKey: String,
+    customHeaders: String,
     models: List<DiscoveredModel>,
     isDiscovering: Boolean,
     isValidating: Boolean,
@@ -1511,6 +1631,7 @@ private fun AgentProviderCard(
     newKeyVisible: Boolean,
     onProvider: (ProviderKind) -> Unit,
     onBaseUrl: (String) -> Unit,
+    onCustomHeaders: (String) -> Unit,
     onModel: (String) -> Unit,
     onDshApi: (String) -> Unit,
     onOpenRouterProviderOrder: (String) -> Unit,
@@ -1634,6 +1755,9 @@ private fun AgentProviderCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         )
+                        if (selectedKind == ProviderKind.CUSTOM && state.agentKind == AgentKind.CLAUDE_CODE) {
+                            CustomProviderHeadersField(customHeaders, onCustomHeaders)
+                        }
                         if (selectedKind == ProviderKind.LLM_ROUTER) {
                             OutlinedTextField(
                                 value = openRouterProviderOrder,
@@ -1698,8 +1822,8 @@ private fun AgentProviderCard(
                         if (isDiscovering) stringResource(R.string.agent_discovering) else if (models.isEmpty()) stringResource(R.string.agent_discover_models) else stringResource(R.string.agent_models_count, models.size),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.heightIn(min=KageSize.control).clickable(enabled = !isDiscovering, onClick = onDiscover).padding(KageSpace.xs),
+                        color = PocketOrange,
+                        modifier = Modifier.clickable(enabled = !isDiscovering, onClick = onDiscover).padding(6.dp),
                     )
                 }
 
@@ -1723,7 +1847,7 @@ private fun AgentProviderCard(
             if (status != null) {
                 Column(modifier = Modifier.padding(start = 48.dp, end = 8.dp, bottom = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (statusOk) Icons.Default.Info else Icons.Default.Warning, null, tint = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
+                        Icon(if (statusOk) Icons.Default.Info else Icons.Default.Warning, null, tint = if (statusOk) PocketOrange else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(7.dp))
                         Text(status, fontSize = 10.sp, lineHeight = 14.sp, color = if (statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                     }
@@ -1762,7 +1886,7 @@ private fun AgentProviderCard(
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
                         color = when (keyStatus.successful) {
-                            true -> MaterialTheme.colorScheme.tertiary
+                            true -> Color(0xFF2E9D72)
                             false -> MaterialTheme.colorScheme.error
                             null -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -1790,9 +1914,9 @@ private fun AgentProviderCard(
                         Text(
                             if (addKeyExpanded) stringResource(R.string.action_cancel) else stringResource(R.string.st_add_key_plus),
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = PocketOrange,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.heightIn(min=KageSize.control).clickable { addKeyExpanded = !addKeyExpanded }.padding(KageSpace.xs),
+                            modifier = Modifier.clickable { addKeyExpanded = !addKeyExpanded }.padding(6.dp),
                         )
                     }
                     savedKeys.forEach { key ->
@@ -1805,7 +1929,7 @@ private fun AgentProviderCard(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(key.name, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                                        Text(if (key.isActive) stringResource(R.string.st_active) else stringResource(R.string.st_tap_to_activate), fontSize = 10.sp, color = if (key.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (key.isActive) stringResource(R.string.st_active) else stringResource(R.string.st_tap_to_activate), fontSize = 10.sp, color = if (key.isActive) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     AgentSelectionDot(key.isActive)
                                     IconButton(onClick = { onRemoveKey(key.id) }) {
@@ -1815,7 +1939,7 @@ private fun AgentProviderCard(
                                 keyStatus?.let {
                                     Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (it.successful == null) CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.5.dp)
-                                        else Icon(if (it.successful) Icons.Default.CheckCircle else Icons.Default.Warning, null, tint = if (it.successful) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
+                                        else Icon(if (it.successful) Icons.Default.CheckCircle else Icons.Default.Warning, null, tint = if (it.successful) Color(0xFF2E9D72) else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(7.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(it.message, fontSize = 10.sp, lineHeight = 14.sp, color = if (it.successful == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1873,13 +1997,13 @@ private fun AgentProviderCard(
                     (selectedKind == ProviderKind.CLAUDE || (baseUrl.isNotBlank() && model.isNotBlank())),
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 shape = RoundedCornerShape(13.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.7f)),
             ) {
                 if (isValidating) {
-                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = MaterialTheme.colorScheme.primary)
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = PocketOrange)
                     Spacer(Modifier.width(8.dp))
                 } else {
-                    Icon(if (selectedKind == ProviderKind.CLAUDE) Icons.Default.Check else Icons.Default.Refresh, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(if (selectedKind == ProviderKind.CLAUDE) Icons.Default.Check else Icons.Default.Refresh, null, Modifier.size(16.dp), tint = PocketOrange)
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
@@ -1889,7 +2013,7 @@ private fun AgentProviderCard(
                         selectedKind == ProviderKind.CLAUDE -> stringResource(R.string.st_save_subscription_token)
                         else -> stringResource(R.string.agent_test_connection)
                     },
-                    color = MaterialTheme.colorScheme.primary,
+                    color = PocketOrange,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -1901,17 +2025,17 @@ private fun AgentProviderCard(
                     enabled = state.apiPingStatus != ApiPingStatus.PINGING && !isValidating,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = RoundedCornerShape(13.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.7f)),
                 ) {
                     if (state.apiPingStatus == ApiPingStatus.PINGING) {
-                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = MaterialTheme.colorScheme.primary)
+                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.8.dp, color = PocketOrange)
                     } else {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = PocketOrange)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         stringResource(if (state.apiPingStatus == ApiPingStatus.PINGING) R.string.st_testing_connection else R.string.agent_test_connection),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = PocketOrange,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1921,7 +2045,7 @@ private fun AgentProviderCard(
                         Icon(
                             if (state.apiPingStatus == ApiPingStatus.FAILED) Icons.Default.Warning else Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                            tint = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else Color(0xFF2E9D72),
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(7.dp))
@@ -1950,14 +2074,14 @@ private fun PremiumSummaryRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min=KageSize.control).clickable(onClick = onClick).padding(vertical = KageSpace.sm),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(38.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), RoundedCornerShape(11.dp)),
+            modifier = Modifier.size(38.dp).background(PocketOrange.copy(alpha = 0.10f), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+            Icon(icon, null, tint = PocketOrange, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -1967,7 +2091,7 @@ private fun PremiumSummaryRow(
                 fontSize = 11.sp,
                 color = when {
                     error -> MaterialTheme.colorScheme.error
-                    positive -> MaterialTheme.colorScheme.tertiary
+                    positive -> Color(0xFF2E9D72)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 maxLines = 2,
@@ -2018,10 +2142,10 @@ private fun AgentUpdateBlock(
                 if (state.agentUpdatesChecking) {
                     CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.6.dp)
                 } else {
-                    Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = PocketOrange, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(5.dp))
-                Text(stringResource(R.string.agent_check_updates), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.agent_check_updates), color = PocketOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -2035,8 +2159,8 @@ private fun AgentUpdateBlock(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    color = PocketOrange.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.28f)),
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2044,7 +2168,7 @@ private fun AgentUpdateBlock(
                                 Text(agent.localizedTitle(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 Text("v${update.installedVersion} → v${update.latestVersion}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(stringResource(R.string.st_update_badge), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.st_update_badge), color = PocketOrange, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         if (updating) {
                             state.agentUpdateMessage?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -2111,17 +2235,28 @@ private fun AgentTypingDots(
     dotSize: androidx.compose.ui.unit.Dp = 6.dp,
     spacing: androidx.compose.ui.unit.Dp = 4.dp,
 ) {
-    Text("Working…", modifier=modifier, color=color, style=MaterialTheme.typography.bodySmall)
-
+    val transition = rememberInfiniteTransition(label = "agent-typing")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "wave",
+    )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
+        repeat(3) { index ->
+            val alpha = 0.25f + 0.75f * ((phase + index / 3f) % 1f)
+            Box(Modifier.size(dotSize).background(color.copy(alpha = alpha), CircleShape))
+        }
+    }
 }
 
 @Composable
 private fun AgentSelectionDot(selected: Boolean) {
     Box(
-        Modifier.size(22.dp).border(if (selected) 2.dp else 1.5.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape),
+        Modifier.size(22.dp).border(if (selected) 2.dp else 1.5.dp, if (selected) PocketOrange else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        if (selected) Box(Modifier.size(10.dp).background(PocketOrange, CircleShape))
     }
 }
 
@@ -2132,6 +2267,12 @@ private fun defaultModelsForProvider(kind: ProviderKind, context: android.conten
     )
     ProviderKind.OPENCODE_ZEN -> listOf(
         DiscoveredModel(ProviderKind.OPENCODE_ZEN.defaultModel, context.getString(R.string.md_model_opencode_default)),
+    )
+    ProviderKind.OPENCODE_GO -> listOf(
+        DiscoveredModel("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        DiscoveredModel("kimi-k3.1-pro", "Kimi K3.1 Pro"),
+        DiscoveredModel("gpt-6-luna", "GPT-6 Luna"),
+        DiscoveredModel("claude-haiku-5-5", "Claude Haiku 5.5"),
     )
     ProviderKind.NVIDIA_NIM -> listOf(
         DiscoveredModel(ProviderKind.NVIDIA_NIM.defaultModel, "Qwen 2.5 Coder 32B"),

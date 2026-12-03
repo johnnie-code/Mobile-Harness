@@ -117,6 +117,8 @@ import com.jarves.mh.runtime.readTailText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -231,12 +233,12 @@ internal fun sanitizeTerminalOutput(text: String): String = text
     .replace(ANSI_TERMINAL_SEQUENCE, "")
     .filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
 
-private val ANTIGRAVITY_MODEL_EFFORT = Regex("^(.*)-(low|medium|high)$")
+private val ANTIGRAVITY_MODEL_EFFORT = Regex("^(.*)-(low|medium|high|xhigh)$")
 
 private fun antigravityEffortFromModel(model: String): String? =
     ANTIGRAVITY_MODEL_EFFORT.matchEntire(model)?.groupValues?.get(2)
 
-private fun antigravityModelWithEffort(model: String, effort: String): String? {
+internal fun antigravityModelWithEffort(model: String, effort: String): String? {
     val match = ANTIGRAVITY_MODEL_EFFORT.matchEntire(model) ?: return null
     return "${match.groupValues[1]}-$effort"
 }
@@ -278,6 +280,12 @@ private data class ImportedZipProject(
     val sourceAttachment: ChatAttachment,
 )
 
+private val ANTIGRAVITY_IDLE_AUTH_STATES = setOf(
+    AntigravityAuthStatus.SIGNED_IN,
+    AntigravityAuthStatus.SIGNED_OUT,
+    AntigravityAuthStatus.ERROR,
+)
+
 data class AppUiState(
     val phoneAgentName: String? = null,
     val guestAgentId: String? = null,
@@ -302,6 +310,7 @@ data class AppUiState(
     val startupErrorIsOffline: Boolean = false,
     val showDetailedSetupProgress: Boolean = false,
     val onboardingComplete: Boolean = false,
+    val agentSetupId: String? = null,
     val backgroundSetupComplete: Boolean = false,
     val initialLanguageSelected: Boolean = false,
     val provider: ProviderProfile = ProviderProfile(ProviderKind.ANTHROPIC),
@@ -464,7 +473,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
         saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
     )
-    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id") ?: if(id !in setOf("copilot","kiro")) vault.get(ProviderKind.ANTHROPIC.name) else null
+    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id")
+
+    private fun migratePhoneAgentSecrets() {
+        val prefs=getApplication<Application>().getSharedPreferences("agent-setup",0)
+        if(prefs.getBoolean("isolated-keys-v1",false)) return
+        val legacy=vault.get(ProviderKind.ANTHROPIC.name)
+        com.jarves.mh.runtime.PhoneAgents.all.filter {it.requiresKey && it.id !in setOf("copilot","kiro")}.forEach { agent ->
+            (vault.get("phone-agent:${agent.id}") ?: legacy)?.let { key ->
+                vault.put("phone-agent:${agent.id}",key)
+                check(vault.get("phone-agent:${agent.id}")==key) {"Cannot migrate agent credential"}
+            }
+        }
+        check(prefs.edit().putBoolean("isolated-keys-v1",true).commit()) {"Cannot save credential migration"}
+    }
     private val mimoRuntime = com.jarves.mh.runtime.MimoRuntimeBridge(application, { phoneAgentSecret("mimo") }, claudeRuntime,
         conversation = { projectId -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).getString("$projectId:$it",null) } },
         saveConversation = { projectId, remote -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).edit().putString("$projectId:$it",remote).apply() } })
@@ -507,6 +529,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var setupCompletionHandled: Boolean = false
     @Volatile private var githubAuthProcess: Process? = null
     private var githubAuthJob: kotlinx.coroutines.Job? = null
+    private var attemptedAntigravityUpgrade = false
+    private var antigravityModelRefresh: kotlinx.coroutines.Job? = null
     @Volatile private var lastOpenedAntigravityAuthUrl: String? = null
     private var activeRuntimeRequest: RuntimeRetryRequest? = null
     private val pendingFollowUps = java.util.ArrayDeque<QueuedFollowUp>()
@@ -517,7 +541,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Writes are drained into a per-chat batch below so rapid activity frames do not
     // serialize hundreds of obsolete snapshots.
     private val transcriptWrites = Channel<TranscriptWrite>(Channel.UNLIMITED)
-    private val initialAgentKind = AgentKind.fromStored(preferences.agentKind)
+    private val initialAgentKind = AgentKind.fromStored(preferences.agentKind).takeIf { it in com.jarves.mh.model.originalAgentKinds } ?: AgentKind.CLAUDE_CODE
     private val initialPrimaryAgentKind = preferences.primaryAgentKind
         .takeIf(String::isNotBlank)
         ?.let(AgentKind::fromStored)
@@ -548,6 +572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountEmail = preferences.antigravityAccountEmail.takeIf(String::isNotBlank),
             ),
             antigravityModel = preferences.antigravityModel,
+            antigravityModels = preferences.antigravityModels,
             antigravityEffort = preferences.antigravityEffort,
             themeMode = runCatching { com.jarves.mh.ui.theme.AppThemeMode.valueOf(preferences.themeMode.uppercase()) }
                 .getOrDefault(com.jarves.mh.ui.theme.AppThemeMode.DARK),
@@ -643,7 +668,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { antigravityRuntime.events.collect(::onRuntimeEvent) }
         viewModelScope.launch {
             antigravityAuthController.state.collect { auth ->
-                _state.update { it.copy(antigravityAuth = auth) }
+                val previous = _state.value.antigravityAuth
+                val signedIn = auth.status == AntigravityAuthStatus.SIGNED_IN
+                val accountChanged = previous.accountEmail != auth.accountEmail
+                if (!signedIn || accountChanged) antigravityModelRefresh?.cancel()
+                _state.update { current ->
+                    val updated = current.copy(antigravityAuth = auth)
+                    if (signedIn && !accountChanged && previous.status == AntigravityAuthStatus.SIGNED_IN) {
+                        updated
+                    } else {
+                        updated.copy(
+                            antigravityModelsLoading = false,
+                            antigravityModels = if (signedIn) preferences.antigravityModels else emptyList(),
+                            antigravityModel = if (signedIn) preferences.antigravityModel else "",
+                        )
+                    }
+                }
+                if (signedIn && (accountChanged || previous.status != AntigravityAuthStatus.SIGNED_IN)) {
+                    refreshAntigravityModels(quiet = true)
+                }
                 auth.authorizationUrl?.takeIf { it != lastOpenedAntigravityAuthUrl }?.let { url ->
                     lastOpenedAntigravityAuthUrl = url
                     runCatching {
@@ -656,8 +699,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        if (antigravityAuthController.hasOfficialCredential() &&
-            (!preferences.antigravitySignedIn || preferences.antigravityAccountEmail.isBlank())
+        if (!preferences.antigravitySignedIn && antigravityAuthController.hasOfficialCredential() &&
+            installer.requiredAntigravityUpdate() == null
         ) {
             viewModelScope.launch { antigravityAuthController.beginLogin() }
         }
@@ -709,6 +752,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cleanedProjects.size != loadedProjects.size) {
             preferences.saveProjects(cleanedProjects)
             _state.update { it.copy(projects = cleanedProjects) }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            _state.map { current ->
+                current.startupStage == StartupStage.READY &&
+                    current.agentKind == AgentKind.ANTIGRAVITY &&
+                    current.agentInstalling == null && current.agentUpdating == null &&
+                    !current.agentUpdatesChecking && !current.isRunning &&
+                    current.apiPingStatus != ApiPingStatus.PINGING &&
+                    current.antigravityAuth.status in ANTIGRAVITY_IDLE_AUTH_STATES
+            }.distinctUntilChanged().collect { eligible ->
+                if (eligible && !attemptedAntigravityUpgrade) {
+                    attemptedAntigravityUpgrade = true
+                    installer.requiredAntigravityUpdate()?.let { update ->
+                        _state.update { it.copy(agentUpdates = it.agentUpdates + (AgentKind.ANTIGRAVITY to update)) }
+                        updateAgent(AgentKind.ANTIGRAVITY)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            delay(3_000)
+            refreshAntigravityModelsIfStale()
         }
     }
 
@@ -2136,6 +2204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun bootstrap() {
+        withContext(Dispatchers.IO) { migratePhoneAgentSecrets() }
         if (!supportsArm64Runtime(android.os.Build.SUPPORTED_ABIS, System.getProperty("os.arch"))) {
             _state.update {
                 it.copy(
@@ -2325,7 +2394,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val chosen=getApplication<Application>().getSharedPreferences("phone-agent-choice",0).getString("id",null)
-            if(chosen!=null && (com.jarves.mh.runtime.PhoneAgents.all.any {it.id==chosen} || phoneBuiltIns.any {it.stableId==chosen})) openAgent(chosen)
+            if(chosen!=null) selectOriginalAgent(com.jarves.mh.model.originalAgentKinds.firstOrNull {it.stableId==chosen} ?: AgentKind.CLAUDE_CODE)
             autoPingApi()
             checkForAppUpdate()
         } else {
@@ -2435,6 +2504,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun finishOnboarding(profile: ProviderProfile, secret: String) {
+        if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CUSTOM) {
+            preferences.saveClaudeCustomHeaders(vault, profile)
+        }
         vault.put(profile.kind.name, secret)
         val saved = profile.copy(
             hasSecret = secret.isNotBlank() || vault.contains(profile.kind.name),
@@ -2483,38 +2555,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(backgroundSetupComplete = true) }
     }
 
-    /** Called from the first-launch setup screen; persists the agent choice for setup and Settings. */
-    fun agentRows(state: AppUiState): List<PhoneAgentRow> {
-        val builtins=phoneBuiltIns
-        return builtins.map { kind ->
-            val ready=if(kind==AgentKind.ANTIGRAVITY) state.antigravityAuth.status==AntigravityAuthStatus.SIGNED_IN
-                else !vault.get(preferences.loadProvider(vault,if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind).kind.name).isNullOrBlank()
-            PhoneAgentRow(kind.stableId,if(kind==AgentKind.ANTIGRAVITY) "Antigravity" else if(kind==AgentKind.DEEPSEEK_HARNESS) "DeepSeek" else kind.title,
-                if(kind==AgentKind.POCKETFORGE) "Phone workflow powered by Claude Code" else when(kind) {
-                    AgentKind.CLAUDE_CODE -> "Claude coding sessions in your phone workspace"
-                    AgentKind.ANTIGRAVITY -> "Google coding agent with Google sign-in"
-                    else -> "DeepSeek coding harness on this phone"
-                },if(state.phoneSetupFailed && state.guestAgentId==null && state.agentKind==kind) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==null && state.agentKind==kind) "Stopped" else if(state.phoneInstalling && state.guestAgentId==null && state.agentKind==kind) state.phoneSetupStage else if(!state.installedAgentVersions.containsKey(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind)) "Not installed" else if(ready) "Ready" else "Needs sign-in",
-                selected=state.guestAgentId==null && state.agentKind==kind,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
-        } + com.jarves.mh.runtime.PhoneAgents.all.map { cli ->
-            PhoneAgentRow(cli.id,cli.name,cli.description,if(state.phoneSetupFailed && state.guestAgentId==cli.id) "Needs attention" else if(state.phoneSetupCancelled && state.guestAgentId==cli.id) "Stopped" else if(state.phoneInstalling && state.guestAgentId==cli.id) state.phoneSetupStage else if(!phoneRuntimes.getValue(cli.id).installed()) "Not installed" else if(cli.requiresKey && phoneAgentSecret(cli.id).isNullOrBlank()) "Needs sign-in" else if(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER in phoneRuntimes.getValue(cli.id).capabilities && (state.guestAgentId!=cli.id || state.phoneModels.isEmpty())) "Installed" else "Ready",selected=state.guestAgentId==cli.id,enabled=!state.isRunning && !state.phoneInstalling && state.agentInstalling==null)
-        }
+    fun agentRows(state: AppUiState): List<PhoneAgentRow> = com.jarves.mh.model.originalAgentKinds.map { kind ->
+        PhoneAgentRow(kind.stableId, kind.title, kind.subtitle,
+            if (!state.installedAgentVersions.containsKey(kind)) "Not installed" else if (kind == AgentKind.ANTIGRAVITY && state.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN) "Needs sign-in" else "Installed",
+            selected = state.guestAgentId == null && state.agentKind == kind, enabled = !state.isRunning)
     }
 
-    fun selectChatAgent(id: String) {
-        val current=_state.value
-        if(current.isRunning || current.phoneInstalling || current.agentInstalling!=null)return
-        val name=agentRows(current).firstOrNull {it.id==id}?.name ?: return
-        val store=com.jarves.mh.data.ChatHistoryStore(getApplication<Application>())
-        store.lastAgent=id
-        current.activeChatId?.let {store.put(it,"agent",id)}
-        current.activeProject?.let {store.put("project:${it.id}","agent",id)}
-        if((current.guestAgentId ?: current.agentKind.stableId)!=id) {
-            _state.update {it.copy(messages=it.messages+ChatMessage(fromUser=false,text="Switched to $name."))}
-            persistMessages()
-        }
-        openAgent(id)
+    fun selectOriginalAgent(kind: AgentKind) {
+        if (state.value.isRunning || kind !in com.jarves.mh.model.originalAgentKinds) return
+        selectAgent(kind)
+        _state.update { it.copy(guestAgentId = null, phoneAgentName = null, phoneLoginNeeded = false) }
+        val store = com.jarves.mh.data.ChatHistoryStore(getApplication<Application>())
+        store.lastAgent = kind.stableId
+        state.value.activeChatId?.let { store.put(it, "agent", kind.stableId) }
+        state.value.activeProject?.let { store.put("project:${it.id}", "agent", kind.stableId) }
+        getApplication<Application>().getSharedPreferences("phone-agent-choice", 0).edit().putString("id", kind.stableId).apply()
     }
+
+    fun showAgentSetup(id: String) {
+        if (state.value.isRunning) return
+        val kind = com.jarves.mh.model.originalAgentKinds.firstOrNull { it.stableId == id } ?: AgentKind.CLAUDE_CODE
+        selectOriginalAgent(kind)
+        _state.update { it.copy(agentSetupId = kind.stableId) }
+    }
+    fun dismissAgentSetup() { _state.update { it.copy(agentSetupId = null) } }
 
     fun openAgent(id: String) {
         if(_state.value.isRunning || _state.value.phoneInstalling || _state.value.agentInstalling!=null) return
@@ -2530,7 +2594,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(cli==null && kind==AgentKind.DEEPSEEK_HARNESS && _state.value.provider.kind==ProviderKind.CLAUDE) {
             _state.update { it.copy(provider=ProviderProfile(ProviderKind.DEEPSEEK)) }
         }
-        val row=agentRows(_state.value).first { it.id==id }
+        val row=agentRows(_state.value).firstOrNull { it.id==id } ?: PhoneAgentRow(id,cli?.name ?: kind.title,cli?.description ?: kind.subtitle,"Installed")
         val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
         _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
             phoneModelPicker=discoversModels,phoneCanCancelSetup=cancellable,phoneSetupFailed=false,phoneSetupCancelled=false,phoneSetupStage="Checking",phoneModels=emptyList(),phoneSelectedModel=null,phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
@@ -2605,10 +2669,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state=_state.value
         if(state.agentKind==AgentKind.ANTIGRAVITY && state.guestAgentId==null) { submitAntigravityCode(value); return }
         if(state.guestAgentId!=null) {
-            vault.put("phone-agent:${state.guestAgentId}",value.trim())
-            if(state.guestAgentId !in setOf("copilot","kiro")) vault.put(ProviderKind.ANTHROPIC.name,value.trim())
+            com.jarves.mh.runtime.savePhoneAgentCredential(state.guestAgentId,value,vault::putConfirmed,vault::get)
+
         }
         else updateProvider(state.provider,value.trim())
+        check(if(state.guestAgentId!=null) vault.get("phone-agent:${state.guestAgentId}")==value.trim() else vault.get(state.provider.kind.name)==value.trim()) {"Could not save credential"}
         _state.update { it.copy(phoneLoginNeeded=false,phoneSetupMessage="Sign-in saved on this phone") }
         if(state.phoneModelPicker) state.guestAgentId?.let {openAgent(it)}
     }
@@ -2729,11 +2794,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateAgent(kind: AgentKind) {
-        val update = _state.value.agentUpdates[kind] ?: return
-        if (_state.value.agentUpdating != null || _state.value.agentInstalling != null || _state.value.isRunning) return
+        val current = _state.value
+        val update = current.agentUpdates[kind] ?: return
+        if (current.agentUpdating != null || current.agentInstalling != null || current.isRunning) return
+        if (kind == AgentKind.ANTIGRAVITY) {
+            if (current.antigravityAuth.status !in ANTIGRAVITY_IDLE_AUTH_STATES ||
+                (current.agentKind == kind && current.apiPingStatus == ApiPingStatus.PINGING)
+            ) return
+            antigravityModelRefresh?.cancel()
+        }
         _state.update {
             it.copy(
                 agentUpdating = kind,
+                antigravityModelsLoading = if (kind == AgentKind.ANTIGRAVITY) false else it.antigravityModelsLoading,
                 agentUpdateMessage = str(R.string.vm_preparing_version, kind.localizedTitle(getApplication()), update.latestVersion),
                 agentUpdateProgress = 0f,
                 agentUpdateIndeterminate = false,
@@ -2786,11 +2859,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     agentUpdateBytesPerSecond = null,
                 )
             }
+            if (result.isSuccess && kind == AgentKind.ANTIGRAVITY) {
+                preferences.antigravityModelsRefreshedMillis = 0L
+                antigravityModelRefresh?.cancel()
+                _state.update { it.copy(antigravityModelsLoading = false) }
+                refreshAntigravityModels(quiet = true)
+            }
         }
     }
 
     fun startAntigravityLogin() {
-        if (_state.value.agentInstalling != null || _state.value.isRunning) return
+        if (_state.value.agentInstalling != null || _state.value.agentUpdating == AgentKind.ANTIGRAVITY ||
+            _state.value.isRunning
+        ) return
         lastOpenedAntigravityAuthUrl = null
         viewModelScope.launch { antigravityAuthController.beginLogin() }
     }
@@ -2820,7 +2901,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAntigravityEffort(effort: String) {
-        if (effort !in setOf("low", "medium", "high")) return
+        if (effort !in setOf("low", "medium", "high", "xhigh")) return
         val current = _state.value
         val matchingModel = antigravityModelWithEffort(current.antigravityModel, effort)
             ?.takeIf { candidate -> current.antigravityModels.isEmpty() || candidate in current.antigravityModels }
@@ -2850,10 +2931,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshAntigravityModels() {
-        if (_state.value.antigravityModelsLoading || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)) return
+    fun refreshAntigravityModels(quiet: Boolean = false) {
+        val auth = _state.value.antigravityAuth
+        if (auth.status != AntigravityAuthStatus.SIGNED_IN || _state.value.antigravityModelsLoading ||
+            _state.value.agentUpdating == AgentKind.ANTIGRAVITY || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)
+        ) return
         _state.update { it.copy(antigravityModelsLoading = true) }
-        viewModelScope.launch(Dispatchers.IO) {
+        antigravityModelRefresh = viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val runtime = installer.installedRuntime()
                 val workspace = File(getApplication<Application>().filesDir, "workspaces/antigravity-models").apply { mkdirs() }
@@ -2866,18 +2950,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     guestWorkspacePath = "/workspace/antigravity-models",
                     emulateHardLinks = false,
                 )
-                while (process.isAlive) delay(50)
-                check(process.waitFor() == 0) { str(R.string.vm_antigravity_list_models_failed) }
+                try {
+                    val finished = kotlinx.coroutines.withTimeoutOrNull(ANTIGRAVITY_MODELS_TIMEOUT_MS) {
+                        while (process.isAlive) delay(50)
+                        true
+                    } ?: false
+                    check(finished) { str(R.string.vm_antigravity_list_models_failed) }
+                } finally {
+                    if (process.isAlive) process.destroyForcibly()
+                }
+                val exitCode = process.waitFor()
                 val output = (process as? NativeSpawnProcess)?.outputFile?.readTailText(MAX_PROCESS_OUTPUT_BYTES).orEmpty()
-                output.lineSequence()
-                    .map { sanitizeTerminalOutput(it).trim() }
-                    .mapNotNull { line -> line.split(Regex("\\s+"), limit = 2).firstOrNull() }
-                    .filter { it.matches(Regex("[a-z0-9][a-z0-9._-]+")) }
-                    .distinct()
-                    .toList()
+                if (com.jarves.mh.runtime.antigravitySignInCheck(output, exitCode) ==
+                    com.jarves.mh.runtime.AntigravitySignInCheck.SIGNED_OUT
+                ) {
+                    error(str(R.string.vm_antigravity_reconnect))
+                }
+                check(exitCode == 0) { str(R.string.vm_antigravity_list_models_failed) }
+                parseAntigravityModelList(output.lineSequence().map { sanitizeTerminalOutput(it) })
                     .also { check(it.isNotEmpty()) { str(R.string.vm_antigravity_no_models) } }
             }
             withContext(Dispatchers.Main) {
+                val currentAuth = _state.value.antigravityAuth
+                if (!preferences.antigravitySignedIn || currentAuth.status != AntigravityAuthStatus.SIGNED_IN ||
+                    currentAuth.accountEmail != auth.accountEmail
+                ) return@withContext
                 _state.update { current ->
                     result.fold(
                         onSuccess = { models ->
@@ -2891,6 +2988,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val selectedEffort = antigravityEffortFromModel(selected) ?: current.antigravityEffort
                             preferences.antigravityModel = selected
                             preferences.antigravityEffort = selectedEffort
+                            preferences.antigravityModels = models
+                            preferences.antigravityModelsRefreshedMillis = System.currentTimeMillis()
                             current.copy(
                                 antigravityModelsLoading = false,
                                 antigravityModels = models,
@@ -2900,11 +2999,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         onFailure = { error -> current.copy(
                             antigravityModelsLoading = false,
-                            toastMessage = error.message ?: str(R.string.vm_antigravity_models_load_failed),
+                            toastMessage = if (quiet) current.toastMessage
+                            else error.message ?: str(R.string.vm_antigravity_models_load_failed),
                         ) },
                     )
                 }
             }
+        }
+    }
+
+
+
+    /** Refreshes the account's Antigravity models at most once a day in the background. */
+    private fun refreshAntigravityModelsIfStale() {
+        if (!preferences.antigravitySignedIn) return
+        val age = System.currentTimeMillis() - preferences.antigravityModelsRefreshedMillis
+        if (preferences.antigravityModels.isEmpty() || age > ANTIGRAVITY_MODELS_MAX_AGE_MS) {
+            refreshAntigravityModels(quiet = true)
         }
     }
 
@@ -3045,7 +3156,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun discoverModels(profile: ProviderProfile, secret: String): ModelDiscoveryResult {
         val key = secret.ifBlank { vault.get(profile.kind.name).orEmpty() }
-        return providerApi.discoverModels(profile.baseUrl, key, providerProtocolForAgent(profile, _state.value.agentKind))
+        val headers = com.jarves.mh.model.parseCustomProviderHeaders(profile.customHeaders)
+            ?: return ModelDiscoveryResult.Failure(str(R.string.provider_custom_headers_invalid))
+        return providerApi.discoverModels(
+            profile.resolvedBaseUrl, key, providerProtocolForAgent(profile, _state.value.agentKind), headers,
+        )
     }
 
     suspend fun validateProvider(
@@ -3054,14 +3169,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         models: List<com.jarves.mh.network.DiscoveredModel>,
     ): ConnectionValidation {
         val key = secret.ifBlank { vault.get(profile.kind.name).orEmpty() }
+        val headers = com.jarves.mh.model.parseCustomProviderHeaders(profile.customHeaders)
+            ?: return ConnectionValidation.Failure(str(R.string.provider_custom_headers_invalid))
         return providerApi.validate(
-            profile.baseUrl,
+            profile.resolvedBaseUrl,
             profile.model,
             key,
             providerProtocolForAgent(profile, _state.value.agentKind),
             models,
             profile.openRouterProviderOrder,
             profile.openRouterAllowFallbacks,
+            headers,
         )
     }
 
@@ -3072,6 +3190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun autoPingApi() {
         val profile = _state.value.provider
         if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CLAUDE) return
+        if (_state.value.agentKind == AgentKind.ANTIGRAVITY && installer.requiredAntigravityUpdate() != null) return
         pingApi()
     }
 
@@ -4310,10 +4429,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state=_state.value
         val project=state.activeProject ?: return "Open a project before starting parallel tasks."
         if(repositoryMutationBlocked(state) || state.repositoryContext.busy) return "Finish the current run, terminal, build and file review before starting parallel tasks."
-        if(!mimoRuntime.installed() || phoneAgentSecret("mimo").isNullOrBlank()) return "Open MiMo Code in Agents to install it and sign in, then return here."
+        if(!mimoRuntime.installed() || phoneAgentSecret("mimo").isNullOrBlank()) return "First-time parallel-task setup is unavailable in this version. Previously configured runs can still be used."
         return runCatching {
             com.jarves.mh.runtime.ParallelRunController.get(getApplication()).start(project,state.activeChatId,prompts)
-        }.exceptionOrNull()?.let {"Couldn’t start parallel tasks. Check MiMo setup, the saved report and notification permission, then retry."}
+        }.exceptionOrNull()?.let {"Couldn’t start parallel tasks. Check the saved configuration, the saved report and notification permission, then retry."}
     }
     internal fun stopParallelTask(task: String?=null) {
         val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
@@ -5464,7 +5583,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if(_state.value.phoneAgentName!=null && (_state.value.phoneInstalling || (_state.value.phoneLoginNeeded && _state.value.agentKind!=AgentKind.ANTIGRAVITY))) {
-            _state.update { it.copy(phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Sign in above to start") }; return
+            _state.update { it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Complete setup to start") }; return
         }
         val project = state.value.activeProject ?: return
         if (_state.value.agentKind == AgentKind.ANTIGRAVITY &&
@@ -5532,6 +5651,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startPrompt(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        com.jarves.mh.runtime.prepareAgentSession({ startPromptChecked(project,prompt,attachments) }) {
+            if(state.value.isRunning) onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Could not prepare the agent request. Check agent setup and owner instructions, then retry."))
+            else _state.update {it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,toastMessage="Could not read agent configuration. Check setup and retry.")}
+        }
+    }
+
+    private fun startPromptChecked(project: Project, prompt: String, attachments: List<ChatAttachment>) {
         val planContext = runCatching {
             com.jarves.mh.plans.ChatPlanStore(getApplication<Application>()).load(project.id, state.value.activeChatId.orEmpty()).prompt()
         }.getOrElse {
@@ -5605,14 +5731,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             activeRuntimeRequest?.let { request ->
-                request.runtime.startSession(
+                com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                     request.project.id,
                     request.project.slug,
                     request.project.kind,
                     request.prompt,
                     request.history,
                     request.provider,
-                )
+                ); Unit }, failed={ onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(), "Agent could not start. Open setup and retry.")) })
             }
         }
     }
@@ -6091,7 +6217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun retryWithNextApiKey(event: RuntimeEvent.SessionFailed): Boolean {
         val current = _state.value
-        if (current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
+        if (current.guestAgentId!=null || current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
         if (!current.isRunning || current.activeSessionId != event.sessionId) return false
         if (!isApiKeyFailure(event.reason)) return false
         val request = activeRuntimeRequest ?: return false
@@ -6110,14 +6236,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(300)
-            request.runtime.startSession(
+            com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                 request.project.id,
                 request.project.slug,
                 request.project.kind,
                 request.prompt,
                 request.history,
                 request.provider,
-            )
+            ); Unit }, failed={onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Agent could not restart. Open setup and retry."))})
         }
         return true
     }
@@ -6250,6 +6376,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        private const val ANTIGRAVITY_MODELS_MAX_AGE_MS = 24 * 60 * 60_000L
+        private const val ANTIGRAVITY_MODELS_TIMEOUT_MS = 90_000L
         /** A long-running agent can poll a managed command hundreds of times. Keep the chat
          * responsive by retaining the latest useful steps instead of composing an unbounded list. */
         private const val MAX_VISIBLE_WORK_ITEMS = 32
@@ -6282,4 +6410,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val TEST_OPENROUTER_BASE_URL = "https://openrouter.ai/api"
         private const val TEST_OPENROUTER_MODEL = "stealth/ox-alpha"
     }
+}
+
+internal fun parseAntigravityModelList(lines: Sequence<String>): List<String> {
+    val id = Regex("[a-z0-9][a-z0-9._-]*[a-z0-9]")
+    val inParentheses = Regex("\\(([a-z0-9][a-z0-9._-]*[a-z0-9])\\)")
+    return lines.mapNotNull { raw ->
+        val line = raw.trim().trimStart('*', '-', '•', '>', '·', ' ', '\t').trim()
+        if (line.isEmpty() || line.endsWith(":") || line.startsWith("error", ignoreCase = true)) return@mapNotNull null
+        inParentheses.find(line)?.groupValues?.get(1)?.takeIf { it.contains('-') }
+            ?: line.split(Regex("\\s+"), limit = 2).first().takeIf { token ->
+                id.matches(token) && token.contains('-')
+            }
+    }.distinct().toList()
 }

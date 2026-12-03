@@ -186,7 +186,11 @@ import java.io.File
         AlertDialog(onDismissRequest={editing=null}, title={Text("Configure ${initial.kind}")}, text={Column(Modifier.verticalScroll(rememberScrollState())) {
             OutlinedTextField(name,{name=it},label={Text("Name")})
             OutlinedTextField(endpoint,{endpoint=it},label={Text("HTTPS endpoint (loopback HTTP allowed)")})
-            OutlinedTextField(model,{model=it},label={Text("Model / resource ID")})
+            if(initial.kind in setOf("openai","anthropic","agent")) ConnectionModelChoice(model,true,true,{model=it},discover={
+                com.jarves.mh.network.ConnectionProviderApiClient(context).discoverModels(endpoint,
+                    secret.ifBlank {vault.get(initial.credentialId).orEmpty()},
+                    if(initial.kind=="anthropic") com.jarves.mh.model.ProviderProtocol.ANTHROPIC else com.jarves.mh.model.ProviderProtocol.OPENAI_CHAT)
+            }) else OutlinedTextField(model,{model=it},label={Text("Resource ID")})
             OutlinedTextField(scopes,{scopes=it},label={Text("Granted scopes (documentation)")})
             OutlinedTextField(secret,{secret=it},label={Text("Token; blank keeps saved credential")},visualTransformation=PasswordVisualTransformation())
             Text(error)

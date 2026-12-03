@@ -125,6 +125,7 @@ class ClaudeRuntimeBridge(
             return@withContext sessionId
         }
 
+        var skillSession: AgentSkillSession? = null
         var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         var appToolConfig: File? = null
         var formatGateway: LocalFormatGateway? = null
@@ -168,11 +169,15 @@ class ClaudeRuntimeBridge(
             // Build a context-aware prompt that includes conversation history
             val guestWorkspacePath = "/workspace/$projectSlug"
             appToolConfig = com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"claude",installed.rootfs)
+            skillSession = AgentSkillSession.prepare(context, installed, com.jarves.mh.model.AgentKind.CLAUDE_CODE)
             val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
 
             val command = buildList {
                 add(launch.executable)
-                addAll(com.jarves.mh.capabilities.AgentToolAccess.claudeArgs(appToolConfig))
+                addAll(coexistingClaudeMcpArguments(
+                    skillSession?.arguments.orEmpty(),
+                    com.jarves.mh.capabilities.AgentToolAccess.claudeArgs(appToolConfig),
+                ))
                 // Do not use --bare here: Claude Code bare mode ignores CLAUDE_CODE_OAUTH_TOKEN,
                 // which is how setup-token authenticates Claude subscriptions.
                 add("-p")
@@ -195,6 +200,7 @@ class ClaudeRuntimeBridge(
                 launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token, "MH_APPROVAL_SESSION" to sessionId),
                 command,
                 guestWorkspacePath = guestWorkspacePath,
+                extraBinds = skillSession?.binds.orEmpty(),
             )
             activeProcess = process
             workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
@@ -287,6 +293,7 @@ class ClaudeRuntimeBridge(
                 )
             }
         }
+        skillSession?.close()
         toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
         appToolConfig?.delete()
         formatGateway?.close()
@@ -303,9 +310,9 @@ class ClaudeRuntimeBridge(
      * authenticate. Used by Test connection for Claude subscriptions, which have no HTTP endpoint
      * the app could ping directly. Returns the reply, or throws with Claude Code's error text.
      */
-    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L): String = withContext(Dispatchers.IO) {
+    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L, authToken: String? = null): String = withContext(Dispatchers.IO) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        val secret = secretFor(provider).orEmpty()
+        val secret = authToken ?: secretFor(provider).orEmpty()
         check(secret.isNotBlank()) { "No Claude subscription token is saved." }
         val installed = installer.installedRuntime()
         val probeDir = File(context.cacheDir, "claude-hello").apply { mkdirs() }
@@ -1178,4 +1185,10 @@ class ClaudeRuntimeBridge(
             "venv",
         )
     }
+}
+
+/** Claude accepts multiple config paths in one variadic option; preserve both managers. */
+internal fun coexistingClaudeMcpArguments(managed: List<String>, appTools: List<String>): List<String> {
+    if (managed.firstOrNull() != "--mcp-config" || appTools.firstOrNull() != "--mcp-config") return managed + appTools
+    return listOf("--mcp-config", managed[1], appTools[1]) + managed.drop(2) + appTools.drop(2)
 }

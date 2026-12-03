@@ -73,7 +73,7 @@ class AntigravityAuthController(
             runtime.rootfs,
             workspace,
             // SSH selects agy's official manual browser URL + one-time code flow.
-            // NativeSpawn supplies a real PTY; kage remains only the terminal.
+            // NativeSpawn supplies a real PTY; PocketDev remains only the terminal.
             mapOf(
                 "SSH_CONNECTION" to "127.0.0.1 1 127.0.0.1 1",
                 "TERM" to "xterm-256color",
@@ -98,6 +98,7 @@ class AntigravityAuthController(
         var renderingScreenCompleted = false
         var privacyScreenCompleted = false
         var workspaceTrustCompleted = false
+        var licenseAnswered = false
         try {
             while (running.isAlive || native.outputFile.length() > offset) {
                 val available = native.outputFile.length() - offset
@@ -157,7 +158,29 @@ class AntigravityAuthController(
                         message = str(R.string.rt_agy_finish_sign_in),
                     )
                 }
-                if (isSignedInScreen(clean)) {
+                // Google AI Pro / Workspace accounts get a license picker after OAuth. Quitting
+                // agy there kept the token but never saved the license tier and project, so
+                // the app showed "connected" while every task failed with "authentication
+                // required" (#95). Accept the highlighted (first) license, as a user would.
+                val licensePromptAt = latestLicensePrompt(clean)
+                // Answer once: Ink repaints the picker, and a second Enter could confirm
+                // something else on the next screen.
+                if (!licenseAnswered && licensePromptAt >= 0 &&
+                    clean.length - licensePromptAt > LICENSE_PROMPT_MIN_CHARS
+                ) {
+                    running.outputStream.write("\r\n".toByteArray())
+                    running.outputStream.flush()
+                    licenseAnswered = true
+                    mutableState.value = mutableState.value.copy(
+                        message = str(R.string.rt_agy_selecting_license),
+                    )
+                }
+                if (clean.contains("Account ineligible", true)) {
+                    val reason = clean.substringAfterLast("Account ineligible", "")
+                        .trimStart(':', ' ').lineSequence().firstOrNull().orEmpty().take(200)
+                    error(str(R.string.rt_agy_account_ineligible, reason.ifBlank { "-" }))
+                }
+                if (isSignedInScreen(clean, licensePromptAt)) {
                     val email = extractSignedInEmail(clean)
                     mutableState.value = AntigravityAuthState(
                         AntigravityAuthStatus.COMPLETING,
@@ -167,7 +190,7 @@ class AntigravityAuthController(
                     // account's tier and project next to the token. Newer releases
                     // discard a token without them, so killing agy right away left
                     // every later task with "authentication required". Let it
-                    // settle, then quit cleanly. kage never reads that state.
+                    // settle, then quit cleanly. PocketDev never reads that state.
                     awaitCredentialSettled(running)
                     runCatching {
                         running.outputStream.write("/quit\r\n".toByteArray())
@@ -207,7 +230,7 @@ class AntigravityAuthController(
                     clean.contains("Native Terminal experience (inline)", true)
                 ) {
                     // Select inline rendering, which is the appropriate mode for
-                    // kage's captured PTY output.
+                    // PocketDev's captured PTY output.
                     running.outputStream.write("\u001B[B\r\n".toByteArray())
                     running.outputStream.flush()
                     renderingScreenCompleted = true
@@ -217,7 +240,7 @@ class AntigravityAuthController(
                     clean.contains("help improve Antigravity CLI", true)
                 ) {
                     // Optional interaction-data collection is selected by default.
-                    // kage uses the privacy-preserving choice: Space clears
+                    // PocketDev uses the privacy-preserving choice: Space clears
                     // the checkbox, then two Tabs focus Done and Enter confirms.
                     val optOutAndFinish = if (clean.contains("[x] Yes", true)) {
                         " \t\t\r\n"
@@ -236,7 +259,7 @@ class AntigravityAuthController(
                     clean.contains("Yes, I trust this folder", true)
                 ) {
                     // The authentication workspace is created and owned privately
-                    // by kage and contains no user project files.
+                    // by PocketDev and contains no user project files.
                     running.outputStream.write("\r\n".toByteArray())
                     running.outputStream.flush()
                     workspaceTrustCompleted = true
@@ -273,7 +296,14 @@ class AntigravityAuthController(
         val startedAt = System.currentTimeMillis()
         while (running.isAlive && System.currentTimeMillis() - startedAt < CREDENTIAL_SETTLE_TIMEOUT_MS) {
             delay(250)
-            val signature = if (credential.isFile) credential.length() to credential.lastModified() else -1L to -1L
+            // Watch agy's whole state directory: the license tier and project are written
+            // next to the token, sometimes after it.
+            val signature = if (credential.isFile) {
+                val files = credential.parentFile?.walkTopDown()?.filter(File::isFile)?.toList().orEmpty()
+                files.sumOf(File::length) to (files.maxOfOrNull(File::lastModified) ?: -1L)
+            } else {
+                -1L to -1L
+            }
             val now = System.currentTimeMillis()
             if (signature != lastSignature) {
                 lastSignature = signature
@@ -339,7 +369,7 @@ class AntigravityAuthController(
             // Under Android PRoot agy deliberately uses this file instead of a
             // Linux Secret Service keyring. Deleting this exact app-private file
             // is the deterministic equivalent of agy's /logout; its contents are
-            // never read, copied, or logged by kage.
+            // never read, copied, or logged by PocketDev.
             val credential = officialCredentialFile()
             if (credential.exists()) {
                 check(credential.delete()) {
@@ -427,13 +457,30 @@ private val AGY_SIGNED_OUT_MARKERS = listOf(
 )
 
 private const val CREDENTIAL_SETTLE_TIMEOUT_MS = 20_000L
-private const val CREDENTIAL_STABLE_MS = 3_000L
+private const val CREDENTIAL_STABLE_MS = 5_000L
 private const val QUIT_WAIT_STEPS = 100 // 10 seconds
 private const val SIGN_IN_CHECK_TIMEOUT_MS = 90_000L
 
-private fun isSignedInScreen(output: String): Boolean =
-    output.contains("for shortcuts", true) ||
+private const val LICENSE_PROMPT_MIN_CHARS = 40
+
+/** Index of the most recent license-picker prompt, or -1. */
+internal fun latestLicensePrompt(output: String): Int = maxOf(
+    output.lastIndexOf("Select available license", ignoreCase = true),
+    output.lastIndexOf("Select License", ignoreCase = true),
+)
+
+/**
+ * After a license prompt only agy's real main screen ("? for shortcuts") counts: the picker
+ * itself lists "Google AI Pro" and used to be mistaken for a finished sign-in.
+ */
+internal fun isSignedInScreen(output: String, licensePromptAt: Int = latestLicensePrompt(output)): Boolean {
+    if (output.contains("Account ineligible", true)) return false
+    if (licensePromptAt >= 0) {
+        return output.substring(licensePromptAt).contains("for shortcuts", true)
+    }
+    return output.contains("for shortcuts", true) ||
         (output.contains("Antigravity CLI", true) && output.contains("Google AI", true))
+}
 
 private fun extractSignedInEmail(output: String): String? =
     Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)

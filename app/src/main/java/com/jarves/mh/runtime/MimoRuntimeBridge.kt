@@ -76,10 +76,11 @@ class MimoRuntimeBridge(
     }
 
     /** Real provider discovery, without starting a model turn. No guessed model catalog. */
-    override suspend fun discoverModels(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+    override suspend fun discoverModels(): List<Pair<String, String>> = discoverSetupModels(null)
+    suspend fun discoverSetupModels(key: String?): List<Pair<String, String>> = withContext(Dispatchers.IO) {
         check(localSession == null) { "Stop the current run before checking models." }
         try {
-            startServer(File(context.filesDir, "agent-setup"), "/workspace/agent-setup")
+            startServer(File(context.filesDir, "agent-setup"), "/workspace/agent-setup", keyOverride = key)
             MimoModel.connected(checkNotNull(api).providers()).map { it.key to it.name }.also {
                 if (it.isEmpty()) throw PhoneAgentSetupException("No connected models. Check your Anthropic API key, then try again.")
             }
@@ -87,14 +88,34 @@ class MimoRuntimeBridge(
         finally { closeServer() }
     }
 
-    override fun selectModel(key: String) { preferences.edit().putString("model", key).apply() }
-    override fun selectedModel(): String? = preferences.getString("model", null)
+    suspend fun testConnection(key: String, modelKey: String): String = withContext(Dispatchers.IO) {
+        check(localSession == null) { "Stop the current run before testing." }
+        try {
+            startServer(File(context.cacheDir, "mimo-probe").apply { mkdirs() }, "/workspace/mimo-probe", keyOverride = key)
+            val client = checkNotNull(api)
+            val models = MimoModel.connected(client.providers())
+            val selected = if(modelKey.isBlank()) models.firstOrNull() ?: error("No connected MiMo models.") else models.firstOrNull { it.key == modelKey } ?: error("Choose an available MiMo model first.")
+            val session = client.createSession()
+            var answered = false
+            withTimeout(90_000) {
+                MimoTurn(client).run(session, "probe", "Reply exactly OK. Do not use tools.", selected, { false }) { event ->
+                    if (event is RuntimeEvent.ToolRequested) client.permission(event.request.approvalId, false)
+                    if (event is RuntimeEvent.AssistantSnapshot) answered = true
+                }
+            }
+            check(answered) { "MiMo completed without an assistant reply." }
+            "MiMo replied using the selected model."
+        } finally { closeServer() }
+    }
+
+    override fun selectModel(key: String) { preferences.edit().apply { if(key.isBlank()) remove("model") else putString("model", key) }.apply() }
+    override fun selectedModel(): String? = preferences.getString("model", null)?.takeIf {it.isNotBlank()}
 
     private var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
-    private suspend fun startServer(workspace: File, guestPath: String, cancelable: Boolean=false) {
+    private suspend fun startServer(workspace: File, guestPath: String, cancelable: Boolean=false, keyOverride: String? = null) {
         check(!cancelable || !stopped) {"Stopped by user"}
         check(installed()) { "Install MiMo Code from Agents before starting." }
-        val key = secret().orEmpty()
+        val key = keyOverride ?: secret().orEmpty()
         check(key.isNotBlank()) { "Sign in to MiMo Code with an Anthropic API key first." }
         val runtime = runtime()
         AgentToolAccess.prepare(context,"mimo",runtime.rootfs)

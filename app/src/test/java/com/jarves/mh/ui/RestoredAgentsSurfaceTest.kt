@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.jarves.mh.R
 import com.jarves.mh.model.*
@@ -36,9 +37,9 @@ class RestoredAgentsSurfaceTest {
         compose.setContent { view=LocalView.current; KageTheme(theme) { Surface(Modifier.fillMaxSize()) {content()} } }
         compose.waitForIdle()
     }
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        compose.runOnIdle {
+    private fun shot(name: String, synchronize: Boolean = true) {
+        if (synchronize) compose.waitForIdle()
+        val capture: () -> Unit = {
             val root=view.rootView
             val bitmap=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888)
             val canvas=android.graphics.Canvas(bitmap)
@@ -52,6 +53,8 @@ class RestoredAgentsSurfaceTest {
             val file=File("../proof/restored-agents/$name-${theme.name.lowercase()}.png").canonicalFile
             file.parentFile.mkdirs();file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
         }
+            if (synchronize) compose.runOnIdle(capture)
+        else androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync(capture)
     }
     private fun both(name: String) {
         compose.runOnIdle {theme=AppThemeMode.LIGHT};compose.mainClock.advanceTimeByFrame();shot(name)
@@ -122,13 +125,36 @@ class RestoredAgentsSurfaceTest {
     }
     @Test fun originalMcpSetupAndEditor() {
         render {McpServersScreen {}}
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(label(R.string.mcp_empty_list)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(label(R.string.mcp_title)).assertExists();both("12-mcp-setup")
         compose.onNodeWithText(label(R.string.mcp_add_server)).performClick()
-        compose.mainClock.autoAdvance=false
+        compose.waitUntil(5_000) { compose.onAllNodes(isPopup()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText(label(R.string.mcp_add_server)) and hasAnyAncestor(isPopup())).performClick()
         compose.mainClock.advanceTimeBy(500)
-        compose.onNodeWithText(label(R.string.mcp_server_name)).assertExists()
-        both("13-mcp-add-server")
+        // This upstream AlertDialog continually requests layout in Robolectric. Read its
+        // real semantics and draw its windows without Compose's global idle heuristic.
+        for (mode in listOf(AppThemeMode.LIGHT, AppThemeMode.DARK)) {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { theme=mode }
+            compose.mainClock.advanceTimeBy(500)
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val cls=Class.forName("android.view.WindowManagerGlobal")
+                val global=cls.getDeclaredMethod("getInstance").invoke(null)
+                val roots=cls.getDeclaredField("mViews").apply {isAccessible=true}.get(global) as List<*>
+                val texts=mutableListOf<String>()
+                fun semantics(node: androidx.compose.ui.semantics.SemanticsNode) {
+                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.forEach {texts+=it.text}
+                    node.children.forEach(::semantics)
+                }
+                fun visit(v: android.view.View) {
+                    v.javaClass.methods.firstOrNull {it.name=="getSemanticsOwner" && it.parameterCount==0}
+                        ?.invoke(v)?.let { semantics((it as androidx.compose.ui.semantics.SemanticsOwner).unmergedRootSemanticsNode) }
+                    if (v is android.view.ViewGroup) for(i in 0 until v.childCount) visit(v.getChildAt(i))
+                }
+                roots.filterIsInstance<android.view.View>().forEach(::visit)
+                assertTrue("Original MCP editor field must be present: $texts",label(R.string.mcp_server_name) in texts)
+            }
+            shot("13-mcp-add-server", synchronize=false)
+        }
     }
     @Test fun originalLanguageFirstRun() {
         render {InitialLanguageSetupScreen("en",theme,{}, {}, {})}

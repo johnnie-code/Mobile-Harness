@@ -192,7 +192,7 @@
     <string name="theme_toggle">تبديل المظهر</string>
     <string name="provider_setup_settings_title">مزود الذكاء الاصطناعي والإعدادات</string>
     <string name="provider_device_title">هاتفك هو مساحة العمل</string>
-    <string name="provider_device_desc">يتحقق Mobile Harness من التوافق قبل تنزيل بيئة Linux الخاصة.</string>
+    <string name="provider_device_desc">يتحقق kage من التوافق قبل تنزيل بيئة Linux الخاصة.</string>
     <string name="provider_memory">الذاكرة</string><string name="provider_memory_mode">%1$s غيغابايت متاحة · %2$s</string><string name="provider_full_mode">الوضع الكامل</string><string name="provider_lite_mode">الوضع الخفيف</string><string name="provider_unknown">غير معروف</string><string name="provider_android_version">Android %1$s</string>
     <string name="provider_security_warning">افتح المشاريع التي تثق بها فقط. بيئة Linux المحلية هي طبقة توافق وليست صندوق حماية أمنيًا محصنًا.</string>
     <string name="provider_step_of">الخطوة %1$d من %2$d</string><string name="provider_secure_setup">إعداد آمن</string><string name="provider_connect_ai">وصّل الذكاء الاصطناعي</string><string name="provider_connect_ai_desc">اختر كيفية وصول kage إلى نموذج البرمجة.</string><string name="provider_keys_secure">يتم تشفير مفاتيح API في التخزين الآمن لنظام Android.</string><string name="provider_continue">متابعة</string><string name="provider_use_another_agent">استخدام وكيل برمجة آخر</string><string name="provider_skip_setup_later">تخطٍّ، والإعداد لاحقًا من الإعدادات</string><string name="provider_beta">تجريبي</string>

@@ -390,4 +390,6 @@
     <string name="nav_vault">Vault</string>
     <string name="nav_nex">NEX</string>
     <string name="nav_cloud_pc">Cloud PC</string>
+    <string name="phone_control_service_label">kage Phone control</string>
+    <string name="phone_control_accessibility_description">Allows agents you approve in kage to inspect the foreground app, tap the display, and capture screenshots. Enable only if you want agents to control this phone. Each action also requires kage consent; secure windows remain protected by Android.</string>
 </resources>

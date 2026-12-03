@@ -12,10 +12,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.util.UUID
 
+data class CliOperation(val message: String = "", val busy: Boolean = false, val failed: Boolean = false, val diagnostic: String = "")
+
 data class PcState(
     val status: JSONObject = JSONObject().put("state","unknown"), val connection: String = "Not connected",
     val serverUrl: String = "", val reachability: String = "Checking", val actionResult: String = "", val needsKey: Boolean = false,
+    val cliOperations: Map<String, CliOperation> = emptyMap(),
     val actionStage: Int = 0, val actionBusy: Boolean = false,
+    val pendingDesktop: Boolean = false, val lastAction: String = "", val actionFailed: Boolean = false, val diagnostic: String = "",
     val error: String = "", val desktop: Boolean = false, val image: Bitmap? = null,
     val desktopConnection: String = "Not connected", val terminalConnection: String = "Detached",
     val terminal: String = "", val clipboard: String = "", val jobs: String = "", val log: String = "", val restarted: Boolean = false,
@@ -32,6 +36,7 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
     val state=mutable.asStateFlow()
     private val lock=Any()
     private fun update(block: (PcState)->PcState) { synchronized(lock) { mutable.value=block(mutable.value) } }
+    private var desktopOpenJob: Job?=null
     private var desktopJob: Job?=null; private var terminalJob: Job?=null
     private var desktopSocket: PcSocket?=null; private var terminalSocket: PcSocket?=null
     private val framebuffer=PcFramebuffer()
@@ -61,22 +66,62 @@ class CloudPcModel(app: Application): AndroidViewModel(app) {
                 if(identity.isNotBlank()) { withContext(Dispatchers.IO) { save("identity",identity) } }
                 update { it.copy(status=status,connection="Connected",serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability="Reachable",needsKey=!settings.hasToken(),restarted=it.restarted || restarted) }
                 if(restarted) { desktopSocket?.close(); terminalSocket?.close() }
+                if(mutable.value.pendingDesktop) {
+                    if(pcDesktopReady(status)) openDesktop()
+                    else if(status.optString("state") in setOf("failed","error")) update { it.copy(pendingDesktop=false,error="The machine could not start. Review its status, then choose Open desktop to try again.") }
+                }
                 retry=1000; delay(3000)
             } catch(e: CancellationException) { throw e }
-            catch(e: Exception) { update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability=pcConnectionLabel(e),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403)),connection="Disconnected · retrying: ${e.message.orEmpty()}") }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
+            catch(e: Exception) { update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),reachability=pcConnectionLabel(e),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403)),pendingDesktop=false,connection="Disconnected · retrying",diagnostic=redact(e.message.orEmpty())) }; delay(retry); retry=(retry*2).coerceAtMost(30000) }
         }
     } }
     fun saveConnection(url: String,key: String) { settings.endpoint=url; if(key.isNotBlank()) settings.saveToken(key); update { it.copy(serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken(),reachability="Checking") } }
     fun action(action: String)=viewModelScope.launch {
-        update { it.copy(actionResult="Requesting $action…",error="",actionStage=1,actionBusy=true) }
+        if(mutable.value.actionBusy) return@launch
+        if(action in setOf("stop","restart")) update { it.copy(pendingDesktop=false) }
+        update { it.copy(actionResult="Requesting $action…",lastAction=action,actionFailed=false,diagnostic="",error="",actionStage=1,actionBusy=true) }
         try {
             val result=withContext(Dispatchers.IO) { api.control(action) }
-            update { it.copy(actionStage=2,actionBusy=false,actionResult=pcActionResult(action,result),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
+            update { it.copy(actionStage=2,actionBusy=false,actionResult="Server responded to $action request. Refreshing machine status…",diagnostic=redact(pcActionResult(action,result)),reachability="Reachable",serverUrl=effectiveCloudPcUrl(settings.endpoint)) }
         } catch(e: CancellationException) { throw e }
-        catch(e: Exception) { update { it.copy(actionStage=2,actionBusy=false,actionResult="$action · ${e.message ?: e.javaClass.simpleName}",reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
+        catch(e: Exception) { update { it.copy(actionStage=2,actionBusy=false,pendingDesktop=false,actionFailed=true,actionResult="Couldn’t $action the machine. Check your connection and try again.",diagnostic=redact(e.message.orEmpty()),reachability=pcConnectionLabel(e),serverUrl=effectiveCloudPcUrl(settings.endpoint),needsKey=!settings.hasToken() || (e is PcHttpFailure && e.status in setOf(401,403))) } }
     }
-    fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error=e.message ?: "Operation failed") } } }
-    fun openDesktop() { update { it.copy(desktop=true) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }
+    private fun redact(value: String): String = redactPcDiagnostic(value, settings.token())
+    fun requestDesktop() {
+        if(mutable.value.pendingDesktop || mutable.value.actionBusy) return
+        if(pcDesktopReady(mutable.value.status)) openDesktop()
+        else {
+            update { it.copy(pendingDesktop=true) }; action("start")
+            desktopOpenJob?.cancel()
+            desktopOpenJob=viewModelScope.launch {
+                delay(120_000)
+                update { if(it.pendingDesktop) it.copy(pendingDesktop=false,error="The machine is taking longer than expected. Check its status and choose Open desktop to try again.") else it }
+            }
+        }
+    }
+    fun cancelDesktopOpen() { desktopOpenJob?.cancel(); update { it.copy(pendingDesktop=false) } }
+    fun run(block: suspend ()->Unit)=viewModelScope.launch { try { update { it.copy(error="") }; block() } catch(e: CancellationException) { throw e } catch(e: Exception) { update { it.copy(error="Cloud PC operation failed. Check the connection and try the action again.",diagnostic=redact(e.message.orEmpty())) } } }
+    fun runCli(id: String, block: suspend ((String) -> Unit) -> Unit) {
+        if (mutable.value.cliOperations.values.any { it.busy }) return
+        fun publish(value: CliOperation) = update { it.copy(cliOperations=it.cliOperations + (id to value)) }
+        publish(CliOperation("Checking Cloud PC…", busy=true))
+        viewModelScope.launch {
+            try {
+                block { publish(CliOperation(it, busy=true)) }
+                publish(mutable.value.cliOperations.getValue(id).copy(busy=false))
+            } catch (e: CancellationException) {
+                publish(CliOperation("Request stopped. Check Agent jobs before retrying an installation.", failed=true))
+                throw e
+            } catch (e: Exception) {
+                var diagnostic=e.message.orEmpty()
+                settings.token()?.takeIf { it.isNotBlank() }?.let { diagnostic=diagnostic.replace(it,"[redacted]") }
+                diagnostic=diagnostic.replace(Regex("(?i)(Bearer |api[_-]?key[=: ]+|token[=: ]+)[^\\s]+"),"$1[redacted]")
+                publish(CliOperation("Couldn’t open the agent. Check your Cloud PC connection and try again.", failed=true,
+                    diagnostic=diagnostic.takeLast(4000)))
+            }
+        }
+    }
+    fun openDesktop() { desktopOpenJob?.cancel(); update { it.copy(desktop=true,pendingDesktop=false) }; if(desktopJob?.isActive!=true) desktopJob=connect("desktop") }
     fun exitDesktop() { update { it.copy(desktop=false) }; desktopJob?.cancel(); desktopJob=null; desktopSocket?.close(); desktopSocket=null }
     fun attachTerminal() { if(terminalJob?.isActive!=true) terminalJob=connect("terminal") }
     fun detachTerminal() { terminalSocket?.send(JSONObject().put("type","detach")); terminalJob?.cancel(); terminalJob=null; terminalSocket?.close(); terminalSocket=null; update { it.copy(terminalConnection="Detached · session retained") } }

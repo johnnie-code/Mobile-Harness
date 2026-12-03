@@ -187,6 +187,7 @@ class AntigravityRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val finished = ConcurrentHashMap.newKeySet<String>()
+    private val workerControl = WorkerRunControl()
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested = false
@@ -333,6 +334,7 @@ class AntigravityRuntimeBridge(
             return@withContext sessionId
         }
 
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         runCatching {
             RuntimeTaskController.stopAction = {
                 userStopRequested = true
@@ -345,17 +347,19 @@ class AntigravityRuntimeBridge(
             checkpoints.createCheckpoint(projectId, workspace)
             val before = checkpoints.snapshot(workspace)
             com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"antigravity",installed.rootfs)
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"antigravity")
             val command = antigravityCommand(model(), effort(), conversationId(projectId))
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity"),
+                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
                 command,
                 guestWorkspacePath = "/workspace/$projectSlug",
                 emulateHardLinks = false,
             )
             activeProcess = process
+            workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
             if (userStopRequested) process.destroy()
             val request = JSONObject()
                 .put("event", "user")
@@ -487,6 +491,8 @@ class AntigravityRuntimeBridge(
             if (userStopRequested) cancelForegroundRuntime()
             else finishForegroundRuntime(false, projectSlug, message)
         }
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
+        workerControl.clear(sessionId)
         activeProcess = null
         activeSessionId = null
         activeProjectSlug = ""
@@ -499,6 +505,10 @@ class AntigravityRuntimeBridge(
         // agy headless streaming rejects control_response messages. This driver is
         // intentionally launched with --dangerously-skip-permissions by explicit
         // product choice, so no Antigravity approval can be pending here.
+    }
+
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
+        workerControl.setPaused(sessionId, paused)
     }
 
     override suspend fun stopSession(sessionId: String) {

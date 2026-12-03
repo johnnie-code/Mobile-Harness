@@ -1,6 +1,8 @@
 package com.jarves.mh.cloudpc
 
 import androidx.compose.ui.Alignment
+import com.jarves.mh.ui.KageSpace
+import com.jarves.mh.ui.OperationProgress
 
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -33,30 +35,31 @@ import org.json.JSONObject
     var tab by remember { mutableStateOf(initialTab) }
     var showLogs by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    val navigation=com.jarves.mh.ui.LocalKageNavigation.current
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=navigation.openDrawer) {Text("History")}
             Text("Cloud PC",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
             TextButton(onClick={showLogs=true}) {Text("Logs")}
         }
         Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
         CloudPcConnection(model, state)
-        CloudPcPlay(state) { if(state.status.optString("state") in setOf("ready","running")) model.openDesktop() else model.action("start") }
+        CloudPcPlay(state, model::requestDesktop)
+        if(state.pendingDesktop) TextButton(onClick=model::cancelDesktopOpen,modifier=Modifier.heightIn(min=48.dp)) { Text("Cancel opening desktop") }
+        if(state.actionFailed) TextButton(onClick={model.action(state.lastAction)},modifier=Modifier.heightIn(min=48.dp)) { Text("Try again") }
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
+            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
         }
         when(tab) {
             "Control" -> {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={model.action("start")},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Start")}
-                    OutlinedButton(onClick={confirmAction="stop"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Stop")}
-                    OutlinedButton(onClick={confirmAction="restart"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Restart")}
+                    Button(enabled=!state.actionBusy,onClick={model.action("start")},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Start")}
+                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="stop"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Stop")}
+                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="restart"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Restart")}
                 }
-                if(state.actionStage>0) {
-                    LinearProgressIndicator(progress={state.actionStage/2f},modifier=Modifier.fillMaxWidth())
-                    Text(if(state.actionBusy)"Request sent · awaiting response" else "Server response received",style=MaterialTheme.typography.labelSmall)
-                }
+                if(state.actionBusy) OperationProgress("Requesting ${state.lastAction} · awaiting server response…")
                 com.jarves.mh.ui.SettingsSection("Machine", "Live server status") {
                     (listOf("state","uptime","disk_use","last_heartbeat","last_error") + listOf("cpu_count","memory_total","disk_total").filter {state.status.has(it)}).forEach { key ->
                         Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -78,7 +81,7 @@ import org.json.JSONObject
     }
     if(showLogs)com.jarves.mh.ui.KageSheet(onDismiss={showLogs=false}) {
         Text("Connection & logs",style=MaterialTheme.typography.titleLarge)
-        SelectionContainer {Text(listOf(state.serverUrl,state.connection,state.actionResult,state.error,state.log.ifBlank {"No session logs yet."},state.status.toString(2)).filter {it.isNotBlank()}.joinToString("\n\n"),modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),style=MaterialTheme.typography.bodySmall)}
+        SelectionContainer {Text(listOf(state.serverUrl,state.connection,state.actionResult,state.diagnostic,state.error,state.log.ifBlank {"No session logs yet."},state.status.toString(2)).filter {it.isNotBlank()}.joinToString("\n\n"),modifier=Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),style=MaterialTheme.typography.bodySmall)}
     }
     if(confirmAction.isNotBlank()) AlertDialog(onDismissRequest={confirmAction=""},title={Text("${confirmAction.replaceFirstChar { it.uppercase() }} Cloud PC?")},text={Text("Running work and unsaved changes may be interrupted.")},confirmButton={TextButton(onClick={model.action(confirmAction);confirmAction=""}) { Text("Confirm") }},dismissButton={TextButton(onClick={confirmAction=""}) { Text("Cancel") }})
     if(state.desktop) Dialog(onDismissRequest=model::exitDesktop,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
@@ -91,51 +94,62 @@ import org.json.JSONObject
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             com.jarves.mh.ui.KageChip(state.status.optString("state","unknown"))
             Text(state.connection)
-            FilledTonalButton(onClick=onPlay,modifier=Modifier.fillMaxWidth().height(60.dp)) { Text("▶  Play · Open desktop") }
+            FilledTonalButton(onClick=onPlay,enabled=!state.actionBusy && !state.pendingDesktop,modifier=Modifier.fillMaxWidth().heightIn(min=60.dp)) { Text(if(state.pendingDesktop) "Waiting for machine to be ready…" else "▶  Play · Open desktop") }
+            if(state.pendingDesktop) OperationProgress("Starting machine · the desktop will open when ready")
         }
     }
 }
 
 @Composable fun DesktopSurface(state: PcState,send: (JSONObject)->Unit,exit: ()->Unit) {
-    var controls by remember { mutableStateOf(true) }
+    var controls by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var desktopView by remember { mutableStateOf<DesktopView?>(null) }
     val context=LocalContext.current
     val view=androidx.compose.ui.platform.LocalView.current
     DisposableEffect(view) {
         val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).apply { systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
-        onDispose { window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+        window?.let { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it,false); androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).apply { systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
+        val focusListener=android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused -> if(focused && window!=null) androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+        onDispose { if(view.viewTreeObserver.isAlive)view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener); window?.let { androidx.core.view.WindowCompat.getInsetsController(it,it.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } }
     }
     BackHandler(onBack=exit)
     Surface(color=androidx.compose.ui.graphics.Color.Black,modifier=Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory={ DesktopView(it,send).also { v -> desktopView=v } },update={it.frame=state.image; it.invalidate()},modifier=Modifier.fillMaxSize().testTag("desktop-surface"))
-            Column(Modifier.statusBarsPadding().padding(12.dp)) {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick=exit) { Text("Exit desktop") }
-                    OutlinedButton(onClick={controls=!controls}) { Text(if(controls) "Hide controls" else "Controls") }
-                }
-                Text(state.desktopConnection,color=androidx.compose.ui.graphics.Color.White)
-                if(controls) {
-                    Row {
-                        TextButton(onClick={desktopView?.keyboard()}) { Text("Keyboard") }
-                        TextButton(onClick={desktopView?.resetZoom()}) { Text("Fit") }
-                        TextButton(onClick={ send(JSONObject().put("type","key").put("key",0xff0d).put("down",true)); send(JSONObject().put("type","key").put("key",0xff0d).put("down",false)) }) { Text("Enter") }
-                        TextButton(onClick={ send(JSONObject().put("type","key").put("key",0xff1b).put("down",true)); send(JSONObject().put("type","key").put("key",0xff1b).put("down",false)) }) { Text("Esc") }
-                    }
-                    Row {
-                        TextButton(onClick={
-                            val manager=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(KageSpace.md)) {
+                if(!controls) FilledTonalButton(onClick={controls=true},modifier=Modifier.align(Alignment.End).heightIn(min=48.dp)) { Text("Controls") }
+                if(controls) Surface(shape=MaterialTheme.shapes.large, color=MaterialTheme.colorScheme.surface, tonalElevation=KageSpace.xs) {
+                    DesktopControls(state,exit,{controls=false},{desktopView?.keyboard()},{desktopView?.resetZoom()},send,
+                        { val manager=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             val text=manager.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().take(65536)
-                            send(JSONObject().put("type","clipboard").put("text",text))
-                        }) { Text("Send clipboard") }
-                        TextButton(onClick={ (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Cloud PC",state.clipboard)) }) { Text("Copy remote") }
-                    }
-                    Text("Tap click · hold right click · drag · two fingers scroll · pinch zoom",color=androidx.compose.ui.graphics.Color.White,style=MaterialTheme.typography.bodySmall)
+                            send(JSONObject().put("type","clipboard").put("text",text)) },
+                        { (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Cloud PC",state.clipboard)) })
                 }
-                if(state.image==null) Text("Waiting for a real framebuffer. ${state.desktopConnection}",color=androidx.compose.ui.graphics.Color.White)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun DesktopControls(state: PcState,exit: ()->Unit,hide: ()->Unit,keyboard: ()->Unit,fit: ()->Unit,
+    send: (JSONObject)->Unit,sendClipboard: ()->Unit,copyRemote: ()->Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(KageSpace.md),verticalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
+            Button(onClick=exit,modifier=Modifier.heightIn(min=48.dp)) { Text("Exit desktop") }
+            OutlinedButton(onClick=hide,modifier=Modifier.heightIn(min=48.dp)) { Text("Hide controls") }
+        }
+        Text(state.desktopConnection,color=MaterialTheme.colorScheme.onSurface)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
+            TextButton(onClick=keyboard,modifier=Modifier.heightIn(min=48.dp)) { Text("Keyboard") }
+            TextButton(onClick=fit,modifier=Modifier.heightIn(min=48.dp)) { Text("Fit") }
+            listOf("Enter" to 0xff0d,"Esc" to 0xff1b).forEach { (label,key) ->
+                TextButton(onClick={send(JSONObject().put("type","key").put("key",key).put("down",true));send(JSONObject().put("type","key").put("key",key).put("down",false))},modifier=Modifier.heightIn(min=48.dp)) { Text(label) }
+            }
+            TextButton(onClick=sendClipboard,modifier=Modifier.heightIn(min=48.dp)) { Text("Send clipboard") }
+            TextButton(onClick=copyRemote,modifier=Modifier.heightIn(min=48.dp)) { Text("Copy remote") }
+        }
+        Text("Tap click · hold right click · drag · two fingers scroll · pinch zoom",style=MaterialTheme.typography.bodySmall)
+        if(state.image==null) Text("Waiting for a real framebuffer. ${state.desktopConnection}",style=MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -234,7 +248,7 @@ class DesktopView(context: android.content.Context,private val send: (JSONObject
     Row { TextButton(onClick=model::attachTerminal) { Text("Attach") }; TextButton(onClick=model::detachTerminal) { Text("Detach") } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         LaunchedEffect(maxWidth,state.terminalConnection) { if(state.terminalConnection=="Connected") model.terminal(JSONObject().put("type","resize").put("cols",(maxWidth.value/8).toInt().coerceAtLeast(20)).put("rows",24)) }
-        SelectionContainer { Text(state.terminal.ifBlank { "Attach to your persistent PTY session." },fontFamily=FontFamily.Monospace,color=androidx.compose.ui.graphics.Color(0xff9effb5),modifier=Modifier.fillMaxWidth().heightIn(min=240.dp,max=420.dp).background(androidx.compose.ui.graphics.Color(0xff080d12)).verticalScroll(rememberScrollState()).padding(12.dp)) }
+        SelectionContainer { Text(state.terminal.ifBlank { "Attach to your persistent PTY session." },fontFamily=FontFamily.Monospace,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.fillMaxWidth().heightIn(min=240.dp,max=420.dp).background(MaterialTheme.colorScheme.surfaceContainer).verticalScroll(rememberScrollState()).padding(12.dp)) }
     }
     OutlinedTextField(input,{input=it},label={Text("Terminal input · paste supported")},modifier=Modifier.fillMaxWidth())
     Row { Button(onClick={model.terminal(JSONObject().put("type","stdin").put("data",input+"\n"));input=""}) { Text("Send") }; TextButton(onClick={model.terminal(JSONObject().put("type","signal").put("signal","SIGINT"))}) { Text("Ctrl-C") } }

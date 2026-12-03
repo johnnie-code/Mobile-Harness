@@ -22,6 +22,24 @@ import java.time.Instant
 class AppPreferences(private val context: Context) {
     private val preferences = context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
 
+    /** Context compaction, kept per chat so a compacted chat stays compacted after a restart. */
+    fun saveCompaction(chatId: String, record: org.json.JSONObject) {
+        preferences.edit().putString("compaction_$chatId", record.toString()).apply()
+    }
+
+    fun loadCompaction(chatId: String): org.json.JSONObject? {
+        val raw = preferences.getString("compaction_$chatId", null) ?: return null
+        return runCatching { org.json.JSONObject(raw) }.getOrNull()
+    }
+
+    fun clearCompaction(chatId: String) {
+        preferences.edit().remove("compaction_$chatId").apply()
+    }
+
+    var compactBudgetTokens: Int
+        get() = preferences.getInt("compact_budget_tokens", 120_000)
+        set(value) { preferences.edit().putInt("compact_budget_tokens", value).apply() }
+
     var onboardingComplete: Boolean
         get() = preferences.getBoolean("onboarding_complete", false)
         set(value) { preferences.edit().putBoolean("onboarding_complete", value).apply() }

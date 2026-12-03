@@ -1,0 +1,12 @@
+{
+  "version": "0.1.18",
+  "serverVersion": "0.1.18",
+  "pty": true,
+  "unauthenticatedStatus": 401,
+  "health": true,
+  "eventStream": true,
+  "createSession": true,
+  "providerDiscovery": true,
+  "modelRequestMade": false,
+  "platform": "host-linux-x64"
+}

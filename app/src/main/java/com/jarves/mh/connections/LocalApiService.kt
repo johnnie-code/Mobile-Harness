@@ -55,14 +55,52 @@ class LocalApiService: Service() {
                 val split=l.indexOf(':'); require(split>0); val name=l.substring(0,split).lowercase(); require(!headers.containsKey(name)); headers[name]=l.substring(split+1).trim()
             }
             val vault=ApiKeyVault(this)
+            val agentKeys=com.jarves.mh.capabilities.AgentApiKeys.of(this)
+            // Read-only surfaces for an outside agent: what it may call, and which keys exist.
+            if(request[1]=="/v1/ledger" || request[1]=="/v1/keys") {
+                require(request[0]=="GET")
+                val check=agentKeys.verify(headers["authorization"])
+                if(check.outcome!=com.jarves.mh.capabilities.AuthOutcome.OK) {
+                    respond(s,check.outcome.status,JSONObject().put("error",check.outcome.code).put("message",check.outcome.message)); return@use
+                }
+                if(request[1]=="/v1/ledger") {
+                    respond(s,200,com.jarves.mh.capabilities.EndpointLedger.build(
+                        com.jarves.mh.capabilities.AppCapabilities.get(application),agentKeys.list())); return@use
+                }
+                val keys=org.json.JSONArray()
+                agentKeys.list().forEach { keys.put(JSONObject().put("id",it.id).put("label",it.label).put("prefix",it.prefix)
+                    .put("createdAt",it.createdAt).put("lastUsedAt",it.lastUsedAt ?: JSONObject.NULL).put("revoked",it.revoked)) }
+                respond(s,200,JSONObject().put("keys",keys).put("caller",check.label ?: "agent key")); return@use
+            }
             if(request[1]=="/mcp") {
-                if(!getSharedPreferences("capability-tools",0).getBoolean("enabled",false)) { respond(s,404,JSONObject().put("error","Tools disabled")); return@use }
+                if(!getSharedPreferences("capability-tools",0).getBoolean("enabled",false) && !com.jarves.mh.plugins.McpPluginStore(this).anyEnabled()) { respond(s,404,JSONObject().put("error","Tools disabled")); return@use }
                 val toolToken=com.jarves.mh.capabilities.AgentToolAccess.authorizedToken(this,headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))
-                if(toolToken==null) { respond(s,401,JSONObject().put("error","Unauthorized")); return@use }
+                if(toolToken==null) {
+                    // An app-issued agent key is the other way in; its refusals say which way it failed.
+                    val issued=agentKeys.verify(headers["authorization"])
+                    if(issued.outcome!=com.jarves.mh.capabilities.AuthOutcome.OK) {
+                        respond(s,issued.outcome.status,JSONObject().put("error",issued.outcome.code).put("message",issued.outcome.message)); return@use
+                    }
+                    val presented=headers["authorization"].orEmpty().substringAfter(' ').trim()
+                    require(headers["transfer-encoding"]==null)
+                    val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..131072)
+                    val body=String(input.readBounded(count),Charsets.UTF_8)
+                    val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { presented }
+                    endpoint.caller=issued.label
+                    val output=kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { endpoint.handle(headers["authorization"],body) }
+                    if(JSONObject(body).optString("method")=="notifications/initialized") {
+                        s.getOutputStream().write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                    } else respond(s,output.first,output.second)
+                    return@use
+                }
                 require(request[0]=="POST" && headers["transfer-encoding"]==null)
                 val count=headers["content-length"]?.toIntOrNull() ?: 0; require(count in 1..131072)
                 val bytes=input.readBounded(count); require(bytes.size==count)
                 val endpoint=com.jarves.mh.capabilities.McpEndpoint(com.jarves.mh.capabilities.AppCapabilities.get(application)) { toolToken }
+                val agent=com.jarves.mh.capabilities.AgentToolAccess.caller(this,headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))
+                endpoint.caller=agent
+                endpoint.callerSession=com.jarves.mh.capabilities.AgentToolSessions.resolve(headers["authorization"],vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN).orEmpty())?.id
+                if(agent!=null) endpoint.authorize={name -> name.startsWith("plugins.") || com.jarves.mh.capabilities.AgentToolAccess.enabled(this,agent)}
                 val output=kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { endpoint.handle(headers["authorization"],String(bytes,Charsets.UTF_8)) }
                 if(JSONObject(String(bytes,Charsets.UTF_8)).optString("method")=="notifications/initialized") {
                     s.getOutputStream().write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())

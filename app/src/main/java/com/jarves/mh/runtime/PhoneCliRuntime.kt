@@ -13,7 +13,7 @@ import java.io.RandomAccessFile
 import java.util.UUID
 
 /** Only adapters with an ARM64 guest launch check belong in the phone list. */
-data class PhoneCli(val id: String, val name: String, val description: String, val npm: String, val binary: String, val loginLabel: String, val requiresKey: Boolean = true) {
+data class PhoneCli(override val id: String, override val name: String, override val description: String, val npm: String, val binary: String, override val loginLabel: String, override val requiresKey: Boolean = true): PhoneAgentDescription {
     val executable get() = when(id) {
         "crush" -> "/opt/mh-agents/crush/bin/crush"
         "opencode" -> "/opt/mh-agents/opencode/node_modules/@opencode/cli-linux-arm64/bin/opencode"
@@ -85,19 +85,22 @@ private class InstalledPhoneGuest(context: Context): PhoneGuestLauncher {
 }
 
 /** Uses exactly the same PRoot launcher, workspace, events and change review as built-ins. */
-class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge, private val guest: PhoneGuestLauncher = InstalledPhoneGuest(context)): RuntimeBridge by review {
+class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private val secret: ()->String?, review: RuntimeBridge, private val guest: PhoneGuestLauncher = InstalledPhoneGuest(context)): RuntimeBridge by review, PhoneAgentRuntime {
+    override val diagnosticsFiles get()=listOf("install-${cli.id}.log")
     private val installer=RuntimeInstaller(context)
     private val checkpoints=WorkspaceCheckpoints(context.filesDir,context)
     private val bus=MutableSharedFlow<RuntimeEvent>(extraBufferCapacity=64)
     override val events=bus.asSharedFlow()
+    private val workerControl=WorkerRunControl()
     @Volatile private var process: Process?=null
     @Volatile private var stopped=false
-    fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
-    fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
-    suspend fun install(progress: (String)->Unit)=withContext(Dispatchers.IO) {
+    private var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
+    override fun configureProjectRoot(id: String,root: String)=checkpoints.configureProjectRoot(id,root)
+    override fun installed(): Boolean=runCatching { File(guest.rootfs,"opt/mh-agents/${cli.id}/.ready").isFile }.getOrDefault(false)
+    override suspend fun install(progress: (PhoneAgentProgress)->Unit)=withContext(Dispatchers.IO) {
         if(installed()) return@withContext
         val rt=installer.installedRuntime()
-        progress("Installing ${cli.name} on this phone…")
+        progress(PhoneAgentProgress(PhoneSetupStage.INSTALLING,"Installing ${cli.name} on this phone…"))
         val log=File(context.cacheDir,"install-${cli.id}.log")
         val command=cli.installationCommand()
         val p=installer.process(rt.proot,rt.rootfs,File(context.filesDir,"agent-setup"),cli.environment("").filterKeys { it !in setOf("GH_TOKEN","KIRO_API_KEY","ANTHROPIC_API_KEY") },listOf("/bin/bash","-lc",command),outputFile=log,emulateHardLinks=false)
@@ -124,7 +127,9 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
             val history=conversationHistory.recentWithinCharacterBudget(100_000).joinToString("\n") { (if(it.fromUser) "User: " else "Assistant: ")+it.text }
             val fullPrompt=AgentToolAccess.prompt(context,cli.id)+"\nConversation so far:\n$history\n\nCurrent request:\n$prompt"
             log=File.createTempFile("phone-${cli.id}-",".log",context.cacheDir)
-            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id),cli.command(fullPrompt),log)
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,cli.id)
+            val p=guest.launch(workspace,"/workspace/$projectSlug",cli.environment(key)+AgentToolAccess.environment(context,cli.id)+mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),cli.command(fullPrompt),log)
+            workerControl.bind(id,(p as? NativeSpawnProcess)?.let {native -> {paused -> native.pauseWorker(paused)}})
             process=p; p.outputStream.close(); if(stopped) p.destroyForcibly()
             val decoder=PhoneCliOutputDecoder(cli.id,id)
             RandomAccessFile(log,"r").use { output ->
@@ -157,6 +162,8 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) { bus.emit(RuntimeEvent.SessionFailed(id,e.message ?: "${cli.name} failed")) }
         finally {
+            workerControl.clear(id)
+            toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)};toolLease=null
             process?.let { if(it.isAlive) it.destroyForcibly() }; process=null; log?.delete(); RuntimeTaskController.stopAction=null
             runCatching { context.startService(Intent(context,RuntimeExecutionService::class.java).setAction(if(stopped) RuntimeExecutionService.ACTION_CANCELLED else if(completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)) }
         }
@@ -164,9 +171,11 @@ class PhoneCliRuntime(private val context: Context, val cli: PhoneCli, private v
     }
     private fun redact(text: String,key: String): String {
         var safe=if(key.isNotBlank()) text.replace(key,"[redacted]") else text
+        toolLease?.token?.let {safe=safe.replace(it,"[redacted]")}
         AgentToolAccess.environment(context,cli.id).values.forEach { if(it.isNotBlank()) safe=safe.replace(it,"[redacted]") }
         return safe
     }
+    override suspend fun setSessionPaused(sessionId: String,paused: Boolean) {workerControl.setPaused(sessionId,paused)}
     override suspend fun stopActiveSession() { stopped=true; process?.destroyForcibly() }
     override suspend fun stopSession(sessionId: String)=stopActiveSession()
 }

@@ -30,6 +30,17 @@ class CloudPcNavigationTest {
         org.junit.Assert.assertEquals("retained scrollback",state.terminal)
         org.junit.Assert.assertTrue(sent.isEmpty())
     }
+    @Test fun hidingControlsRemovesToolbarAndCanRestoreWithoutSendingDesktopInput() {
+        val sent=mutableListOf<org.json.JSONObject>()
+        compose.setContent {MaterialTheme {DesktopSurface(PcState(),{sent.add(it)},{})}}
+        compose.onNodeWithText("Hide controls").performClick()
+        compose.onNodeWithText("Exit desktop").assertDoesNotExist()
+        compose.onNodeWithText("Keyboard").assertDoesNotExist()
+        compose.onNodeWithText("Controls").performClick()
+        compose.onNodeWithText("Exit desktop").assertExists()
+        compose.onNodeWithText("Keyboard").assertExists()
+        org.junit.Assert.assertTrue(sent.isEmpty())
+    }
     @Test fun sshUnavailableExplainsTunnelWithoutDeadConnectButton() {
         compose.setContent { MaterialTheme { SshPanel(org.json.JSONObject().put("features",org.json.JSONObject().put("ssh",false))) } }
         compose.onNodeWithText("SSH through your Cloud PC tunnel").assertExists()

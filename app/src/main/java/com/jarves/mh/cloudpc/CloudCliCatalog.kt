@@ -8,12 +8,14 @@ data class CloudCliEntry(val data: JSONObject) {
     val name=data.getString("name")
     val install=data.optString("install").takeUnless { it.isBlank() || it=="null" }
     val binary=data.optString("binary").takeUnless { it.isBlank() || it=="null" }
+    val instructionFiles=data.optJSONArray("instruction_files")?.let { values -> (0 until values.length()).map {values.getString(it)} }.orEmpty()
     val desktop=data.getBoolean("desktop")
     val state=if(data.getString("state")=="available" && (install==null || binary==null)) "unavailable" else data.getString("state")
     val reason=if(state=="unavailable") "No verified install command/binary is available" else data.getString("reason")
     init {
         require(Regex("^[a-z][a-z0-9-]{0,39}$").matches(id))
         require(state in setOf("available","unverified","unavailable"))
+        require(instructionFiles.all {it in setOf(".AGENTS.md", ".claude/CLAUDE.md", ".codex/AGENTS.md", ".config/mimocode/AGENTS.md")})
         require(binary==null || (!binary.startsWith('/') && binary.split('/').none {it==".."}))
     }
 }

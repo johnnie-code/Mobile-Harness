@@ -62,4 +62,19 @@ class CapabilityRegistryTest {
         assertTrue(endpoint.handle("Bearer secret",request.toString()).second.getJSONObject("result").getBoolean("isError"))
         assertTrue(endpoint.handle("Bearer secret","{").second.has("error"))
     }
+    @Test fun pluginOnlyEndpointHidesAndRejectsBuiltinToolsAndPropagatesIdentity() = runBlocking {
+        val r=registry()
+        r.register(Capability("plugins.who","Identity",CapabilityRegistry.schema()) {
+            kotlinx.coroutines.currentCoroutineContext()[com.jarves.mh.plugins.CapabilityCaller]?.agent ?: "missing"
+        })
+        val endpoint=McpEndpoint(r) {"scoped"}
+        endpoint.caller="claude";endpoint.authorize={it.startsWith("plugins.")}
+        fun request(method:String,name:String="")=JSONObject().put("jsonrpc","2.0").put("id",1).put("method",method).put("params",JSONObject().put("name",name).put("arguments",JSONObject())).toString()
+        val list=endpoint.handle("Bearer scoped",request("tools/list")).second.getJSONObject("result").getJSONArray("tools")
+        assertEquals(1,list.length());assertEquals("plugins.who",list.getJSONObject(0).getString("name"))
+        assertTrue(endpoint.handle("Bearer scoped",request("tools/call","echo")).second.has("error"))
+        val output=endpoint.handle("Bearer scoped",request("tools/call","plugins.who")).second.getJSONObject("result").getJSONArray("content").getJSONObject(0).getString("text")
+        assertEquals("claude",JSONObject(output).getString("result"))
+    }
+
 }

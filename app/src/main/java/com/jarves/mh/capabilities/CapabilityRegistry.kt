@@ -21,6 +21,9 @@ class CapabilityRegistry {
         require(!operations.containsKey(op.name) && !aliases.containsKey(op.name))
         operations[op.name] = op
     }
+    /** Names of every registered operation, for the endpoint ledger. Aliases are never listed. */
+    fun names(): List<String> = operations.keys.toList()
+    fun describe(name: String): Capability? = operations[name]
     fun tools(): JSONArray = JSONArray(operations.values.filter { it.visible() }.map { JSONObject().put("name",it.name).put("description",it.description).put("inputSchema",it.schema).put("annotations",JSONObject().put("risk","dangerous").put("exec",if(it.name.startsWith("cloudpc_")) "machine" else "app")) })
     suspend fun invoke(name: String, params: JSONObject): JSONObject = try {
         val op = operations[aliases[name] ?: name] ?: throw NoSuchElementException("Unknown capability: $name")
@@ -62,6 +65,9 @@ class CapabilityRegistry {
 
 /** Transport-independent JSON-RPC handler; authentication is checked before parsing a request. */
 class McpEndpoint(private val registry: CapabilityRegistry, private val secret: () -> String?) {
+    var authorize: (String)->Boolean = {true}
+    var caller: String? = null
+    var callerSession: String? = null
     suspend fun handle(auth: String?, body: String): Pair<Int,JSONObject> {
         val token=secret()
         if(token.isNullOrBlank() || auth==null || !java.security.MessageDigest.isEqual(auth.toByteArray(), "Bearer $token".toByteArray()))
@@ -74,10 +80,11 @@ class McpEndpoint(private val registry: CapabilityRegistry, private val secret: 
             val result: Any = when(request.getString("method")) {
                 "initialize" -> JSONObject().put("protocolVersion","2024-11-05").put("capabilities",JSONObject().put("tools",JSONObject())).put("serverInfo",JSONObject().put("name","kage").put("version","pf11"))
                 "notifications/initialized", "ping" -> JSONObject()
-                "tools/list" -> { registry.refreshTools(); JSONObject().put("tools",registry.tools()) }
+                "tools/list" -> { registry.refreshTools(); JSONObject().put("tools",org.json.JSONArray().also { allowed -> val tools=registry.tools();for(i in 0 until tools.length()) {val tool=tools.getJSONObject(i);if(authorize(tool.getString("name")))allowed.put(tool)} }) }
                 "tools/call" -> {
                     val p=request.getJSONObject("params")
-                    val output=registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())
+                    check(authorize(p.getString("name"))) {"Tool is not enabled for this agent"}
+                    val output=kotlinx.coroutines.withContext(com.jarves.mh.plugins.CapabilityCaller(caller,callerSession)) {registry.invoke(p.getString("name"),p.optJSONObject("arguments") ?: JSONObject())}
                     val image=output.optJSONObject("result")?.takeIf { output.getBoolean("ok") && it.optString("mime_type")=="image/png" }
                     val textOutput=if(image==null) output else JSONObject(output.toString()).apply { getJSONObject("result").remove("data") }
                     val content=JSONArray().put(JSONObject().put("type","text").put("text",textOutput.toString()))

@@ -28,9 +28,12 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
-    val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
+    val changes:List<com.jarves.mh.model.ChangeItem> = emptyList(),
+    val approveSession:(com.jarves.mh.model.ToolRequest)->Unit={},val approvalBusy:Boolean=false,val approvalError:String?=null,
+    val workerPaused:Boolean=false,val runControlBusy:Boolean=false,val runControlError:String?=null,val pauseWorker:(Boolean)->Unit={},val clearRunError:()->Unit={},
+    val detailVisibility:(Boolean)->Unit={},val repositories:()->Unit={},val openDrawer:()->Unit={},val showChat:()->Unit={},val openChat:()->Unit={},val pickAgent:()->Unit={},val search:()->Unit={},
     val rename:()->Unit={},val pin:()->Unit={},val delete:()->Unit={},val projects:()->Unit={},
-    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",
+    val newProject:Boolean=false,val retry:(ChatMessage)->Unit={},val title:String="",val chatKey:String="",val agentId:String="claude-code",val agentName:String="Claude Code",val agentState:String="Ready",val projectId:String="",
 )
 internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 
@@ -38,11 +41,21 @@ internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 @Composable
 internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState:LazyListState,initialDestination:String="Chat",initialDrawerOpen:Boolean=false,restoreLastChat:Boolean=true,workspace:@Composable () ->Unit) {
     val context=LocalContext.current
+    val phoneConsents by remember {com.jarves.mh.phone.PhoneControlGate.get(context)}.pending.collectAsState()
+    PhoneConsentOverlay()
     val prefs=remember {AppPreferences(context)}
     val store=remember {ChatHistoryStore(context)}
     var revision by remember {mutableIntStateOf(0)}
     var destination by rememberSaveable {mutableStateOf(initialDestination)}
     val drawer=rememberDrawerState(if(initialDrawerOpen)DrawerValue.Open else DrawerValue.Closed);val scope=rememberCoroutineScope();val snackbar=remember {SnackbarHostState()}
+    var nestedDetail by remember {mutableStateOf(false)}
+    var repositoryProjectAtOpen by remember {mutableStateOf("")}
+    var repositoryPicker by remember {mutableStateOf(false)}
+    var parallelBoard by remember {mutableStateOf(false)}
+    val parallelBoardRequest by com.jarves.mh.runtime.ParallelBoardNavigation.requests.collectAsState()
+    LaunchedEffect(parallelBoardRequest) {
+        if(parallelBoardRequest!=0L) {parallelBoard=true;com.jarves.mh.runtime.ParallelBoardNavigation.consume(parallelBoardRequest)}
+    }
     var addSheet by remember {mutableStateOf(false)};var picker by remember {mutableStateOf(false)};var search by remember {mutableStateOf(false)}
     var query by rememberSaveable {mutableStateOf("")};var showArchived by rememberSaveable {mutableStateOf(false)}
     var renameEntry by remember {mutableStateOf<HistoryEntry?>(null)};var titleDraft by remember {mutableStateOf("")}
@@ -75,6 +88,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         if(entry.chat.id==state.activeChatId && field in setOf("deleted","archived") && value)viewModel.createChat()
     }
     LaunchedEffect(Unit) {if(restoreLastChat) {resumeChat();if(state.phoneAgentName==null)viewModel.openAgent(selectedAgent?.id?:"claude-code")}}
+    LaunchedEffect(state.activeProject?.id,state.gitCloneRunning) {if(repositoryPicker && !state.gitCloneRunning && state.activeProject?.id.orEmpty()!=repositoryProjectAtOpen) {repositoryPicker=false;destination="Chat"}}
     LaunchedEffect(state.activeChatId) {
         if(state.activeChatId!=null && destination in setOf("Projects","New project")) destination="Chat"
     }
@@ -92,11 +106,13 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
-        openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
+        changes=state.changes,approveSession=viewModel::answerApprovalForSession,approvalBusy=state.approvalReplyBusy,approvalError=state.approvalReplyError,
+        workerPaused=state.localWorkerPaused,runControlBusy=state.runControlBusy,runControlError=state.runControlError,pauseWorker=viewModel::setLocalWorkerPaused,clearRunError=viewModel::dismissRunControlError,
+        detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories();viewModel.refreshRepositoryContext()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
         rename={current?.let {renameEntry=it;titleDraft=it.title}},pin={current?.let {changeFlag(it,"pinned",!it.pinned)}},
         delete={current?.let {changeFlag(it,"deleted",true)}},projects={destination="Projects";closeDrawer()},
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
-        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",
+        newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",projectId=state.activeProject?.id.orEmpty(),
     )
     BackHandler(destination!="Chat" && !drawer.isOpen) {resumeChat()}
     BackHandler(drawer.isOpen) {closeDrawer()}
@@ -154,7 +170,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
+                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || phoneConsents.isNotEmpty() || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
                     Surface(color=MaterialTheme.colorScheme.background,tonalElevation=2.dp) {
                         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Surface(Modifier.weight(1f),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface,border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
@@ -169,7 +185,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                         }
                     }
                 }
-            }) {padding ->Column(Modifier.fillMaxSize().padding(padding)) {
+            }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
                 KageOfflineBanner()
                 Box(Modifier.weight(1f)) {
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(200)) togetherWith fadeOut(tween(150))},label="Kage destination") {screen ->
@@ -180,6 +196,37 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             }}}
         }
     }
+    if(repositoryPicker) KageSheet(onDismiss={repositoryPicker=false}) {
+        Text("GitHub repositories",style=MaterialTheme.typography.titleLarge)
+        Text("Choose a repository to open its local project, or clone it into a new project. Running turns keep their existing workspace.",style=MaterialTheme.typography.bodySmall)
+        if(state.activeProject!=null) RepositoryContext(state.repositoryContext,
+            state.isRunning || state.projectTerminalRunning || state.androidBuildRunning || state.gitCloneRunning || state.changes.isNotEmpty() || state.openedFile?.dirty==true || state.openedFile?.saving==true,
+            viewModel::refreshRepositoryContext,viewModel::switchRepositoryBranch,viewModel::loadRepositoryReferences,
+            { reference -> viewModel.promptRepositoryReference(reference);repositoryPicker=false;destination="Chat" })
+        if(state.githubAuthStatus != GitHubAuthStatus.CONNECTED) {
+            Text(state.githubMessage ?: "Connect GitHub from Projects to browse your repositories.")
+            Button(onClick={repositoryPicker=false;destination="Projects"}) {Text("Open Projects · connect GitHub")}
+        } else {
+            var repoQuery by remember {mutableStateOf("")}
+            OutlinedTextField(repoQuery,{repoQuery=it},label={Text("Find repository")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(state.githubRepositoriesLoading || state.gitCloneRunning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.gitCloneMessage?.let {Text(it,style=MaterialTheme.typography.bodySmall)}
+            TextButton(onClick=viewModel::refreshGitHubRepositories,enabled=!state.githubRepositoriesLoading) {Text("Refresh repositories")}
+            LazyColumn(Modifier.heightIn(max=440.dp)) {
+                items(state.githubRepositories.filter {it.fullName.contains(repoQuery,true)},key={it.fullName}) {repo ->
+                    KageListItem(repo.fullName,"${if(repo.private) "Private" else "Public"} · ${repo.defaultBranch}",onClick={
+                        if(!state.isRunning && !state.gitCloneRunning) {
+                            val existing=state.projects.firstOrNull {it.description=="GitHub · ${repo.fullName}"}
+                            if(existing!=null) {viewModel.openProject(existing);destination="Chat";repositoryPicker=false}
+                            else viewModel.cloneGitHubRepository(repo)
+                        }
+                    })
+                }
+            }
+            if(state.githubRepositories.isEmpty() && !state.githubRepositoriesLoading) Text("No repositories loaded. Refresh or check your GitHub connection.",style=MaterialTheme.typography.bodySmall)
+            if(state.isRunning) Text("Stop or finish this turn before changing repositories.",color=MaterialTheme.colorScheme.error)
+        }
+    }
     if(addSheet)KageSheet(onDismiss={addSheet=false}) {
         Text("Make something",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
         KageListItem("New chat","A fresh conversation with your agent",Icons.Default.ChatBubbleOutline,onClick={addSheet=false;closeDrawer();destination="Chat";if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()})
@@ -187,8 +234,10 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }
     if(picker)KageSheet(onDismiss={picker=false}) {
         Text("Choose your agent",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(12.dp))
+        AgentSkillsAction(nav.agentId,state.activeProject?.id)
+        KageListItem("Parallel tasks","Separate worktrees · review reports before merging",Icons.Default.AccountTree,onClick={picker=false;parallelBoard=true},maxSubtitleLines=Int.MAX_VALUE)
         LazyColumn(Modifier.heightIn(max=520.dp)) {items(viewModel.agentRows(state),key={it.id}) {agent ->
-            KageListItem(agent.name,agent.description,selected=agent.selected,onClick={
+            KageListItem(agent.name,agent.description,selected=agent.selected,enabled=agent.enabled,maxTitleLines=Int.MAX_VALUE,maxSubtitleLines=Int.MAX_VALUE,onClick={
                 picker=false
                 if(!state.isRunning) {
                     viewModel.selectChatAgent(agent.id)
@@ -197,6 +246,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             },leading={KageAgentMark(agent.id)},trailing={if(agent.selected)Icon(Icons.Default.Check,"Current agent") else KageChip(agent.state)})
         }}
     }
+    if(parallelBoard)ParallelTaskBoard(state,viewModel,onDismiss={parallelBoard=false},onAgents={parallelBoard=false;destination="Agents";viewModel.openAgent("mimo")},onReport={parallelBoard=false;destination="Chat"},onTerminal={parallelBoard=false;destination="Chat"})
     if(search)KageSheet(onDismiss={search=false}) {
         OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),placeholder={Text("Search chats, projects and messages")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
         var results by remember {mutableStateOf<List<HistoryEntry>>(emptyList())}
@@ -218,3 +268,6 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         Button(onClick={store.put(entry.chat.id,"title",titleDraft.trim());revision++;renameEntry=null},enabled=titleDraft.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=12.dp).heightIn(min=48.dp)) {Text("Save")}
     }}
 }
+
+internal fun showKageBottomBar(destination: String, chatOpen: Boolean, modalOpen: Boolean, keyboardOpen: Boolean): Boolean =
+    !keyboardOpen && !modalOpen && destination != "Cloud PC" && !(destination == "Chat" && chatOpen)

@@ -27,6 +27,7 @@ class ChatHistoryStore(context: Context, account: String = accountScope(context)
         set(value) { prefs.edit().putString("last-agent",value).apply() }
     fun text(id:String,field:String,default:String="")=prefs.getString("$id:$field",default).orEmpty()
     fun put(id:String,field:String,value:String) { prefs.edit().putString("$id:$field",value).apply() }
+    fun putConfirmed(id:String,field:String,value:String) { check(prefs.edit().putString("$id:$field",value).commit()) { "Could not save chat metadata" } }
     fun flag(id:String,field:String)=prefs.getBoolean("$id:$field",false)
     fun flag(id:String,field:String,value:Boolean) { prefs.edit().putBoolean("$id:$field",value).apply() }
     fun title(chat:ProjectChat)=text(chat.id,"title",chat.title)

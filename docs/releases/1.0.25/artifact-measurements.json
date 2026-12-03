@@ -1,0 +1,16 @@
+{
+  "source_commit": "130603cdabcde51a6820d1e4c4385e5c7285a4da",
+  "package": "com.jarves.mh",
+  "versionCode": 25,
+  "versionName": "1.0.25",
+  "build": "onlineRelease",
+  "debuggable": false,
+  "size_bytes": 94137091,
+  "sha256": "c93a61dd38b85c38be538e77565d03f389a97758c378d5c569386f790b3f438a",
+  "md5": "f0014eb89a3a0f0cd1273d5806c4792a",
+  "signer_sha256": "47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a",
+  "signer_matches_1_0_24": true,
+  "physical_device_update_tested": false,
+  "distribution": "internal-proof-only; not uploaded",
+  "scope": "baseline 130603c; incomplete 30-item implementation"
+}

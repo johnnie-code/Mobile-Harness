@@ -3,6 +3,7 @@ package com.jarves.mh.ui
 import android.app.Application
 import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,6 +30,15 @@ import org.json.JSONObject
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("App tools",style=MaterialTheme.typography.titleMedium)
             Text("Loopback MCP · tools: $count")
+            var showTools by remember {mutableStateOf(false)}
+            TextButton(onClick={showTools=!showTools}) {Text(if(showTools) "Hide plugin tools" else "Tools this plugin adds")}
+            if(showTools) {
+                val tools=remember {AppCapabilities.get(context.applicationContext as Application).tools()}
+                Column(Modifier.heightIn(max=280.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    for(i in 0 until tools.length()) {val tool=tools.getJSONObject(i);Text(tool.optString("name"),style=MaterialTheme.typography.labelMedium);Text(tool.optString("description"),style=MaterialTheme.typography.bodySmall)}
+                }
+            }
+
             Text("$state · http://127.0.0.1:8765/mcp",style=MaterialTheme.typography.bodySmall)
             Text("Off by default. Enabling grants selected agents access to app tools, including starting/stopping the shared Cloud PC, running commands, writing files, terminating owned processes and controlling its desktop. These runtimes currently auto-approve tools; this switch grants that authority. The listener shares the Router/API service and stops when Android ends it. Start again here after a restart.",style=MaterialTheme.typography.bodySmall)
             fun start() {
@@ -41,7 +51,7 @@ import org.json.JSONObject
             }
             Row { Text("Enable app tools",Modifier.weight(1f)); Switch(enabled,{value -> if(value) start() else {prefs.edit().putBoolean("enabled",false).apply();enabled=false} }) }
             if(enabled) TextButton(onClick={start()}) {Text("Start / restart listener")}
-            listOf("claude" to "Claude Code · native MCP (--mcp-config)","deepseek" to "DeepSeek · shell → MCP HTTP bridge","antigravity" to "Antigravity · shell → MCP HTTP bridge").forEach { (key,label) ->
+            listOf("claude" to "Claude Code · native MCP (--mcp-config)","deepseek" to "DeepSeek · shell → MCP HTTP bridge","antigravity" to "Antigravity · shell → MCP HTTP bridge").plus(com.jarves.mh.runtime.PhoneAgents.all.map {it.id to "${it.name} · shell → MCP HTTP bridge"}).forEach { (key,label) ->
                 val selected=remember(revision) { prefs.getBoolean(key,false) }
                 Row { Column(Modifier.weight(1f)) { Text(label); Text("tools: ${if(enabled && selected) count else 0} · applies to next agent turn",style=MaterialTheme.typography.bodySmall)
                     Text(remember(revision) { prefs.getString("status:$key","Not injected yet; start an agent turn")!! },style=MaterialTheme.typography.bodySmall) }; Switch(selected,{prefs.edit().putBoolean(key,it).apply();revision++},enabled=enabled) }

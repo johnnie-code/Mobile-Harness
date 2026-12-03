@@ -473,6 +473,8 @@ fun SettingsScreen(
                 ConnectionsContent(snackbarHostState = snackbar)
             }
 
+            if (group == "Connections") item { AgentApiKeysContent() }
+
             if (group == "Device & Worker") item {
                 SettingsAccordion(
                     title = stringResource(R.string.settings_runtime),

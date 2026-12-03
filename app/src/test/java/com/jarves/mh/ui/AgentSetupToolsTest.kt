@@ -68,7 +68,7 @@ class AgentSetupToolsTest {
         compose.onNodeWithText("Rejected\nProvider says: token expired").assertExists();shot("model-error",true)
         compose.onNodeWithText("Copy diagnostics").assertExists()
         compose.onNodeWithText("Retry").performClick()
-        compose.onAllNodesWithText("restored-model").assertCountEquals(2)
+        compose.onAllNodesWithText("restored-model",useUnmergedTree=true).assertCountEquals(2)
         assertEquals(2,attempts)
     }
     @Test fun emptyModelListNeverInventsModels() {
@@ -137,9 +137,11 @@ class AgentSetupToolsTest {
     @Test fun settingsLinksDirectlyToEachAgentsSetup() {
         val model=MainViewModel(org.robolectric.RuntimeEnvironment.getApplication())
         compose.setContent {view=LocalView.current;KageTheme(AppThemeMode.LIGHT) {AppWideSettings(model.state.value,model)}}
-        compose.onNodeWithText("Agents & models").performScrollTo().assertExists()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Agents & models"))
+        compose.onNodeWithText("Agents & models").assertExists()
         shot("settings-agents-models")
-        compose.onNodeWithText("Antigravity").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Antigravity"))
+        compose.onNodeWithText("Antigravity").performClick()
         assertEquals("antigravity",model.state.value.agentSetupId)
     }
     @Test fun firstRunUsesTheSameActionableSetupSurface() {

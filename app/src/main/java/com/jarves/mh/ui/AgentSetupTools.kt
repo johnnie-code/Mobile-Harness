@@ -17,6 +17,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.jarves.mh.network.*
 import com.jarves.mh.runtime.*
 
@@ -109,8 +110,8 @@ internal fun SetupModelPicker(discover: suspend ()->ModelDiscoveryResult, onDism
         finally {loading=false}
     }
     val pickerHeight=(LocalConfiguration.current.screenHeightDp * .85f).dp
-    Dialog(onDismissRequest=onDismiss) {
-        Surface(shape=MaterialTheme.shapes.large,modifier=Modifier.fillMaxWidth().height(pickerHeight)) {
+    Dialog(onDismissRequest=onDismiss, properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(shape=MaterialTheme.shapes.large,modifier=Modifier.width((LocalConfiguration.current.screenWidthDp - 32).dp).height(pickerHeight)) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text("Choose a model",style=MaterialTheme.typography.headlineSmall)
                 Text("Live catalog from this account. Only provider-reported specifications are shown.",style=MaterialTheme.typography.bodySmall)
@@ -119,7 +120,10 @@ internal fun SetupModelPicker(discover: suspend ()->ModelDiscoveryResult, onDism
                     TextButton(onClick={refresh++},enabled=!loading,modifier=Modifier.heightIn(min=48.dp)) {Text("Refresh")}
                     TextButton(onClick=onDismiss,modifier=Modifier.heightIn(min=48.dp)) {Text("Close")}
                 }
-                if(loading) {LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Loading available models…")}
+                if(loading) {
+                    Text("Loading available models…",style=MaterialTheme.typography.bodyMedium)
+                    repeat(3) { Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth().height(64.dp)) {} }
+                }
                 else when(val current=result) {
                     is ModelDiscoveryResult.Failure -> {
                         SetupDiagnostics(listOfNotNull(current.message,current.providerMessage).joinToString("\n"))

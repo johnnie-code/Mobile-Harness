@@ -92,6 +92,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -4278,17 +4280,18 @@ private fun WorkspaceScreen(
     Scaffold(
         topBar = {
             Column {
-                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    IconButton(onClick=kageNavigation.openDrawer) {Icon(Icons.Default.Menu,"Open navigation")}
-                    Column(Modifier.weight(1f).combinedClickable(onClick=kageNavigation.rename,onLongClick=kageNavigation.openDrawer)) {
-                        Text(state.activeProject?.name.orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(kageNavigation.title.ifBlank {activeChat?.title ?: "New chat"},style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
-                    IconButton(onClick=kageNavigation.repositories) {Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_github),"GitHub repositories")}
+                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    PhoneCircle(Icons.Default.KeyboardArrowDown,"Back to Home",{kageNavigation.navigate("Overview")})
+                    Spacer(Modifier.weight(2.5f))
+                    PhoneCircle(Icons.Default.BubbleChart,"Switch agent",kageNavigation.pickAgent,assistant=true)
+                    Spacer(Modifier.weight(1f))
+                    PhoneCircle(Icons.Default.Language,"Open web preview",{selectedTab=WorkspaceTab.PREVIEW})
+                    Spacer(Modifier.width(8.dp))
                     var toolsOpen by remember {mutableStateOf(false)}
                     Box {
-                        IconButton(onClick={toolsOpen=true}) {Icon(Icons.Default.MoreVert,"Chat and project actions")}
+                        PhoneCircle(Icons.Default.MoreHoriz,"Chat and project actions",{toolsOpen=true})
                         DropdownMenu(toolsOpen,{toolsOpen=false}) {
+                            DropdownMenuItem(text={Text("GitHub repositories")},onClick={toolsOpen=false;kageNavigation.repositories()})
                             DropdownMenuItem(text={Text("Conversation history")},onClick={toolsOpen=false;kageNavigation.navigate("Inbox")})
                             DropdownMenuItem(text={Text("Rename chat")},onClick={toolsOpen=false;kageNavigation.rename()})
                             DropdownMenuItem(text={Text("Pin / unpin chat")},onClick={toolsOpen=false;kageNavigation.pin()})
@@ -4304,7 +4307,7 @@ private fun WorkspaceScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(if(selectedTab==WorkspaceTab.CHAT)PaddingValues(bottom=padding.calculateBottomPadding())else padding)) {
             when (selectedTab) {
                 WorkspaceTab.CHAT -> ChatTab(
                     state.messages,
@@ -5883,7 +5886,7 @@ internal fun ChatTab(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start=24.dp,end=24.dp,top=64.dp,bottom=16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
@@ -5998,7 +6001,7 @@ internal fun ChatTab(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 if (queuedFollowUps.isNotEmpty()) {
                     Column(
@@ -6038,131 +6041,33 @@ internal fun ChatTab(
 
                 val canSend = prompt.isNotBlank() || pendingAttachments.isNotEmpty()
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column {
-                    var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
-                    var showComposerTools by remember { mutableStateOf(false) }
-
-                    if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
-
-
-                        BasicTextField(
-                            value = prompt,
-                            maxLines = 6,
-                            onValueChange = { prompt = it; draftStore.put(kageNavigation.chatKey,"draft",it) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .heightIn(min = 56.dp, max = 180.dp),
-                            textStyle = TextStyle(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.CenterStart) {
-                                    if (prompt.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.chat_message_agent, stringResource(agentKind.titleRes())),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 15.sp,
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                        )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        var attachMenuOpen by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(
-                                onClick = { attachMenuOpen = true },
-                                enabled = true,
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = stringResource(R.string.chat_attach_files),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
-                                DropdownMenuItem(text={Text("Tools, commands & voice")},onClick={attachMenuOpen=false;showComposerTools=!showComposerTools})
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_take_photo)) },
-                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                                    onClick = { attachMenuOpen = false; onTakePhoto() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Choose photos") },
-                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                                    onClick = {attachMenuOpen=false;onPickImages()},
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_choose_files)) },
-                                    leadingIcon = { Icon(Icons.Default.AttachFile, null) },
-                                    onClick = { attachMenuOpen = false; onAttach() },
-                                )
-                            }
+                var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
+                var showComposerTools by remember { mutableStateOf(false) }
+                if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
+                Column {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(0.dp)) {
+                    var attachMenuOpen by remember {mutableStateOf(false)}
+                    Box {
+                        PhoneCircle(Icons.Default.Add,stringResource(R.string.chat_attach_files),{attachMenuOpen=true})
+                        DropdownMenu(attachMenuOpen,{attachMenuOpen=false}) {
+                            DropdownMenuItem(text={Text("Tools, commands & voice")},onClick={attachMenuOpen=false;showComposerTools=!showComposerTools})
+                            DropdownMenuItem(text={Text("Model · ${kageNavigation.agentName}")},onClick={attachMenuOpen=false;kageNavigation.pickAgent()})
+                            DropdownMenuItem(text={Text("Context usage")},onClick={attachMenuOpen=false;onOpenContext()})
+                            DropdownMenuItem(text={Text(stringResource(R.string.chat_take_photo))},onClick={attachMenuOpen=false;onTakePhoto()})
+                            DropdownMenuItem(text={Text("Choose photos")},onClick={attachMenuOpen=false;onPickImages()})
+                            DropdownMenuItem(text={Text(stringResource(R.string.chat_choose_files))},onClick={attachMenuOpen=false;onAttach()})
                         }
-
-
-                        TextButton(onClick=kageNavigation.pickAgent,modifier=Modifier.weight(1f).semantics {contentDescription="Switch agent"},enabled=!isRunning,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.onSurfaceVariant)) {
-                            Text(kageNavigation.agentName,style=MaterialTheme.typography.bodySmall)
-                            Icon(Icons.Default.ExpandMore,null,Modifier.size(16.dp))
-                        }
-                        IconButton(onClick=onOpenContext) {Icon(Icons.Default.DataUsage,"Context usage")}
-                        Spacer(Modifier.width(4.dp))
-
-                        if (isRunning) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.error,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(onClick = onStop),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Stop,
-                                    contentDescription = stringResource(R.string.ws_stop_ai_task),
-                                    tint = MaterialTheme.colorScheme.onError,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            if (canSend) Spacer(Modifier.width(6.dp))
-                        }
-                        if (!isRunning || canSend) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(
-                                        color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(
-                                        enabled = canSend,
-                                        onClick = {
-                                            if (canSend) {
+                    }
+                    PhoneGlass(Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom) {
+                            BasicTextField(value=prompt,onValueChange={prompt=it;draftStore.put(kageNavigation.chatKey,"draft",it)},maxLines=5,
+                                modifier=Modifier.weight(1f).heightIn(min=42.dp,max=144.dp).padding(start=10.dp,top=11.dp,bottom=10.dp),
+                                textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface,fontSize=14.sp,lineHeight=21.sp),
+                                cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),
+                                decorationBox={field->Box {if(prompt.isEmpty())Text("Send a message",fontSize=14.sp,lineHeight=21.sp,color=MaterialTheme.colorScheme.onSurfaceVariant);field()}})
+                            HoldToTalk(compact=true) {text->prompt=prompt.trimEnd().let {if(it.isEmpty())text else "$it $text"}}
+                            if(isRunning) IconButton(onClick=onStop,modifier=Modifier.size(48.dp)){Icon(Icons.Default.Stop,stringResource(R.string.ws_stop_ai_task),tint=MaterialTheme.colorScheme.error)}
+                            if(!isRunning||canSend) IconButton(onClick={if(canSend) {
                                                 val pluginAgent=when(kageNavigation.agentId) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->kageNavigation.agentId}
                                                 val externalStore=com.jarves.mh.plugins.McpPluginStore(draftContext)
                                                 val externalPlugin=externalStore.list().firstOrNull {it.id==pluginContext && externalStore.enabled(pluginAgent,it)}
@@ -6170,23 +6075,15 @@ internal fun ChatTab(
                                                 onSend(pluginPrefix + prompt)
                                                 pluginContext=null
                                                 prompt = ""
-                                            }
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowUpward,
-                                    contentDescription = stringResource(R.string.chat_send),
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(19.dp),
-                                )
+
+                            }},enabled=canSend,modifier=Modifier.size(48.dp).padding(3.dp).background(if(canSend)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.24f),CircleShape)) {
+                                Icon(Icons.Default.ArrowUpward,stringResource(R.string.chat_send),Modifier.size(24.dp),tint=MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
+                }
                     if(showComposerTools) ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},promptInsert={text -> prompt=prompt.trimEnd().let { if(it.isBlank()) text else "$it\n\n$text" };draftStore.put(kageNavigation.chatKey,"draft",prompt)},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})
                 }
-            }
         }
     }
     }
@@ -6640,11 +6537,11 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     }
     Row(Modifier.fillMaxWidth().combinedClickable(onClick={},onLongClick={actions=true}), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
-            color = if (message.fromUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
+            color = if(MaterialTheme.colorScheme.background.red<.3f) Color(0xFF333437) else MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(.94f),
         ) {
-            Column(Modifier.padding(top = if(message.fromUser) 8.dp else 0.dp)) {
+            Column(Modifier.padding(top = 12.dp)) {
                 Box {
                     if (message.fromUser) {
                         Text(
@@ -6656,7 +6553,7 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(start=12.dp,end=12.dp,bottom=8.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )

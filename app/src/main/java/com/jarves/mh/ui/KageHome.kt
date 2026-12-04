@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jarves.mh.BuildConfig
 import com.jarves.mh.data.*
 import com.jarves.mh.model.*
@@ -50,6 +51,9 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     val prefs=remember {AppPreferences(context)}
     val store=remember {ChatHistoryStore(context)}
     var revision by remember {mutableIntStateOf(0)}
+    var taskFilter by rememberSaveable {mutableStateOf(PhoneTaskFilter.RUNNING)}
+    var taskFiltersOpen by remember {mutableStateOf(false)}
+    var entryActions by remember {mutableStateOf<HistoryEntry?>(null)}
     var destination by rememberSaveable {mutableStateOf(initialDestination)}
     val drawer=rememberDrawerState(if(initialDrawerOpen)DrawerValue.Open else DrawerValue.Closed);val scope=rememberCoroutineScope();val snackbar=remember {SnackbarHostState()}
     var nestedDetail by remember {mutableStateOf(false)}
@@ -132,10 +136,13 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                if(destination in setOf("Overview","Inbox","Apps","Settings")) Column {
+                    if(destination=="Overview")PhoneStatusBar(taskFilter){taskFilter=it}
+                    PhoneBottomNavigation(destination,entries.any {store.flag(it.chat.id,"unread")},state.githubLogin?.firstOrNull()?.uppercase()?:"K",navigate={if(it=="Inbox")showArchived=false;destination=it},assistant={resumeChat()})
+                } else Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
-                KageOfflineBanner()
-                if(destination!="Chat") CommaRouteHeader(commaRoutes.firstOrNull {it.destination==destination}?.title ?: destination, nav.openDrawer) {
+                if(destination !in setOf("Overview","Inbox","Apps","Settings","Chat")) KageOfflineBanner()
+                if(destination !in setOf("Overview","Inbox","Apps","Settings","Chat")) CommaRouteHeader(commaRoutes.firstOrNull {it.destination==destination}?.title ?: destination, nav.openDrawer) {
                     if(state.activeProject!=null) IconButton(onClick={resumeChat()}) {Icon(Icons.Outlined.ChatBubbleOutline,"Resume conversation")}
                     if(destination=="Projects") IconButton(onClick={destination="NEX"}) {Icon(Icons.Outlined.Inventory2,"NEX collections")}
                     IconButton(onClick={addSheet=true}) {Icon(Icons.Outlined.Add,"Create new")}
@@ -144,27 +151,32 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(if(motion) 220 else 0)) togetherWith fadeOut(tween(if(motion) 120 else 0))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="Automation"},send={text ->
-                        if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()
-                        destination="Chat";viewModel.sendPrompt(text)
-                    },agent=nav.agentName,pickAgent={picker=true})
+                    } else if(screen=="Overview") PhoneHome(state,current,taskFilter,search={search=true},create={addSheet=true},filterAction={taskFiltersOpen=true},archive={showArchived=true;destination="Inbox"},connections={destination="Connections"},resume={resumeChat()})
+                    else if(screen=="Apps") PhoneApps(state.projects,open={viewModel.openProject(it);destination="Chat"},create={addSheet=true})
+                    else if(screen=="Settings") PhoneSettings(state,navigate={destination=it},archive={showArchived=true;destination="Inbox"},signOut=viewModel::disconnectGitHub)
+                    else if(screen.startsWith("Settings detail:")) androidx.compose.runtime.key(screen) {RestoredSettings(state,viewModel,screen.substringAfter(":")){destination="Settings"}}
                     else if(screen=="Inbox") Column {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                            TextButton(onClick={search=true}) {Text("Search conversations")}
-                            TextButton(onClick={showArchived=!showArchived}) {Text(if(showArchived) "Show inbox" else "Archived")}
-                        }
-                        LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            items(entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)},key={it.project.id+it.chat.id}) {entry ->
-                                Column {
-                                    CommaTaskCard(entry.title,entry.project.name,if(entry.pinned) "Pinned" else "",{open(entry)})
-                                    FlowRow {
-                                        TextButton(onClick={renameEntry=entry;titleDraft=entry.title}) {Text("Rename")}
-                                        TextButton(onClick={changeFlag(entry,"pinned",!entry.pinned)}) {Text(if(entry.pinned) "Unpin" else "Pin")}
-                                        TextButton(onClick={changeFlag(entry,"archived",!showArchived)}) {Text(if(showArchived) "Restore" else "Archive")}
-                                        IconButton(onClick={changeFlag(entry,"deleted",true)}) {Icon(Icons.Outlined.Delete,"Delete ${entry.title}")}
-                                    }
+                        PhoneTitle(if(showArchived)"Archived" else "Inbox") {
+                            IconButton(onClick={taskFiltersOpen=true}){Icon(Icons.Outlined.FilterList,"Filter inbox")}
+                            Box {
+                                var inboxMenu by remember {mutableStateOf(false)}
+                                IconButton(onClick={inboxMenu=true}){Icon(Icons.Outlined.MoreHoriz,"Inbox actions")}
+                                DropdownMenu(inboxMenu,{inboxMenu=false}) {
+                                    DropdownMenuItem(text={Text("Search conversations")},onClick={inboxMenu=false;search=true})
+                                    DropdownMenuItem(text={Text(if(showArchived)"Show inbox" else "Archived tasks")},onClick={inboxMenu=false;showArchived=!showArchived})
+                                    DropdownMenuItem(text={Text("New conversation or project")},onClick={inboxMenu=false;addSheet=true})
                                 }
                             }
+                        }
+                        LazyColumn(contentPadding=PaddingValues(horizontal=17.dp,vertical=14.dp)) {
+                            val visible=entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)}
+                            visible.groupBy {phoneHistoryDateLabel(it.chat.updatedAtMillis)}.forEach {(date,group)->
+                                item(key="date-$date") {Text(date,Modifier.padding(bottom=12.dp,top=if(date==visible.firstOrNull()?.let {phoneHistoryDateLabel(it.chat.updatedAtMillis)})0.dp else 16.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                                items(group,key={it.project.id+it.chat.id}) {entry ->
+                                    PhoneTaskRow(entry.title,if(entry.chat.id==state.activeChatId)phoneCurrentTaskFilter(state)else if(store.flag(entry.chat.id,"unread"))PhoneTaskFilter.REVIEW else null,phoneRelativeTime(entry.chat.updatedAtMillis),store.flag(entry.chat.id,"unread"),{open(entry)},{entryActions=entry})
+                                }
+                            }
+                            if(visible.isEmpty())item {Text(if(showArchived)"No archived conversations"else "Your inbox is empty",style=MaterialTheme.typography.bodyMedium)}
                         }
                     }
                     else if(screen=="Drive") Column {
@@ -186,6 +198,20 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             }}}
         }
     }
+    if(taskFiltersOpen)KageSheet(onDismiss={taskFiltersOpen=false}) {
+        Text("Tasks & workspaces",style=MaterialTheme.typography.titleLarge)
+        PhoneTaskFilter.entries.forEach {filter->TextButton(onClick={taskFilter=filter;taskFiltersOpen=false;destination="Overview"}){Text(filter.label)}}
+        TextButton(onClick={taskFiltersOpen=false;destination="Projects"}){Text("All projects")}
+        TextButton(onClick={taskFiltersOpen=false;showArchived=true;destination="Inbox"}){Text("Archived tasks")}
+        TextButton(onClick={taskFiltersOpen=false;search=true}){Text("Search conversations")}
+    }
+    entryActions?.let {entry->KageSheet(onDismiss={entryActions=null}) {
+        Text(entry.title,style=MaterialTheme.typography.titleLarge)
+        TextButton(onClick={entryActions=null;renameEntry=entry;titleDraft=entry.title}){Text("Rename")}
+        TextButton(onClick={entryActions=null;changeFlag(entry,"pinned",!entry.pinned)}){Text(if(entry.pinned)"Unpin" else "Pin")}
+        TextButton(onClick={entryActions=null;changeFlag(entry,"archived",!showArchived)}){Text(if(showArchived)"Restore" else "Archive")}
+        TextButton(onClick={entryActions=null;changeFlag(entry,"deleted",true)}){Text("Delete")}
+    }}
     state.agentSetupId?.let { id ->
         androidx.compose.ui.window.Dialog(onDismissRequest={viewModel.dismissAgentSetup()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=false,dismissOnClickOutside=false)) {
             OriginalAgentHub(state,viewModel,onClose=viewModel::dismissAgentSetup)

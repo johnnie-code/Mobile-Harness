@@ -31,18 +31,18 @@ The key is decoded with restrictive file permissions outside the checkout and re
 
 Pushes to existing `dev`, `main` and `comma/**` build paths are retained. PRs run `testOnlineDebugUnitTest` and `assembleOnlineDebug` using an isolated ephemeral validation key, without production secrets. PR APKs cannot update the installed app and are not uploaded for installation. A trusted manual dispatch with `publish: false` builds with the real signing secrets and uploads an installable device-test artifact without publishing.
 
-Only a successful push build on `main`, or a dispatch on `main` with `publish: true`, reaches the separate write-enabled publishing job. Build jobs retain read-only repository permissions. Manual publishing outside `main` is rejected. The publisher creates `v<versionName>` with the signed online APK and metadata in this fork. An existing tag/release fails instead of overwriting an APK or checksum. Merge this work into `dev` first; a later reviewed promotion to `main` enables publication. No version bump is included in this implementation; increment the established version fields for subsequent releases.
+Only a successful push build on `main`, or a dispatch on `main` with `publish: true`, reaches the separate write-enabled publishing job. Build jobs retain read-only repository permissions. Manual publishing outside `main` is rejected. The publisher creates `v<versionName>` with the signed online APK and metadata in this fork. An existing tag/release fails instead of overwriting an APK or checksum. Merge this work into `dev` first; a later reviewed promotion to `main` enables publication. Current source remains versionName `1.0.29` / versionCode `30`. Before the next published release, a maintainer must explicitly update the established version fields, with versionCode greater than `30`. The pipeline reads those source values; it does not invent or increment versions.
 
-`ci/create-update-manifest.py` uses AGP's actual output metadata, then computes file size and SHA-256 from the signed APK. `mobile-harness-update.json` at the repository root is now a disabled placeholder, avoiding the stale upstream APK URL. The authoritative manifest lives beside the APK in GitHub Releases:
+`ci/create-update-manifest.py` uses AGP's actual output metadata, then computes file size and SHA-256 from the signed APK. `mobile-harness-update.json` at the repository root is now a disabled placeholder, avoiding the stale upstream APK URL. When a release is published, its authoritative manifest lives beside the APK in GitHub Releases. The following is a format-only illustration using the current source version, not evidence of a published release or downloadable APK. Nothing was published during this implementation:
 
 ```json
 {
-  "versionName": "1.0.30",
-  "versionCode": 31,
+  "versionName": "1.0.29",
+  "versionCode": 30,
   "notes": "Release notes",
   "artifacts": {
     "online": {
-      "url": "https://github.com/johnnie-code/Mobile-Harness/releases/download/v1.0.30/mobile-harness-online.apk",
+      "url": "https://github.com/johnnie-code/Mobile-Harness/releases/download/v1.0.29/mobile-harness-online.apk",
       "sizeBytes": 123456,
       "sha256": "<64 hexadecimal characters computed from the signed APK>",
       "minSdk": 28

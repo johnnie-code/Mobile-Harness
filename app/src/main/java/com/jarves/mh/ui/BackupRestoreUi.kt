@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -210,10 +212,10 @@ fun BackupRestoreSection(busy: Boolean, compact: Boolean = false) {
 private fun BackupProgressCard(job: BackupJobState) {
     val context = LocalContext.current
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (job.status) {
                 BackupJobStatus.RUNNING -> {
                     val percent = job.percent
@@ -248,7 +250,7 @@ private fun BackupProgressCard(job: BackupJobState) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(stringResource(R.string.backup_running_background), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.backup_running_background), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (job.stage != BackupStage.APPLYING) {
                         TextButton(onClick = { BackupController.cancel(context) }) { Text(stringResource(R.string.action_cancel)) }
                     }

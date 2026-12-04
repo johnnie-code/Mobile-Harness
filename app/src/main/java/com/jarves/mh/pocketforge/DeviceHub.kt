@@ -1,5 +1,7 @@
 package com.jarves.mh.pocketforge
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import android.app.Application
 import android.content.ClipData
 import android.content.Intent
@@ -81,7 +83,7 @@ fun DeviceHub(destination: String = "Capabilities", snackbarHostState: SnackbarH
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tab, style = MaterialTheme.typography.titleLarge)
+            com.jarves.mh.ui.WorkbenchHeading("Device workspace", tab, "Follow your agents, review checkpoints and keep your artifacts close.")
             Text(when (tab) {
                 "Artifact Vault" -> "Builds, files and exports from your agents."
                 "Agent Activity" -> "Follow the work happening across your projects."
@@ -92,7 +94,7 @@ fun DeviceHub(destination: String = "Capabilities", snackbarHostState: SnackbarH
                 Text("Accept new jobs", Modifier.weight(1f))
                 Switch(checked = remember(revision) { ledger.accepting() }, onCheckedChange = { value -> work { withContext(Dispatchers.IO) { com.jarves.mh.capabilities.capability(context,"worker.acceptJobs",JSONObject().put("enabled",value)) }; if (value) "Accepting jobs when worker is started" else "New claims paused; active job continues" } })
             }
-            if (destination == "Agent Activity") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (destination == "Agent Activity") com.jarves.mh.ui.WorkbenchActions {
                 listOf("Agent Activity", "Task Checkpoints", "Artifact Vault").forEach { name ->
                     FilterChip(selected = tab == name, onClick = { tab = name; shown = 50 }, label = { Text(when(name) { "Agent Activity" -> "Feed"; "Task Checkpoints" -> "Checkpoints"; else -> "Vault" }) })
                 }

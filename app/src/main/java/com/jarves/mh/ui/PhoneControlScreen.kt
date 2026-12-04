@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
     BackHandler(onBack=back)
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),verticalArrangement=Arrangement.spacedBy(KageSpace.md)) {
         TextButton(onClick=back,modifier=Modifier.heightIn(min=KageSize.control)) {Text("Back to Settings")}
-        Text("Phone control",style=MaterialTheme.typography.headlineMedium)
+        WorkbenchHeading("Device access", "You stay in control.", "Review Android permissions, agent grants and recent actions.")
         Text("Free, local Android actions. Agents also need App tools enabled in Plugins. Android permissions, unlocked-screen restrictions and installed apps still apply.",style=MaterialTheme.typography.bodyMedium)
         SettingsSection("Agent access","Off by default. Each action asks you before first use; no permissions are approved automatically.") {
             Row {Text(if(enabled)"Phone API actions enabled" else "Phone actions off",Modifier.weight(1f));Switch(enabled,{value->runCatching {gate.enabled=value;enabled=value}.onFailure {error="Couldn’t save access. Try again."}})}

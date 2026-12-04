@@ -18,60 +18,67 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-val PocketOrange = Color(0xFFF28C52)
-val PocketBlue = Color(0xFF8EA8FF)
-val PocketGreen = Color(0xFF69D69E)
-val PocketBackground = Color(0xFF0B0E14)
-val PocketSurface = Color(0xFF131821)
-val PocketSurfaceVariant = Color(0xFF1B222D)
-val PocketOutline = Color(0xFF2A3240)
+val PocketOrange = Color(0xFFB7B8FF)
+val PocketBlue = Color(0xFF93C5FD)
+val PocketGreen = Color(0xFF76D6BC)
+val PocketBackground = Color(0xFF10121B)
+val PocketSurface = Color(0xFF181B28)
+val PocketSurfaceVariant = Color(0xFF252A3B)
+val PocketOutline = Color(0xFF697087)
 
 private val DarkColors = darkColorScheme(
     primary = PocketOrange,
-    onPrimary = Color(0xFF241107),
-    primaryContainer = Color(0xFF42281D),
-    onPrimaryContainer = Color(0xFFFFDDCC),
+    onPrimary = Color(0xFF24235B),
+    primaryContainer = Color(0xFF363574),
+    onPrimaryContainer = Color(0xFFE3DFFF),
     secondary = PocketBlue,
-    onSecondary = Color(0xFF001F58),
-    secondaryContainer = Color(0xFF29231F),
-    onSecondaryContainer = Color(0xFFE6D8CF),
+    onSecondary = Color(0xFF102F52),
+    secondaryContainer = Color(0xFF263C50),
+    onSecondaryContainer = Color(0xFFCCE5FF),
+    tertiaryContainer = Color(0xFF144F43),
+    onTertiaryContainer = Color(0xFFA2F2D8),
+    error = Color(0xFFFFB4AB),
+    errorContainer = Color(0xFF65332F),
+    onErrorContainer = Color(0xFFFFDAD5),
     tertiary = PocketGreen,
-    onTertiary = Color(0xFF00391E),
+    onTertiary = Color(0xFF00382D),
     background = PocketBackground,
-    onBackground = Color(0xFFE6EDF3),
+    onBackground = Color(0xFFE5E6F2),
     surface = PocketSurface,
-    surfaceContainerLow = Color(0xFF151B25),
-    surfaceContainer = Color(0xFF1B222D),
-    surfaceContainerHigh = Color(0xFF252E3A),
-    onSurface = Color(0xFFE6EDF3),
+    surfaceContainerLow = Color(0xFF1C2030),
+    surfaceContainer = Color(0xFF252A3B),
+    surfaceContainerHigh = Color(0xFF2D3348),
+    onSurface = Color(0xFFE5E6F2),
     surfaceVariant = PocketSurfaceVariant,
-    onSurfaceVariant = Color(0xFFABB3C0),
+    onSurfaceVariant = Color(0xFFBDC2D8),
     outline = PocketOutline,
-    outlineVariant = Color(0xFF333B4A),
+    outlineVariant = Color(0xFF41485F),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFB54718),
+    primary = Color(0xFF4F46A5),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFE0D2),
-    onPrimaryContainer = Color(0xFF451A08),
-    secondary = Color(0xFF3366CC),
+    primaryContainer = Color(0xFFE5DEFF),
+    onPrimaryContainer = Color(0xFF20194C),
+    secondary = Color(0xFF285D8A),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFF0E7E0),
-    onSecondaryContainer = Color(0xFF42332B),
-    tertiary = Color(0xFF187546),
+    secondaryContainer = Color(0xFFD8E9FA),
+    onSecondaryContainer = Color(0xFF12344F),
+    tertiaryContainer = Color(0xFFB2F1DC),
+    onTertiaryContainer = Color(0xFF002D22),
+    tertiary = Color(0xFF006B55),
     onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFFF6F8FA),
-    onBackground = Color(0xFF1F2328),
+    background = Color(0xFFF6F5FC),
+    onBackground = Color(0xFF1B1C2B),
     surface = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF0F3F7),
-    surfaceContainer = Color(0xFFEAEFF5),
-    surfaceContainerHigh = Color(0xFFE3E9F0),
-    onSurface = Color(0xFF1F2328),
-    surfaceVariant = Color(0xFFEAEFF5),
-    onSurfaceVariant = Color(0xFF57606A),
-    outline = Color(0xFFD0D7DE),
-    outlineVariant = Color(0xFFD8DEE4),
+    surfaceContainerLow = Color(0xFFEFEDF7),
+    surfaceContainer = Color(0xFFE7E6F2),
+    surfaceContainerHigh = Color(0xFFDFDEED),
+    onSurface = Color(0xFF1B1C2B),
+    surfaceVariant = Color(0xFFE7E6F2),
+    onSurfaceVariant = Color(0xFF55596E),
+    outline = Color(0xFF767A90),
+    outlineVariant = Color(0xFFC8C7D9),
 )
 
 enum class AppThemeMode { SYSTEM, DARK, LIGHT }
@@ -97,8 +104,8 @@ fun PocketTheme(themeMode: AppThemeMode = AppThemeMode.SYSTEM, content: @Composa
     MaterialTheme(
         colorScheme = if (isDark) DarkColors else LightColors,
         typography = Typography(
-            displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
-            headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+            displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
+            headlineMedium = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold),
             titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
             titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
             bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
@@ -107,7 +114,7 @@ fun PocketTheme(themeMode: AppThemeMode = AppThemeMode.SYSTEM, content: @Composa
             labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
             labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
         ),
-        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(24.dp)),
+        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)),
         content = content,
     )
 }

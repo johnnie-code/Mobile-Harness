@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import androidx.compose.ui.Modifier
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +35,8 @@ import java.util.UUID
     var editing by remember { mutableStateOf("") }
     fun run(block: suspend () -> String) { busy=true; scope.launch { try { output=withContext(Dispatchers.IO) { runCatching { block() }.getOrElse { "Failed (${it.javaClass.simpleName}); verify recipe, connections and provider configuration." } } } finally { revision++; busy=false } } }
     val skills=remember(revision) { records.rows("skills") }
-    Text("Skills library", style=MaterialTheme.typography.titleMedium)
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Automation", "Build a repeatable routine.", "Save prompts and tool recipes, then run them with the right context.")
     Text("Reusable prompts and MCP tool recipes. Review recipes before execution; tools may change remote data. Script execution is unavailable in this build.")
     OutlinedTextField(title,{title=it},label={Text("Skill name")})
     OutlinedTextField(prompt,{prompt=it},label={Text("Prompt")})
@@ -51,7 +54,7 @@ import java.util.UUID
     if(suggested!=null) Text("Suggested skill: ${suggested.optString("title")}")
     skills.forEach { skill ->
         Text(skill.optString("title"))
-        Row {
+        WorkbenchActions {
             TextButton(enabled=!busy,onClick={editing=skill.getString("id"); title=skill.optString("title"); prompt=skill.optString("prompt"); recipe=skill.optJSONArray("tools")?.toString() ?: "[]"}) {Text("Edit")}
             TextButton(enabled=!busy && task.isNotBlank(),onClick={run { com.jarves.mh.capabilities.capability(context,"skills.run",JSONObject().put("id",skill.getString("id")).put("task",task)).toString() }}) {Text("Execute")}
             TextButton(enabled=!busy,onClick={run {records.remove("skills",skill.getString("id")); "Skill removed"}}) {Text("Remove")}
@@ -70,4 +73,5 @@ import java.util.UUID
     remember(revision) { records.rows("orchestration") }.takeLast(5).forEach { Text("${it.optString("status")}: ${it.optString("text").take(2000)}") }
     if(busy) LinearProgressIndicator()
     if(output.isNotBlank()) Text(output.take(16000))
+    }
 }

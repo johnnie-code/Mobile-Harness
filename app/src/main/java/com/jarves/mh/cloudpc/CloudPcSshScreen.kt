@@ -105,7 +105,7 @@ internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
     val ssh=status.optJSONObject("ssh")
     var input by remember { mutableStateOf("") }
     var revoke by remember { mutableStateOf("") }
-    Text("SSH through your Cloud PC tunnel",style=MaterialTheme.typography.titleMedium)
+    com.jarves.mh.ui.WorkbenchHeading("Cloud PC", "SSH access", "Key-only access through your machine’s authenticated tunnel.")
     Text("This machine has no direct dialable SSH address. The control plane carries encrypted SSH bytes over its authenticated WebSocket tunnel.")
     Text(ssh?.optString("note")?.takeIf { it.isNotBlank() } ?: "Server SSH support is not enabled yet.")
     if(!enabled) return
@@ -116,7 +116,7 @@ internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
     state.keys.forEach { key -> Row { Text(key.optString("name","Authorized key"),modifier=Modifier.weight(1f)); TextButton(onClick={revoke=key.optString("id")}) { Text("Revoke") } } }
     Text(state.connection)
     if(state.error.isNotBlank()) Text(state.error,color=MaterialTheme.colorScheme.error)
-    Row { Button(onClick={model.connect(status.optString("machine_id"),ssh?.optString("user","cloudpc") ?: "cloudpc")}) { Text("Connect SSH") }; TextButton(onClick=model::detach) { Text("Disconnect SSH") } }
+    com.jarves.mh.ui.WorkbenchActions { Button(onClick={model.connect(status.optString("machine_id"),ssh?.optString("user","cloudpc") ?: "cloudpc")}) { Text("Connect SSH") }; TextButton(onClick=model::detach) { Text("Disconnect SSH") } }
     Text("Disconnect closes this SSH shell. Use the persistent Terminal panel or tmux for commands that must survive a disconnect.",style=MaterialTheme.typography.bodySmall)
     SelectionContainer { Text(state.output,fontFamily=FontFamily.Monospace,modifier=Modifier.fillMaxWidth().heightIn(min=120.dp,max=360.dp).verticalScroll(rememberScrollState())) }
     OutlinedTextField(input,{input=it},label={Text("SSH shell input")},modifier=Modifier.fillMaxWidth())

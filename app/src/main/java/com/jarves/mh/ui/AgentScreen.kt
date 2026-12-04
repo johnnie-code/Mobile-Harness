@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -473,7 +475,7 @@ fun AgentScreen(
                                                 ) {
                                                     Text(
                                                         tier,
-                                                        fontSize = 9.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = if (isSelected) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
@@ -483,7 +485,7 @@ fun AgentScreen(
                                         }
                                         Text(
                                             modelId,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontFamily = FontFamily.Monospace,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -571,7 +573,7 @@ fun AgentScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 status.orEmpty(),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 15.sp,
                                 color = if (statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f),
@@ -580,7 +582,7 @@ fun AgentScreen(
                             statusProviderMessage?.let { providerMessage ->
                                 Text(
                                     stringResource(R.string.st_provider_message, providerMessage),
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     lineHeight = 14.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 23.dp, top = 5.dp),
@@ -635,7 +637,7 @@ fun AgentScreen(
                                     Icon(Icons.Default.Check, null, tint = PocketOrange, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(stringResource(R.string.st_use_custom_model_id), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.st_use_custom_model_id), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PocketOrange)
                                     }
                                 }
@@ -692,7 +694,7 @@ fun AgentScreen(
                                             )
                                             Text(
                                                 opt.id,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontFamily = FontFamily.Monospace,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -730,7 +732,7 @@ fun AgentScreen(
                                         Icon(Icons.Default.Check, null, tint = PocketOrange, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(stringResource(R.string.st_use_custom_model_id), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(stringResource(R.string.st_use_custom_model_id), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(modelSearch.trim(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = PocketOrange)
                                         }
                                     }
@@ -770,13 +772,13 @@ fun AgentScreen(
                                             )
                                             if (option.isFree) {
                                                 Spacer(Modifier.width(6.dp))
-                                                Text(stringResource(R.string.st_free), color = Color(0xFF58C99C), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text(stringResource(R.string.st_free), color = Color(0xFF58C99C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                         if (option.displayName != option.id) {
                                             Text(
                                                 option.id,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontFamily = FontFamily.Monospace,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -824,7 +826,7 @@ fun AgentScreen(
                                 } else {
                                     "${state.agentKind.localizedTitle()} · ${model.ifBlank { selectedKind.localizedTitle() }}"
                                 },
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -847,7 +849,7 @@ fun AgentScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (pillLoading) stringResource(R.string.provider_checking) else label,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = dot,
                             )
@@ -867,11 +869,12 @@ fun AgentScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item { WorkbenchHeading("Agents & models", "Choose your coding partner.", "Connect an account, pick a model and keep your tools ready.") }
             // ── 1. Compact 3-Way Segmented Engine Selector ──
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -939,7 +942,7 @@ fun AgentScreen(
                                     Text(
                                         state.agentMessage?.let { localizeAgentInstallMessage(it) }
                                             ?: stringResource(R.string.agent_installing_binary),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -961,7 +964,7 @@ fun AgentScreen(
                                         } else {
                                             stringResource(R.string.st_processing_files)
                                         },
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -972,7 +975,7 @@ fun AgentScreen(
                                                 append(" · ${formatAgentBytes(it)}/s")
                                             }
                                         },
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -1228,7 +1231,7 @@ fun AgentScreen(
                 ) {
                     Text(
                         stringResource(R.string.agent_security_footer),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
                         lineHeight = 16.sp,
@@ -1296,14 +1299,14 @@ private fun AgentAntigravityCard(
                     )
                     Text(
                         if (auth.status == AntigravityAuthStatus.SIGNED_IN) stringResource(R.string.st_connected_with_google) else stringResource(R.string.st_required_for_antigravity),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = if (auth.status == AntigravityAuthStatus.SIGNED_IN) Color(0xFF2E9D72) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (auth.status == AntigravityAuthStatus.SIGNED_IN) {
                     Text(
                         stringResource(R.string.st_disconnect),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .clickable { onLogout() }
@@ -1384,7 +1387,7 @@ private fun AgentAntigravityCard(
                             }
                             Text(
                                 stringResource(R.string.st_sync),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = PocketOrange,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -1432,7 +1435,7 @@ private fun AgentAntigravityCard(
                                 }
                                 Text(
                                     currentModel,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1471,7 +1474,7 @@ private fun AgentAntigravityCard(
                         )
                         Text(
                             effortCaption,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = PocketOrange,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1559,7 +1562,7 @@ private fun AgentAntigravityCard(
                         Spacer(Modifier.width(7.dp))
                         Text(
                             message,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             lineHeight = 14.sp,
                             color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -1570,7 +1573,7 @@ private fun AgentAntigravityCard(
 
             Text(
                 stringResource(R.string.agent_approval_footer),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 lineHeight = 14.sp,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
@@ -1701,7 +1704,7 @@ private fun AgentProviderCard(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(stringResource(kind.titleRes()), fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                                        Text(stringResource(kind.subtitleRes()), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Text(stringResource(kind.subtitleRes()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                     }
                                     AgentSelectionDot(selectedKind == kind)
                                 }
@@ -1740,7 +1743,7 @@ private fun AgentProviderCard(
                         if (selectedKind == ProviderKind.CUSTOM) {
                             Text(
                                 stringResource(R.string.st_custom_endpoint_hint),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1779,7 +1782,7 @@ private fun AgentProviderCard(
                                     Text(stringResource(R.string.st_allow_provider_fallbacks), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                     Text(
                                         stringResource(R.string.st_allow_provider_fallbacks_help),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -1792,7 +1795,7 @@ private fun AgentProviderCard(
                         }
                         if (state.agentKind == AgentKind.DEEPSEEK_HARNESS && selectedKind in DSH_PROTOCOL_PROVIDERS && !selectedKind.fixedProtocol) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.provider_gateway_protocol), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.provider_gateway_protocol), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(5.dp))
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)) {
                                     Column {
@@ -1820,7 +1823,7 @@ private fun AgentProviderCard(
                     Text(stringResource(R.string.agent_model_access), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
                         if (isDiscovering) stringResource(R.string.agent_discovering) else if (models.isEmpty()) stringResource(R.string.agent_discover_models) else stringResource(R.string.agent_models_count, models.size),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PocketOrange,
                         modifier = Modifier.clickable(enabled = !isDiscovering, onClick = onDiscover).padding(6.dp),
@@ -1849,10 +1852,10 @@ private fun AgentProviderCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (statusOk) Icons.Default.Info else Icons.Default.Warning, null, tint = if (statusOk) PocketOrange else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(7.dp))
-                        Text(status, fontSize = 10.sp, lineHeight = 14.sp, color = if (statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                        Text(status, fontSize = 12.sp, lineHeight = 14.sp, color = if (statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                     }
                     statusProviderMessage?.let { providerMessage ->
-                        Text(stringResource(R.string.st_provider_message, providerMessage), fontSize = 10.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 21.dp, top = 4.dp))
+                        Text(stringResource(R.string.st_provider_message, providerMessage), fontSize = 12.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 21.dp, top = 4.dp))
                     }
                 }
             }
@@ -1883,7 +1886,7 @@ private fun AgentProviderCard(
                 if (!keysExpanded) {
                     Text(
                         keyStatus.message,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         lineHeight = 14.sp,
                         color = when (keyStatus.successful) {
                             true -> Color(0xFF2E9D72)
@@ -1895,7 +1898,7 @@ private fun AgentProviderCard(
                     keyStatus.providerMessage?.let { providerMessage ->
                         Text(
                             stringResource(R.string.st_provider_message, providerMessage),
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             lineHeight = 14.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 48.dp, end = 8.dp, bottom = 8.dp),
@@ -1910,10 +1913,10 @@ private fun AgentProviderCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (selectedKind == ProviderKind.CLAUDE) stringResource(R.string.st_saved_tokens_count, savedKeys.size) else stringResource(R.string.st_saved_keys_count, savedKeys.size), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(if (selectedKind == ProviderKind.CLAUDE) stringResource(R.string.st_saved_tokens_count, savedKeys.size) else stringResource(R.string.st_saved_keys_count, savedKeys.size), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         Text(
                             if (addKeyExpanded) stringResource(R.string.action_cancel) else stringResource(R.string.st_add_key_plus),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = PocketOrange,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable { addKeyExpanded = !addKeyExpanded }.padding(6.dp),
@@ -1929,7 +1932,7 @@ private fun AgentProviderCard(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(key.name, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                                        Text(if (key.isActive) stringResource(R.string.st_active) else stringResource(R.string.st_tap_to_activate), fontSize = 10.sp, color = if (key.isActive) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(if (key.isActive) stringResource(R.string.st_active) else stringResource(R.string.st_tap_to_activate), fontSize = 12.sp, color = if (key.isActive) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     AgentSelectionDot(key.isActive)
                                     IconButton(onClick = { onRemoveKey(key.id) }) {
@@ -1942,9 +1945,9 @@ private fun AgentProviderCard(
                                         else Icon(if (it.successful) Icons.Default.CheckCircle else Icons.Default.Warning, null, tint = if (it.successful) Color(0xFF2E9D72) else MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(7.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(it.message, fontSize = 10.sp, lineHeight = 14.sp, color = if (it.successful == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(it.message, fontSize = 12.sp, lineHeight = 14.sp, color = if (it.successful == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                                             it.providerMessage?.let { providerMessage ->
-                                                Text(stringResource(R.string.st_provider_message, providerMessage), fontSize = 10.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(stringResource(R.string.st_provider_message, providerMessage), fontSize = 12.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }
@@ -2051,7 +2054,7 @@ private fun AgentProviderCard(
                         Spacer(Modifier.width(7.dp))
                         Text(
                             message,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 15.sp,
                             color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -2088,7 +2091,7 @@ private fun PremiumSummaryRow(
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(
                 subtitle,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = when {
                     error -> MaterialTheme.colorScheme.error
                     positive -> Color(0xFF2E9D72)
@@ -2126,7 +2129,7 @@ private fun AgentUpdateBlock(
                 Text(stringResource(R.string.agent_runtime_updates), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text(
                     state.agentUpdateMessage ?: stringResource(R.string.agent_updates_current),
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2145,7 +2148,7 @@ private fun AgentUpdateBlock(
                     Icon(Icons.Default.Refresh, contentDescription = null, tint = PocketOrange, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(5.dp))
-                Text(stringResource(R.string.agent_check_updates), color = PocketOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.agent_check_updates), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -2166,12 +2169,12 @@ private fun AgentUpdateBlock(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(agent.localizedTitle(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("v${update.installedVersion} → v${update.latestVersion}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("v${update.installedVersion} → v${update.latestVersion}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(stringResource(R.string.st_update_badge), color = PocketOrange, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.st_update_badge), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         if (updating) {
-                            state.agentUpdateMessage?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            state.agentUpdateMessage?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (state.agentUpdateIndeterminate) {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             } else {
@@ -2187,7 +2190,7 @@ private fun AgentUpdateBlock(
                                     } else {
                                         stringResource(R.string.st_processing_files)
                                     },
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -2198,7 +2201,7 @@ private fun AgentUpdateBlock(
                                             append(" · ${formatAgentBytes(it)}/s")
                                         }
                                     },
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }

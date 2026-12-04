@@ -1,5 +1,9 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.*
+
+import androidx.compose.ui.Modifier
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -22,7 +26,8 @@ import org.json.JSONObject
     var repeat by remember { mutableStateOf("0") }
     var revision by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
-    Text("Scheduled agent jobs",style=MaterialTheme.typography.titleMedium)
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Automation", "Put the next step on the calendar.", "Schedule a task and follow its execution history.")
     Text("Durable WorkManager provider tasks. Timing is approximate under Android battery restrictions. Recurrence minimum 15 minutes; 0 runs once. Native terminal/build operations use registered project IDs and serialize execution; stop the PocketForge worker first. Commands timeout after 5 minutes. Allow notifications in Android settings for completion alerts.")
     OutlinedTextField(operation,{operation=it},label={Text("Operation: provider, terminal or build")})
     native.projects.forEach { p -> TextButton(onClick={project=p.id}) {Text("Use ${p.name}: ${p.id}")} }
@@ -42,4 +47,5 @@ import org.json.JSONObject
     }
     remember(revision) { records.rows("job-history") }.takeLast(10).forEach { Text("${it.optLong("time")} · ${it.optString("status")}\n${it.optString("output").take(2000)}") }
     Text(message)
+    }
 }

@@ -38,9 +38,10 @@ import org.json.JSONObject
         } }
         model.upload(path,bytes); message="Uploaded ${bytes.size} bytes"
     } }
+    com.jarves.mh.ui.WorkbenchHeading("Cloud PC", "Remote files", "Browse, transfer and edit the files on your machine.")
     Text("Transfers and text edits: 512 KiB maximum. Directories: 500 entries. Secret paths protected.",style=MaterialTheme.typography.bodySmall)
     OutlinedTextField(path,{path=it},label={Text("Remote path")},modifier=Modifier.fillMaxWidth())
-    Row {
+    com.jarves.mh.ui.WorkbenchActions {
         TextButton(onClick={model.run { listing=operation("list"); path=listing!!.getString("path") }}) { Text("Browse") }
         TextButton(onClick={model.run {
             val bytes=Base64.decode(operation("read").getString("data"),Base64.DEFAULT)
@@ -52,14 +53,14 @@ import org.json.JSONObject
         val row=entries.getJSONObject(i)
         TextButton(onClick={path=listing!!.getString("path").trimEnd('/')+"/"+row.getString("name")}) { Text("${if(row.getBoolean("directory")) "▸" else "·"} ${row.getString("name")} · ${row.getLong("size")} B") }
     } }
-    Row { TextButton(onClick={upload.launch(arrayOf("*/*"))}) { Text("Upload here") }; TextButton(onClick={download.launch(path.substringAfterLast('/').ifBlank { "download" })}) { Text("Download") } }
+    com.jarves.mh.ui.WorkbenchActions { TextButton(onClick={upload.launch(arrayOf("*/*"))}) { Text("Upload here") }; TextButton(onClick={download.launch(path.substringAfterLast('/').ifBlank { "download" })}) { Text("Download") } }
     if(loadedPath.isNotBlank()) {
         Text("Editing $loadedPath")
         OutlinedTextField(content,{ if(it.toByteArray().size<=CloudPcTools.LIMIT) content=it },modifier=Modifier.fillMaxWidth().heightIn(min=180.dp,max=400.dp),textStyle=LocalTextStyle.current.copy(fontFamily=FontFamily.Monospace))
         Button(onClick={pending="save"}) { Text("Save changes") }
     }
     OutlinedTextField(target,{target=it},label={Text("Rename destination")},modifier=Modifier.fillMaxWidth())
-    Row { TextButton(enabled=target.isNotBlank(),onClick={pending="rename"}) { Text("Rename") }; TextButton(onClick={pending="delete"}) { Text("Delete") } }
+    com.jarves.mh.ui.WorkbenchActions { TextButton(enabled=target.isNotBlank(),onClick={pending="rename"}) { Text("Rename") }; TextButton(onClick={pending="delete"}) { Text("Delete") } }
     Text(message)
     if(pending.isNotBlank()) AlertDialog(onDismissRequest={pending=""},title={Text("Confirm $pending")},text={Text(if(pending=="save") "Overwrite $loadedPath?" else "$pending $path${if(pending=="rename") " to $target" else ""}?")},confirmButton={TextButton(onClick={val op=pending; pending=""; model.run {
         when(op) {
@@ -80,12 +81,16 @@ import org.json.JSONObject
         catch(e: Exception) { error=e.message.orEmpty() }
         delay(5000)
     } }
+    com.jarves.mh.ui.WorkbenchHeading("Cloud PC", "Machine health", "Live resource use and processes, reported by your machine.")
     Text("Live snapshots · every 5 seconds after completion · no estimated values")
     if(error.isNotBlank()) Text("Snapshot stale: $error",color=MaterialTheme.colorScheme.error)
     snapshot?.let { s ->
-        Text("CPU ${s.getDouble("cpu_percent")}%")
-        Text("RAM ${s.getLong("ram_used")/1048576} / ${s.getLong("ram_total")/1048576} MiB")
-        Text("Disk ${s.getLong("disk_used")/1048576} / ${s.getLong("disk_total")/1048576} MiB")
+        com.jarves.mh.ui.KageCard {
+            Text("CPU · ${s.getDouble("cpu_percent")}%",style=MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress={ (s.getDouble("cpu_percent")/100.0).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+            Text("RAM · ${s.getLong("ram_used")/1048576} / ${s.getLong("ram_total")/1048576} MiB")
+            Text("Disk · ${s.getLong("disk_used")/1048576} / ${s.getLong("disk_total")/1048576} MiB")
+        }
         val processes=s.getJSONArray("processes")
         for(i in 0 until processes.length()) { val p=processes.getJSONObject(i)
             Row(Modifier.fillMaxWidth()) {

@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -27,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import com.jarves.mh.pocketforge.PocketforgeSettings
 import com.jarves.mh.ui.theme.AppThemeMode
 
@@ -117,17 +123,19 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     var token by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(prefs.getString("device-name",android.os.Build.MODEL).orEmpty()) }
     var saved by remember { mutableStateOf(false) }
+    var preferencesSection by rememberSaveable { mutableStateOf("Workspace") }
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Text("Settings",style=MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(8.dp));Text("Make kage yours.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { SettingsSection("Connection", "Your server and access key") {
+        item { WorkbenchHeading("Preferences", "Make kage yours.", "Your agents, connected services and device. All in one place.", androidx.compose.material.icons.Icons.Default.Settings) }
+        item { WorkbenchSectionTabs(listOf("Workspace", "Connection", "Appearance"), preferencesSection) { preferencesSection=it } }
+        if(preferencesSection=="Connection") item { SettingsSection("Connection", "Your server and access key") {
             OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
             OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
         } }
-        item { SettingsSection("Device", "The name shown to your server") {
+        if(preferencesSection=="Connection") item { SettingsSection("Device", "The name shown to your server") {
             OutlinedTextField(name,{name=it;saved=false},label={Text("Device name")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
             Button(onClick={settings.endpoint=endpoint;if(token.isNotBlank()) settings.saveToken(token);prefs.edit().putString("device-name",name.trim()).apply();token="";saved=true},modifier=Modifier.fillMaxWidth().heightIn(min=KageSize.control),shape=RoundedCornerShape(12.dp)) {Text(if(saved) "Changes saved" else "Save changes")}
         } }
-        item { SettingsSection("Appearance", "Choose how kage looks") {
+        if(preferencesSection=="Appearance") item { SettingsSection("Appearance", "Choose how kage looks") {
             AppThemeMode.entries.forEach { mode ->
                 Surface(onClick={model.setThemeMode(mode)},shape=RoundedCornerShape(12.dp),color=if(state.themeMode==mode) MaterialTheme.colorScheme.primary.copy(alpha=.08f) else MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal=12.dp).heightIn(min=KageSize.control),verticalAlignment=Alignment.CenterVertically) {
@@ -137,15 +145,15 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
                 }
             }
         } }
-        item { SettingsSection("Agents & models", "Coding agents and AI connection") {
+        if(preferencesSection=="Workspace") item { SettingsSection("Agents & models", "Coding agents and AI connection") {
             TextButton(onClick={model.showAgentSetup(state.agentKind.stableId)}) { Text("Open Agents") }
         } }
-        item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
-            KageListItem("Skills","Browse, import and enable per agent",onClick={page="skills"})
-            KageListItem("Phone control","Android actions · agent consent and audit log",onClick={page="phone"})
-            KageListItem("Owner instructions","Global AGENTS.md and USER.md · version history",onClick={page="instructions"})
-            KageListItem("Plugins","MCP servers · tools and permissions per agent",onClick={page="plugins"})
-            KageListItem("All settings","Connections, automation, backup, runtime, language and diagnostics",onClick={page="advanced"})
+        if(preferencesSection=="Workspace") item { SettingsSection("Agent workspace", "Instructions and tools used on the next turn") {
+            KageListItem("Skills","Browse, import and enable per agent",androidx.compose.material.icons.Icons.Default.AutoAwesome,onClick={page="skills"})
+            KageListItem("Phone control","Android actions · agent consent and audit log",androidx.compose.material.icons.Icons.Default.PhoneAndroid,onClick={page="phone"})
+            KageListItem("Owner instructions","Global AGENTS.md and USER.md · version history",androidx.compose.material.icons.Icons.Default.Description,onClick={page="instructions"})
+            KageListItem("Plugins","MCP servers · tools and permissions per agent",androidx.compose.material.icons.Icons.Default.Extension,onClick={page="plugins"})
+            KageListItem("All settings","Connections, automation, backup, runtime, language and diagnostics",androidx.compose.material.icons.Icons.Default.Tune,onClick={page="advanced"})
         } }
         item { SettingsSection("About", "kage · ${com.jarves.mh.BuildConfig.VERSION_NAME} (${com.jarves.mh.BuildConfig.VERSION_CODE})") {Text("A workspace that goes with you.",style=MaterialTheme.typography.bodyMedium)} }
     }
@@ -153,9 +161,9 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
 
 @Composable internal fun SettingsSection(title: String,subtitle: String,content: @Composable ColumnScope.()->Unit) {
     KageCard(Modifier.fillMaxWidth()) {
-            Text(title,style=MaterialTheme.typography.titleMedium)
+            Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics {heading()})
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(0.dp));content()
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant);content()
     }
 }
 

@@ -1,5 +1,7 @@
 package com.jarves.mh.cloudpc
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,7 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable fun CatalogHarnesses(model: HarnessSessions=viewModel()) {
     var selected by remember { mutableStateOf<HarnessAgent?>(null) }
     val proved by model.proved.collectAsState(); val attached by model.attached.collectAsState(); val installed by model.installed.collectAsState()
-    Text("Agent harnesses",style=MaterialTheme.typography.titleLarge)
+    com.jarves.mh.ui.WorkbenchHeading("Agent catalog", "Choose how you work.", "Coding sessions and tools connected through your Cloud PC.")
     Text("Sessions stream here. Agents execute on the Cloud PC; tools execute through this phone’s shared registry. Server proof and machine installation are checked separately. No phone-to-server run has been confirmed.")
     model.agents.forEach { agent ->
         val access=harnessAccess(agent,proved,attached,agent.id in installed)
@@ -39,12 +41,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     var prompt by remember(agent.id) { mutableStateOf("") }; var choice by remember(agent.id) { mutableStateOf("") }
     var project by remember(agent.id) { mutableStateOf("") }; var cwd by remember(agent.id) { mutableStateOf("/data/workspace") }
     var session by remember(agent.id,sessions) { mutableStateOf(model.saved(agent.id)) }
-    Text("${agent.name} · in-app session",style=MaterialTheme.typography.titleLarge)
+    com.jarves.mh.ui.WorkbenchHeading("Cloud PC session", agent.name, "Configure the connection, then start or resume your work.")
     Text(status)
     if(!agent.verified) Text("Unverified identity/install: session setup and history are available; starting this agent is disabled.")
     OutlinedTextField(channel,{channel=it},label={Text("Cloud PC session UUID")},modifier=Modifier.fillMaxWidth())
     Row { Checkbox(proof,{proof=it}); Text("Proof connection: allow unproved server to access the full app registry") }
-    Row { Button(onClick={ runCatching { model.connect(channel,proof) }.onFailure { model.status.value=it.message.orEmpty() } }) { Text("Connect tools bridge") }; TextButton(onClick={model.disconnect()}) { Text("Disconnect") } }
+    com.jarves.mh.ui.WorkbenchActions { Button(onClick={ runCatching { model.connect(channel,proof) }.onFailure { model.status.value=it.message.orEmpty() } }) { Text("Connect tools bridge") }; TextButton(onClick={model.disconnect()}) { Text("Disconnect") } }
     Text("Keep this screen/app active while tools run. Background suspension disconnects the bridge. A connection exposes real read, write and dangerous tools to this authorized machine.")
     OutlinedTextField(choice,{choice=it},label={Text("Model ID (blank = agent default)")},modifier=Modifier.fillMaxWidth())
     Text("NEX project: ${model.projects.firstOrNull { it.getString("id")==project }?.optString("title") ?: "None"}")
@@ -52,7 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     model.projects.forEach { row -> TextButton(onClick={project=row.getString("id")}) { Text(row.getString("title")) } }
     OutlinedTextField(cwd,{cwd=it},label={Text("Cloud PC working directory")},modifier=Modifier.fillMaxWidth())
     OutlinedTextField(prompt,{prompt=it},label={Text("Prompt")},modifier=Modifier.fillMaxWidth())
-    Row {
+    com.jarves.mh.ui.WorkbenchActions {
         Button(enabled=agent.verified && attached && agent.id in installed && prompt.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,"")}) { Text("Start") }
         TextButton(enabled=agent.verified && attached && session.isNotBlank(),onClick={model.start(agent.id,prompt,choice,project,cwd,session)}) { Text("Resume") }
         TextButton(enabled=attached && session.isNotBlank(),onClick={model.stop(session)}) { Text("Stop") }

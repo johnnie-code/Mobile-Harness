@@ -42,22 +42,20 @@ import org.json.JSONObject
             Text("Cloud PC",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
             TextButton(onClick={showLogs=true}) {Text("Logs")}
         }
-        Text("Your persistent Linux workspace",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        com.jarves.mh.ui.WorkbenchHeading("Remote workspace", "Your desk, wherever you are.", "Connect to your persistent Linux machine, run an agent, or open the desktop.")
         CloudPcConnection(model, state)
         CloudPcPlay(state, model::requestDesktop)
         if(state.pendingDesktop) TextButton(onClick=model::cancelDesktopOpen,modifier=Modifier.heightIn(min=48.dp)) { Text("Cancel opening desktop") }
         if(state.actionFailed) TextButton(onClick={model.action(state.lastAction)},modifier=Modifier.heightIn(min=48.dp)) { Text("Try again") }
         if(state.restarted) Text("The machine restarted. Reconnecting to the shared desktop; previous processes may have exited.",color=MaterialTheme.colorScheme.error)
         if(state.error.isNotBlank()) SelectionContainer { Text(state.error,color=MaterialTheme.colorScheme.error) }
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("Control","Terminal","Files","Monitor","Agent","SSH").forEach { name -> FilterChip(selected=tab==name,onClick={tab=name},label={Text(name)}) }
-        }
+        com.jarves.mh.ui.WorkbenchSectionTabs(listOf("Control","Terminal","Files","Monitor","Agent","SSH"), tab) { tab=it }
         when(tab) {
             "Control" -> {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(enabled=!state.actionBusy,onClick={model.action("start")},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Start")}
-                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="stop"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Stop")}
-                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="restart"},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {Text("Restart")}
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(enabled=!state.actionBusy,onClick={model.action("start")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("Start")}
+                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="stop"},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("Stop")}
+                    OutlinedButton(enabled=!state.actionBusy,onClick={confirmAction="restart"},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("Restart")}
                 }
                 if(state.actionBusy) OperationProgress("Requesting ${state.lastAction} · awaiting server response…")
                 com.jarves.mh.ui.SettingsSection("Machine", "Live server status") {

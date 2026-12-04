@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -178,12 +180,7 @@ internal fun McpServersScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        stringResource(R.string.mcp_empty_list),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    KageEmptyState(stringResource(R.string.mcp_title), stringResource(R.string.mcp_empty_list))
                 }
             } else {
                 LazyColumn(
@@ -191,6 +188,7 @@ internal fun McpServersScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item { WorkbenchHeading("Agent tools", stringResource(R.string.mcp_title), "Manage server connections, test tools and choose which agents can use them.") }
                     error?.let { message ->
                         item { Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }

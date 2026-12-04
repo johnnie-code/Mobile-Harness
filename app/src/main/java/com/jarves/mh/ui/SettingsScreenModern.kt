@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -235,7 +237,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(R.string.settings_subtitle), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_subtitle), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
@@ -251,13 +253,10 @@ fun SettingsScreen(
         ) {
 
             item {
-                Text("Your workspace, your way", style = MaterialTheme.typography.headlineSmall)
+                WorkbenchHeading("All settings", "Your workspace, your way.", "Connections, automation, appearance and device tools.")
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Agents", "Connections", "Device & Worker", "Automation", "Appearance", "About").forEach { name ->
-                        FilterChip(selected = group == name, onClick = { group = name }, label = { Text(name) })
-                    }
-                }
+                WorkbenchSectionTabs(listOf("Agents", "Connections", "Device & Worker", "Automation", "Appearance", "About"), group) { group=it }
+
             }
             if (group == "Agents") item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -379,7 +378,7 @@ fun SettingsScreen(
                                     if (lang != AppLanguage.SYSTEM) {
                                         Text(
                                             text = lang.displayName,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -451,7 +450,7 @@ fun SettingsScreen(
                                             state.devStackBytesPerSecond?.takeIf { it > 0L }?.let { speed ->
                                                 Text(
                                                     stringResource(R.string.st_transfer_speed_eta, formatTransferSpeed(speed), formatTransferEta(downloaded, total, speed)),
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     fontFamily = FontFamily.Monospace,
                                                 )
@@ -459,7 +458,7 @@ fun SettingsScreen(
                                         }
                                         Text(
                                             state.devStackMessage ?: stringResource(R.string.st_downloading),
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -468,7 +467,7 @@ fun SettingsScreen(
                                 }
                             } ?: Text(
                                 state.devStackMessage ?: stringResource(R.string.st_processing),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -677,7 +676,7 @@ private fun DeveloperDiagnosticsContent(
         if (busy) {
             Text(
                 stringResource(R.string.diagnostics_cache_disabled),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -890,7 +889,7 @@ private fun AntigravityConnectionSettings(
             stringResource(R.string.st_antigravity_approval_warning),
             Modifier.fillMaxWidth().padding(12.dp),
             color = MaterialTheme.colorScheme.onErrorContainer,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
         )
     }
 }
@@ -944,10 +943,10 @@ private fun ConnectionSettings(
                 Text(stringResource(R.string.provider_active_connection), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(state.provider.model.ifBlank { stringResource(R.string.st_not_configured) }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 state.activeApiKeyName?.let { name ->
-                    Text(stringResource(R.string.st_key_label, name), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.st_key_label, name), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 state.apiPingMessage?.let {
-                    Text(it, fontSize = 11.sp, color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(it, fontSize = 12.sp, color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             OutlinedButton(onClick = onPing, enabled = state.apiPingStatus != ApiPingStatus.PINGING, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
@@ -966,7 +965,7 @@ private fun ConnectionSettings(
         Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(selectedKind.localizedTitle(), fontWeight = FontWeight.SemiBold)
-                Text(selectedKind.localizedSubtitle(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(selectedKind.localizedSubtitle(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Icon(if (providerExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, stringResource(R.string.st_choose_provider))
         }
@@ -984,7 +983,7 @@ private fun ConnectionSettings(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(kind.localizedTitle(), fontWeight = FontWeight.Medium)
-                        Text(kind.localizedSubtitle(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(kind.localizedSubtitle(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     SelectionDot(selectedKind == kind)
                 }
@@ -997,7 +996,7 @@ private fun ConnectionSettings(
     if (selectedKind.fixedBaseUrl) {
         Text(
             selectedKind.defaultBaseUrl,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1032,7 +1031,7 @@ private fun ConnectionSettings(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.provider_api_keys), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.st_saved_keys_failover, savedKeys.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.st_saved_keys_failover, savedKeys.size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedButton(onClick = { addKeyExpanded = !addKeyExpanded }) {
             Text(if (addKeyExpanded) stringResource(R.string.action_cancel) else stringResource(R.string.provider_add_key))
@@ -1051,7 +1050,7 @@ private fun ConnectionSettings(
                             Text(key.name, fontWeight = FontWeight.Medium)
                             Text(
                                 if (key.isActive) stringResource(R.string.st_active_now_switch) else stringResource(R.string.st_tap_to_make_active),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (key.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -1107,7 +1106,7 @@ private fun ConnectionSettings(
     Button(
         onClick = onValidate,
         enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank() && !isDiscovering && !isValidating,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min=52.dp),
     ) {
         if (isValidating) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1231,7 +1230,7 @@ private fun DebugUpdateChannelSection(
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.st_current_url, initialUrl),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

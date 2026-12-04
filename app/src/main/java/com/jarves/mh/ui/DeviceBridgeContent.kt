@@ -1,5 +1,8 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+
 import android.app.Application
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,6 +18,8 @@ import com.jarves.mh.capabilities.capability
     var target by remember(c.id) {mutableStateOf(c.model)}
     var command by remember(c.id) {mutableStateOf("uname -a")}
     var payload by remember(c.id) {mutableStateOf("{\"operation\":\"commands.run\",\"command\":\"uname -a\"}")}
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Device workspace", "Connect another machine", "Inspect remote bridge access before running commands.")
     Text("Remote REST bridge contract: GET /health and POST /execute with JSON operation. Requires a reachable compatible bridge server; this app does not install that server. HTTPS token uses Connections vault.")
     OutlinedTextField(payload,{payload=it},label={Text("Remote bridge operation JSON")})
     TextButton(enabled=!busy && c.enabled,onClick={run {http.request(c,"/health").toString()}}) {Text("Test remote bridge")}
@@ -32,4 +37,5 @@ import com.jarves.mh.capabilities.capability
     TextButton(enabled=!busy && c.enabled && target.isNotBlank(),onClick={run { val p=model.state.value.activeProject ?: error("Open a native project"); capability(context,"device.adb",JSONObject().put("projectId",p.id).put("target",target).put("command",command)).toString() }}) {Text("Run adb shell command")}
     TextButton(enabled=!busy && c.enabled && target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"),onClick={run { val p=model.state.value.activeProject ?: error("Open a native project"); capability(context,"device.ssh",JSONObject().put("projectId",p.id).put("target",target).put("command",command)).toString() }}) {Text("Run SSH command")}
     TextButton(enabled=!busy && c.enabled && target.matches(Regex("[A-Za-z0-9_.@:-]+")) && !target.startsWith("-"),onClick={native("ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- ${quote(target)} 'printf bridge-ok'")}) {Text("Test SSH connection")}
+    }
 }

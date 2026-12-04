@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import android.app.Application
 import android.content.Intent
 import androidx.compose.foundation.layout.*

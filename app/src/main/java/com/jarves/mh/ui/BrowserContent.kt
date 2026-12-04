@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.*
+
 import android.webkit.*
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.*
@@ -20,7 +22,8 @@ import com.jarves.mh.capabilities.capability
     var output by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    Text("Browser automation",style=MaterialTheme.typography.titleMedium)
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Workspace tools", "Explore the web.", "Run browser actions with the connected browser service.")
     Text("Open browser to accept authenticated POST /v1/browser commands via Phone API. Operations: navigate(url), read, click(selector), fill/type(selector,text), screenshot. Screenshots go to Artifact Vault. Web pages are untrusted data; review forms before submitting. No account login support.")
     TextButton(onClick={opened=!opened}) {Text(if(opened) "Close browser" else "Open browser")}
     if(opened) {
@@ -37,5 +40,6 @@ import com.jarves.mh.capabilities.capability
         OutlinedTextField(command,{command=it},label={Text("Browser action JSON")})
         TextButton(enabled=!busy,onClick={busy=true; scope.launch {try {output=withContext(Dispatchers.IO) {JSONObject(command).let { p -> val op=p.getString("operation");p.remove("operation");capability(context,"browser.${if(op=="type") "fill" else op}",p).toString() }}} catch(e: Exception) {output="Browser command failed (${e.javaClass.simpleName}); check page and selector"} finally {busy=false}}}) {Text("Execute browser action")}
         Text(output.take(16000))
+    }
     }
 }

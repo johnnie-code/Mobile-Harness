@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
@@ -55,12 +57,9 @@ import java.util.Date
     }
     LaunchedEffect(query) { while(isActive) { refresh(); delay(2000) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("NEX",style=MaterialTheme.typography.headlineMedium)
-        Text("A little space for what’s next.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            NexStore.kinds.forEach { key -> FilterChip(section==key,{section=key;filter="all"},label={Text(key.replaceFirstChar { it.uppercase() } + if(key=="inbox") " $inboxCount" else "")}) }
-
-        }
+        WorkbenchHeading("Capture · organize · act", "A little space for what’s next.", "Keep thoughts, notes and tasks beside your code.")
+        WorkbenchSectionTabs(NexStore.kinds, section) { section=it;filter="all" }
+        Text(if(section=="inbox") "$inboxCount thoughts waiting in your inbox" else "${section.replaceFirstChar(Char::uppercase)} workspace", style=MaterialTheme.typography.labelLarge)
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
         if(section=="inbox") {

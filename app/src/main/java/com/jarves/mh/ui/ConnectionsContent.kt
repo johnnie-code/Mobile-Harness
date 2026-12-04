@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
@@ -49,14 +51,9 @@ import java.io.File
         scope.launch { snackbar.showSnackbar(message.take(180)) }
     } }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(if (automationOnly) "Automation" else "Connections", style=MaterialTheme.typography.titleLarge)
-        Text(if (automationOnly) "Tools and routines for your workspace." else "Manage providers, services and your phone worker.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        WorkbenchHeading(if(automationOnly) "Workspace tools" else "Connected services", if(automationOnly) "Make work flow." else "Bring your tools together.", if(automationOnly) "Routines, memory and search for your workspace." else "Manage providers, services and your phone worker.")
         val sections = if (automationOnly) listOf("Skills / agents", "Memory", "Scheduled jobs", "Browser", "Search") else listOf("Connections", "Marketplace", "Router / API", "PocketForge")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            sections.forEach { name ->
-                FilterChip(selected = section == name, enabled = !busy, onClick = { section = name }, label = { Text(name) })
-            }
-        }
+        WorkbenchSectionTabs(sections, section) { if(!busy) section=it }
         if (!automationOnly && section == "Connections") AgentToolsContent()
 
         if (section == "PocketForge") PocketForgeSettingsContent()

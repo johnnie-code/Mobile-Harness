@@ -1,5 +1,7 @@
 package com.jarves.mh.pocketforge
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -90,7 +91,7 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Pocketforge", style = MaterialTheme.typography.headlineSmall)
+        com.jarves.mh.ui.WorkbenchHeading("Connected service", "PocketForge", "Remote sessions, source files and pull requests in one workspace.")
         Text(
             "Remote coding sessions: the phone asks, a Pocketforge container runs the commands " +
                 "and pushes the branch.",
@@ -115,7 +116,7 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.jarves.mh.ui.WorkbenchActions {
                     Button(
                         onClick = {
                             settings.endpoint = endpoint
@@ -143,7 +144,7 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
         }
 
         if (busy) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.jarves.mh.ui.WorkbenchActions {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Text(status ?: "Working…", style = MaterialTheme.typography.bodySmall)
             }
@@ -162,7 +163,7 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sessions", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.jarves.mh.ui.WorkbenchActions {
                     OutlinedButton(
                         onClick = {
                             run("Loading sessions…") {
@@ -198,20 +199,20 @@ fun PocketForgeScreen(modifier: Modifier = Modifier) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = baseRef,
                         onValueChange = { baseRef = it },
                         label = { Text("Base") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = branch,
                         onValueChange = { branch = it },
                         label = { Text("Branch") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Button(

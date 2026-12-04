@@ -1,4 +1,4 @@
-# Android capture fidelity pass (in progress)
+# Android capture fidelity pass
 
 This supersedes the desktop/Storybook target used by PR #22. The authoritative references are the five owner-supplied Android captures in `reference/`. The attempted 1.0.33 publishing run 47319329624 was cancelled; no v1.0.33 release existed when cancellation was verified.
 
@@ -20,7 +20,7 @@ The global update flow from PR #22 is preserved: after-frame launch check, expli
 
 ## Evidence and verification
 
-Pending inspected Compose renders, five labelled comparisons and executed suite/CI results. References are real Android captures supplied by the owner; Kage renders will be JVM fixtures, not device screenshots. Device rendering, TalkBack, system font/keyboard/insets, live update/install/restart and upgrade-state retention remain unproven.
+Five labelled comparisons have been inspected and attached to the Task. The owner references are left; Kage JVM fixtures are right. References are real Android captures supplied by the owner; Kage renders will be JVM fixtures, not device screenshots. Device rendering, TalkBack, system font/keyboard/insets, live update/install/restart and upgrade-state retention remain unproven.
 
 ## Per-screen fidelity notes
 
@@ -39,3 +39,18 @@ At 200% fixture font scale the status selector uses icons with full accessibilit
 This pass rebuilds the five primary compositions and their entry flows. Settings detail forms, setup/recovery bodies and secondary project/file/diff/build/terminal/provider screens retain their existing implementations. They are reachable through the new shell; they are not claimed as capture-matched redesigns. No domain layer, repository, persistence format, provider implementation, updater security, package identifier, signing configuration or release workflow changes are included in this branch diff.
 
 The update dialog is retained from the base. Its fixture proves a 30,000,000/120,000,000-byte state displays 25% and a cancel action; the base update tests cover transitions. The JVM dialog capture has window-placement limitations and is component evidence, not a faithful full-screen/device capture. Live download/install/restart, real keyboard/system insets, device rendering, TalkBack, system-level 200% fonts and upgrade-state retention remain unproven.
+
+
+## Executed validation (source head c96120d)
+
+Both runs completed successfully on `c96120db96eacf6f5f882addb5af5a960b27d8ac`:
+
+- Push: https://github.com/johnnie-code/Mobile-Harness/actions/runs/47325034581
+- Pull request: https://github.com/johnnie-code/Mobile-Harness/actions/runs/47325043465
+- Downloaded XML results from each run: **112 suites, 563 tests, 0 failures, 0 errors, 0 skipped**. Kotlin compilation and online debug APK assembly passed. New phone policy tests cover greeting boundaries, genuine task status precedence and history date grouping; UI regression tests exercise Settings navigation/details, GitHub repository filtering and large-font entry points. Existing updater tests remain.
+- Signed APK artifact: https://github.com/johnnie-code/Mobile-Harness/actions/runs/47325034581/artifacts/15834823904
+- Downloaded APK: **116,129,757 bytes**, SHA-256 `c8b1e991341e186db8cf5a52f14835d2676c0bda67fb54c8d5b67220891390af`.
+- Independently verified with local Android SDK `apksigner verify --print-certs`: certificate SHA-256 `47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a`, matching the installed release certificate. `aapt dump badging` confirms `com.jarves.mh`, versionName `1.0.33`, code `34` (unchanged from this branch's base).
+- No release, tag, public manifest promotion or dev merge occurred in this capture pass. PR #23 is the review boundary.
+
+Local renders use the production Compose surfaces under Robolectric native graphics. An earlier local full run suffered coroutine timeouts during station interruption; it is not represented as a passing run. The two clean CI runs above provide the complete suite evidence.

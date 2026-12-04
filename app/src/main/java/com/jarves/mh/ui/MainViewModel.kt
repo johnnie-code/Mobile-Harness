@@ -604,7 +604,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            com.jarves.mh.update.UpdateCoordinator.observeErrors(getApplication()).collect { error ->
+                _state.update { it.copy(appUpdateError = error) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            com.jarves.mh.update.UpdateCoordinator.observe(getApplication()).collect { update ->
+                _state.update { it.copy(appUpdate = update,
+                    appUpdateStatus = if (update != null) AppUpdateStatus.AVAILABLE else null,
+                    appUpdateError = com.jarves.mh.update.UpdateCoordinator.lastError(getApplication())) }
+            }
+        }
+        viewModelScope.launch {
             AndroidAppInstaller.events.collect { event ->
+                if (event.operationId.startsWith("self-update:")) {
+                    _state.update { it.copy(appUpdateStatus = if (event.success) null else AppUpdateStatus.ERROR,
+                        appUpdateError = if (event.success) null else event.message) }
+                    return@collect
+                }
                 if (event.operationId != pendingAndroidInstallId) return@collect
                 val project = _state.value.activeProject
                 val launchRequested = pendingAndroidInstallLaunch
@@ -2404,15 +2421,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkForAppUpdate(force: Boolean = false) {
         if (!force && System.currentTimeMillis() - preferences.lastAppUpdateCheckMillis < 24L * 60L * 60L * 1000L) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val update = runCatching { appUpdater().check() }.getOrNull()
-            preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
-            if (update != null) {
-                _state.update {
-                    it.copy(appUpdate = update, appUpdateStatus = AppUpdateStatus.AVAILABLE, appUpdateError = null)
-                }
-            }
-        }
+        preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
+        com.jarves.mh.update.UpdateCoordinator.check(getApplication(),
+            if (BuildConfig.DEBUG) preferences.debugUpdateManifestUrl else "")
     }
 
     /** Debug builds only: persist a manifest URL override and re-check immediately. */
@@ -2451,8 +2462,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onSuccess { apk ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING) }
-                runCatching { AndroidAppInstaller.install(getApplication(), apk) }.onFailure { error ->
-                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_installer_start_failed)) }
+                runCatching { AndroidAppInstaller.install(getApplication(), apk, operationId = "self-update:${info.versionCode}") }.onFailure { error ->
+                    val message = error.message ?: str(R.string.vm_installer_start_failed)
+                    com.jarves.mh.update.UpdateCoordinator.installStartFailed(getApplication(), message)
+                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = message) }
                 }
             }.onFailure { error ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }

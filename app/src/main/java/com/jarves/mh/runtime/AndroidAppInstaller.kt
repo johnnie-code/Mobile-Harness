@@ -45,7 +45,9 @@ object AndroidAppInstaller {
         require(apk.isFile && apk.extension.equals("apk", ignoreCase = true) && apk.length() > 0L) {
             AppStrings.get(context, R.string.rt_apk_invalid, apk.name)
         }
-        if (isMiuiDevice()) {
+        val selfUpdate = archivePackageName(context, apk) == context.packageName
+        if (selfUpdate) com.jarves.mh.update.UpdateCoordinator.beginInstall(context)
+        if (isMiuiDevice() && !selfUpdate) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
             context.startActivity(
                 Intent(Intent.ACTION_INSTALL_PACKAGE, uri).apply {
@@ -60,13 +62,14 @@ object AndroidAppInstaller {
         val isUpdate = packageName?.let { isInstalled(context, it) } == true
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             .apply {
+                if (selfUpdate) setAppPackageName(context.packageName)
                 setSize(apk.length())
                 setInstallLocation(PackageInfo.INSTALL_LOCATION_AUTO)
                 setInstallReason(PackageManager.INSTALL_REASON_USER)
                 setOriginatingUid(Process.myUid())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setRequireUserAction(
-                        if (isUpdate) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                        if (isUpdate && !selfUpdate) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
                         else PackageInstaller.SessionParams.USER_ACTION_REQUIRED,
                     )
                 }

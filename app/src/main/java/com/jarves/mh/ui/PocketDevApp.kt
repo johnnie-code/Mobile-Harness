@@ -3542,7 +3542,9 @@ private fun ProjectsScreen(
         if (uri != null) onImportZip(uri)
     }
     LaunchedEffect(state.appUpdate?.versionCode) {
-        if (state.appUpdate != null) showUpdateDialog = true
+        state.appUpdate?.let { update ->
+            if (com.jarves.mh.update.UpdateCoordinator.claimPrompt(context, update.versionCode)) showUpdateDialog = true
+        }
     }
     Scaffold(
         topBar = {
@@ -3699,6 +3701,10 @@ private fun ProjectsScreen(
                         }
                     }
                 }
+            }
+            state.appUpdateError?.let { error ->
+                item { Text(stringResource(R.string.native_update_error, error),
+                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
             state.appUpdate?.let { update ->
                 item {
@@ -3896,7 +3902,10 @@ private fun ProjectsScreen(
         val downloaded = state.appUpdateDownloadedBytes
         val progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
         AlertDialog(
-            onDismissRequest = { if (!installing) showUpdateDialog = false },
+            onDismissRequest = { if (!installing) {
+                com.jarves.mh.update.UpdateCoordinator.defer(context, update.versionCode)
+                showUpdateDialog = false
+            } },
             icon = { Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) },
             title = { Text(stringResource(R.string.ws_update_to, update.versionName), fontWeight = FontWeight.Bold) },
             text = {
@@ -3938,10 +3947,13 @@ private fun ProjectsScreen(
                         }
                     },
                 ) {
-                    Text(when { !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.ws_download_and_install) })
+                    Text(when { !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.native_update_now) })
                 }
             },
-            dismissButton = { if (!installing) TextButton(onClick = { showUpdateDialog = false }) { Text(stringResource(R.string.ws_later)) } },
+            dismissButton = { if (!installing) TextButton(onClick = {
+                com.jarves.mh.update.UpdateCoordinator.defer(context, update.versionCode)
+                showUpdateDialog = false
+            }) { Text(stringResource(R.string.ws_later)) } },
         )
     }
 }

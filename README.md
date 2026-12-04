@@ -10,7 +10,7 @@
 
   <br />
 
-  [![Latest release](https://img.shields.io/github/v/release/techjarves/Mobile-Harness?label=Release&color=F28C52&style=flat-square&logo=github&logoColor=white)](https://github.com/techjarves/Mobile-Harness/releases/latest)
+  [![Fork prereleases](https://img.shields.io/github/v/release/johnnie-code/Mobile-Harness?include_prereleases&label=Fork%20prereleases&color=F28C52&style=flat-square&logo=github&logoColor=white)](https://github.com/johnnie-code/Mobile-Harness/releases)
   [![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#system-requirements)
   [![ARM64](https://img.shields.io/badge/CPU-ARM64-5B8DEF?style=flat-square)](#system-requirements)
   [![MIT License](https://img.shields.io/badge/License-MIT-8B7CF6?style=flat-square&logo=opensourceinitiative&logoColor=white)](LICENSE)
@@ -18,8 +18,7 @@
 
   <br />
 
-  [**Download Online APK**](https://github.com/techjarves/Mobile-Harness/releases/latest/download/mobile-harness-online.apk) &nbsp;•&nbsp;
-  [**Download Offline APK**](https://github.com/techjarves/Mobile-Harness/releases/latest/download/mobile-harness-offline.apk) &nbsp;•&nbsp;
+  [**Kage release status**](#download-mobile-harness) &nbsp;•&nbsp;
   [**Watch Walkthrough (3 min)**](https://youtu.be/QzAau52Z7yQ) &nbsp;•&nbsp;
   [**Quickstart Guide**](#quickstart) &nbsp;•&nbsp;
   [**Architecture**](#architecture) &nbsp;•&nbsp;
@@ -51,10 +50,11 @@
 
 ## Download Mobile Harness
 
-<div align="center">
-  <h3>Choose the edition that fits your setup</h3>
-  <p>Both editions contain the complete Mobile Harness app and support secure in-app updates beginning with v1.0.3.</p>
-</div>
+- **Kage fork:** [Browse published releases](https://github.com/johnnie-code/Mobile-Harness/releases). Older Mobile Harness debug prereleases should not be installed as upgrades to newer Kage builds.
+- **Kage source:** [Development branch](https://github.com/johnnie-code/Mobile-Harness/tree/dev). Its checked-in version is 1.0.29 (Android version code 30). Android version codes and display version names are separate fields. The [native-update implementation](https://github.com/johnnie-code/Mobile-Harness/pull/16) does not itself publish a release or bump either field.
+- **Upstream Mobile Harness:** [Upstream releases](https://github.com/techjarves/Mobile-Harness/releases) are a separate download channel, not a source for Kage updates.
+
+Before the next published release, a maintainer must update the established version fields, identify the exact source commit, and build the APK with an Android version code greater than 30. The pipeline reads source values; it does not choose or increment versions. Verify the package, version, signer, and APK checksum, then test an in-place upgrade on an ARM64 device without uninstalling. Attach the verified APK and matching update metadata to the fork's release. The historical debug signing key has been publicly distributed: a matching signature can verify Android upgrade compatibility but cannot establish that an APK came from the Kage maintainers. Use a privately held signing key for a production distribution and plan migration separately.
 
 <table>
   <tr>
@@ -166,7 +166,7 @@ Mobile Harness unites modern **Jetpack Compose UI** with a self-contained **Ubun
 Get up and running in 3 guided steps:
 
 ### 1. Download & Install
-Download the latest signed release APK from [GitHub Releases](https://github.com/techjarves/Mobile-Harness/releases/latest).
+Check [release status](#download-mobile-harness) before installing. Use only an APK explicitly published for your app and edition.
 
 ```text
 Target Architecture : ARM64 (arm64-v8a)

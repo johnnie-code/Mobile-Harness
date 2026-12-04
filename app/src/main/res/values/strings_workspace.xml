@@ -26,6 +26,7 @@
     <string name="ws_terminal_linux_title">Linux Terminal</string>
     <string name="ws_terminal_linux_subtitle">Ubuntu 20.04 · PRoot Sandbox</string>
     <string name="ws_terminal_clear_output">Clear output</string>
+    <string name="ws_terminal_pause_follow">Pause auto-scroll</string>
     <string name="ws_terminal_previous_command">Previous command</string>
     <string name="ws_terminal_next_command">Next command</string>
     <string name="ws_terminal_cursor_left">Move cursor left</string>

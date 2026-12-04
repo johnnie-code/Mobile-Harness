@@ -55,9 +55,11 @@ internal fun CommaUpdateHost(state: AppUiState, model: MainViewModel) {
                     val total = state.appUpdateTotalBytes
                     val bytes = state.appUpdateDownloadedBytes
                     val fraction = UpdatePresentation.fraction(bytes, total)
+                    if(total>0) {
                     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                     Text("${(fraction * 100).toInt()}% · ${UpdatePresentation.megabytes(bytes)} MB of ${UpdatePresentation.megabytes(total)} MB",
                         style = MaterialTheme.typography.bodySmall)
+                    } else Text("Connecting to download…",style=MaterialTheme.typography.bodySmall)
                 }
                 if (status == AppUpdateStatus.READY) Text("Download verified. Ready to install.", style = MaterialTheme.typography.bodySmall)
                 if (status == AppUpdateStatus.PERMISSION_REQUIRED) Text("Allow Kage to install apps in Android Settings, then return here and tap Install new version.", style = MaterialTheme.typography.bodySmall)

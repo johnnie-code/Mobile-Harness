@@ -119,12 +119,14 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
         newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",projectId=state.activeProject?.id.orEmpty(),
     )
-    BackHandler(destination!="Chat" && !drawer.isOpen) {resumeChat()}
+    BackHandler(destination !in setOf("Chat","Overview") && !drawer.isOpen) {destination="Overview"}
     BackHandler(drawer.isOpen) {closeDrawer()}
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(modifier=Modifier.fillMaxHeight().fillMaxWidth(.85f),drawerShape=RoundedCornerShape(topEnd=24.dp,bottomEnd=24.dp),drawerContainerColor=MaterialTheme.colorScheme.surface) {
             Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { CommaNavigationIndex(destination, navigate={destination=it;closeDrawer()}, search={search=true;closeDrawer()}, create={addSheet=true;closeDrawer()}) }
-            Text(BuildConfig.VERSION_NAME,Modifier.padding(24.dp),style=MaterialTheme.typography.bodySmall)
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            NavigationDrawerItem(label={Text("Settings")},selected=destination=="Settings",icon={Icon(Icons.Outlined.Settings,null)},onClick={destination="Settings";closeDrawer()},modifier=Modifier.padding(12.dp),shape=RoundedCornerShape(8.dp))
+            Text(BuildConfig.VERSION_NAME,Modifier.padding(horizontal=24.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall)
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }) {
@@ -135,13 +137,14 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 KageOfflineBanner()
                 if(destination!="Chat") CommaRouteHeader(commaRoutes.firstOrNull {it.destination==destination}?.title ?: destination, nav.openDrawer) {
                     if(state.activeProject!=null) IconButton(onClick={resumeChat()}) {Icon(Icons.Outlined.ChatBubbleOutline,"Resume conversation")}
+                    if(destination=="Projects") IconButton(onClick={destination="NEX"}) {Icon(Icons.Outlined.Inventory2,"NEX collections")}
                     IconButton(onClick={addSheet=true}) {Icon(Icons.Outlined.Add,"Create new")}
                 }
                 Box(Modifier.weight(1f)) {
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(if(motion) 220 else 0)) togetherWith fadeOut(tween(if(motion) 120 else 0))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="NEX"},send={text ->
+                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="Automation"},send={text ->
                         if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()
                         destination="Chat";viewModel.sendPrompt(text)
                     },agent=nav.agentName,pickAgent={picker=true})
@@ -168,6 +171,13 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                         Text("Project files",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
                         Text("Choose a workspace, then open Files from its conversation actions.",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodyMedium)
                         WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})
+                    }
+                    else if(screen=="Plugins") Column {
+                        TextButton(onClick={destination="Connections"}) {Text("Integrations & marketplace")}
+                        Box(Modifier.weight(1f)) { PluginsScreen(nav.agentId,pluginAgentTargets()) {destination="Overview"} }
+                    }
+                    else if(screen in setOf("Automation","Connections")) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        ConnectionsContent(automationOnly=screen=="Automation")
                     }
                     else if(screen=="Tools") ToolDirectory {destination=it}
                     else if(screen=="Library") WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})

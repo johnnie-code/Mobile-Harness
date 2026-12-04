@@ -46,3 +46,11 @@ No persistence schema, project/session format, provider backend, runtime service
 Pending — fill with executed local test totals, CI links and inspected JVM captures before requesting merge.
 
 No emulator/device, TalkBack session, real in-place update, successful installer/restart, or upgrade-state-retention check is claimed. JVM rendering at 360dp/200% font is evidence for fixture layout only, not a substitute for those checks.
+
+### Retained feature homes during stage 1
+
+- Settings → Models opens all original agents and provider setup; Devices & computers opens Cloud PC/SSH; Activity opens the existing event surface.
+- Plugins opens the existing MCP manager; Integrations & marketplace opens the existing connection adapters, router/API and PocketForge forms.
+- Home → Loops → Scheduled jobs & recipes opens the existing automation controls (skills/agents, memory, jobs, browser and search).
+- Tasks → NEX collections retains NEX inbox, notes, task records and their real statuses. These records are not silently converted into project chat status.
+- Drive retains the project/library chooser; files/diffs are reached through the selected conversation's actions until the next stage rebuilds those surfaces.

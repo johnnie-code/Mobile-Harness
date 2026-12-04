@@ -81,5 +81,5 @@ class CommaPortEvidenceTest {
     @Test fun homeAt200PercentKeepsSendAndNavigationReachable() {render("Overview",large=true);compose.onNodeWithContentDescription("Send new task").assertIsDisplayed();compose.onNodeWithContentDescription("Open navigation").assertIsDisplayed();shot("home-large")}
     @Test fun chatAt200PercentKeepsComposerAndContextReachable() {render("Chat",large=true);compose.onNodeWithContentDescription("Context usage").assertIsDisplayed();shot("chat-large")}
     @Test fun updateProgressUsesByteCountsAndOffersCancel() {render("Overview",update=true);compose.onNodeWithText("25% · 30.0 MB of 120.0 MB").assertIsDisplayed();compose.onNodeWithText("Cancel",substring=false).assertIsDisplayed();shot("update-progress")}
-    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Open navigation").performClick();compose.onNodeWithText("Settings",substring=false).performScrollTo().assertIsDisplayed();shot("navigation-large")}
+    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Open navigation").performClick();compose.onNodeWithText("Settings",substring=false).assertIsDisplayed();shot("navigation-large")}
 }

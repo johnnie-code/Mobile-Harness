@@ -2411,7 +2411,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var launchUpdateChecked = false
     private var updateCheckJob: kotlinx.coroutines.Job? = null
-    private var updateDownloadCancellation: com.jarves.mh.update.UpdateCancellation? = null
+    @Volatile private var updateDownloadCancellation: com.jarves.mh.update.UpdateCancellation? = null
 
     /** Called after the first rendered frame; ViewModel survives activity recreation. */
     fun checkAppUpdateOnLaunch() {
@@ -2434,7 +2434,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     appUpdateStatus = if (cached) AppUpdateStatus.READY else if (info != null) AppUpdateStatus.AVAILABLE else null,
                     appUpdateError = null, appUpdateCheckMessage = if (info == null) "You’re on the latest version." else null) }
             } catch (error: Exception) {
-                _state.update { it.copy(appUpdateCheckMessage = error.message ?: "Could not check for updates") }
+                val cached = withContext(Dispatchers.IO) { com.jarves.mh.update.UpdateCoordinator.observe(getApplication()).value }
+                _state.update { it.copy(appUpdate = cached ?: it.appUpdate, appUpdateVisible = cached != null || it.appUpdateVisible,
+                    appUpdateStatus = if(cached != null) AppUpdateStatus.READY else it.appUpdateStatus,
+                    appUpdateCheckMessage = error.message ?: "Could not check for updates") }
             }
         }
     }
@@ -2468,15 +2471,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cancellation = com.jarves.mh.update.UpdateCancellation()
         updateDownloadCancellation = cancellation
         _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.DOWNLOAD), appUpdateDownloadedBytes = 0,
-            appUpdateTotalBytes = info.sizeBytes, appUpdateError = null, appUpdateVisible = true) }
+            appUpdateTotalBytes = -1L, appUpdateError = null, appUpdateVisible = true) }
         viewModelScope.launch {
             try {
-                val apk = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     appUpdater().download(info, cancellation) { downloaded, total ->
-                        if (updateDownloadCancellation === cancellation) _state.update { it.copy(appUpdateDownloadedBytes = downloaded, appUpdateTotalBytes = total) }
+                        _state.update { current ->
+                            if (updateDownloadCancellation === cancellation && current.appUpdateStatus == AppUpdateStatus.DOWNLOADING)
+                                current.copy(appUpdateDownloadedBytes = downloaded, appUpdateTotalBytes = total) else current
+                        }
                     }
                 }
                 if (updateDownloadCancellation === cancellation) {
+                    com.jarves.mh.update.UpdateCoordinator.ready(getApplication(),info)
                     _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.VERIFIED)) }
                 }
             } catch (error: Exception) {

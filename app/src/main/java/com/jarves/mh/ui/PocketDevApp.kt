@@ -4287,7 +4287,7 @@ private fun WorkspaceScreen(
                     Box {
                         IconButton(onClick={toolsOpen=true}) {Icon(Icons.Default.MoreVert,"Chat and project actions")}
                         DropdownMenu(toolsOpen,{toolsOpen=false}) {
-                            DropdownMenuItem(text={Text("History & search")},onClick={toolsOpen=false;kageNavigation.openDrawer()})
+                            DropdownMenuItem(text={Text("Conversation history")},onClick={toolsOpen=false;kageNavigation.navigate("Inbox")})
                             DropdownMenuItem(text={Text("Rename chat")},onClick={toolsOpen=false;kageNavigation.rename()})
                             DropdownMenuItem(text={Text("Pin / unpin chat")},onClick={toolsOpen=false;kageNavigation.pin()})
                             DropdownMenuItem(text={Text("Search everything")},onClick={toolsOpen=false;kageNavigation.search()})

@@ -25,7 +25,7 @@ internal val commaRoutes = listOf(
     CommaRoute("Inbox", "Inbox", Icons.Outlined.Inbox),
     CommaRoute("Tasks", "Projects", Icons.Outlined.CheckCircleOutline),
     CommaRoute("Drive", "Drive", Icons.Outlined.FolderOpen),
-    CommaRoute("Plugins", "NEX", Icons.Outlined.Extension),
+    CommaRoute("Plugins", "Plugins", Icons.Outlined.Extension),
 )
 
 @Composable
@@ -50,8 +50,7 @@ internal fun CommaNavigationIndex(destination: String, navigate: (String) -> Uni
             NavigationDrawerItem(label = { Text(route.title) }, selected = destination == route.destination,
                 icon = { Icon(route.icon, null) }, onClick = { navigate(route.destination) }, shape = RoundedCornerShape(8.dp))
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        NavigationDrawerItem(label = { Text("Settings") }, selected = destination == "Settings", icon = { Icon(Icons.Outlined.Settings, null) }, onClick = { navigate("Settings") }, shape = RoundedCornerShape(8.dp))
+
     }
 }
 

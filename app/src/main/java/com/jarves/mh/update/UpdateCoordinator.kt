@@ -94,6 +94,10 @@ object UpdateCoordinator {
         if (status != android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             prefs(context).edit().putBoolean("reopen", false).apply()
         }
+        if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            prefs(context).edit().remove("error").apply()
+            failures.value = null
+        }
         if (status != android.content.pm.PackageInstaller.STATUS_SUCCESS &&
             status != android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             error(context, message ?: "Installation cancelled or failed. Retry from the update entry.")
@@ -102,6 +106,10 @@ object UpdateCoordinator {
 
     fun beginInstall(context: Context) {
         prefs(context).edit().putBoolean("reopen", true).commit()
+    }
+
+    fun installStartFailed(context: Context, message: String) {
+        recordInstall(context, android.content.pm.PackageInstaller.STATUS_FAILURE, message)
     }
 
     internal fun replaced(context: Context) {

@@ -48,9 +48,14 @@ class UpdateInstallTest {
     }
 
     @Test fun successCancellationAndFailureArePersisted() {
-        AndroidAppInstallReceiver().onReceive(context, result(PackageInstaller.STATUS_SUCCESS))
+        UpdateCoordinator.beginInstall(context)
+        UpdateCoordinator.installStartFailed(context, "Could not start installer")
         val prefs = context.getSharedPreferences("native-app-update", Context.MODE_PRIVATE)
+        assertFalse(prefs.getBoolean("reopen", true))
+        assertEquals("Could not start installer", UpdateCoordinator.lastError(context))
+        AndroidAppInstallReceiver().onReceive(context, result(PackageInstaller.STATUS_SUCCESS))
         assertEquals(PackageInstaller.STATUS_SUCCESS, prefs.getInt("installStatus", -99))
+        assertNull(UpdateCoordinator.lastError(context))
         for (status in listOf(PackageInstaller.STATUS_FAILURE_ABORTED, PackageInstaller.STATUS_FAILURE_INVALID)) {
             AndroidAppInstallReceiver().onReceive(context,
                 result(status).putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "Install failed $status"))

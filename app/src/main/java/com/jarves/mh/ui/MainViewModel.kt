@@ -2463,7 +2463,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { apk ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING) }
                 runCatching { AndroidAppInstaller.install(getApplication(), apk, operationId = "self-update:${info.versionCode}") }.onFailure { error ->
-                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_installer_start_failed)) }
+                    val message = error.message ?: str(R.string.vm_installer_start_failed)
+                    com.jarves.mh.update.UpdateCoordinator.installStartFailed(getApplication(), message)
+                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = message) }
                 }
             }.onFailure { error ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }

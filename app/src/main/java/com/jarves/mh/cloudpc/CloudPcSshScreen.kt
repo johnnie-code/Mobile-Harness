@@ -105,7 +105,7 @@ internal class CloudPcSshModel(app: Application): AndroidViewModel(app) {
     val ssh=status.optJSONObject("ssh")
     var input by remember { mutableStateOf("") }
     var revoke by remember { mutableStateOf("") }
-    com.jarves.mh.ui.WorkbenchHeading("Cloud PC", "SSH access", "Key-only access through your machine’s authenticated tunnel.")
+    com.jarves.mh.ui.WorkbenchHeading("Cloud PC", "SSH through your Cloud PC tunnel", "Key-only access through your machine’s authenticated tunnel.")
     Text("This machine has no direct dialable SSH address. The control plane carries encrypted SSH bytes over its authenticated WebSocket tunnel.")
     Text(ssh?.optString("note")?.takeIf { it.isNotBlank() } ?: "Server SSH support is not enabled yet.")
     if(!enabled) return

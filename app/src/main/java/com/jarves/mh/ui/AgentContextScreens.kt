@@ -35,7 +35,7 @@ import com.jarves.mh.instructions.ManagedInstructions
     BackHandler { leave() }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),verticalArrangement=Arrangement.spacedBy(KageSpace.md)) {
         TextButton(onClick={leave()},modifier=Modifier.heightIn(min=KageSize.control)) { Text("Back to Settings") }
-        WorkbenchHeading("Agent workspace", "Your rules, remembered.", "Review and version the instructions that guide your agents.")
+        WorkbenchHeading("Agent workspace", "Owner instructions", "Review and version the instructions that guide your agents.")
         Text("USER.md describes you and how to address you. AGENTS.md contains house rules. Every app-managed chat turn includes saved instructions. Local launches reassert managed Claude, Codex, MiMo and freebuff files; writing a Codex file does not add a Codex runtime.",style=MaterialTheme.typography.bodySmall)
         Text("Priority: USER.md → global AGENTS.md → project AGENTS.md → per-agent instructions. The current user request takes precedence.",style=MaterialTheme.typography.bodySmall)
         Text("Freebuff’s Cloud PC HOME is synchronized when opened. Already running terminal sessions may cache instructions; start a new session in the CLI after edits. Other catalog terminals have no verified global instruction mapping yet.",style=MaterialTheme.typography.bodySmall)

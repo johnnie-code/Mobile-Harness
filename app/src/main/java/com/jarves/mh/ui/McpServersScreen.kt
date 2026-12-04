@@ -188,7 +188,7 @@ internal fun McpServersScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item { WorkbenchHeading("Agent tools", stringResource(R.string.mcp_title), "Manage server connections, test tools and choose which agents can use them.") }
+                    item { WorkbenchHeading("Agent tools", "Connect your agent’s tools", "Manage server connections, test tools and choose which agents can use them.") }
                     error?.let { message ->
                         item { Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }

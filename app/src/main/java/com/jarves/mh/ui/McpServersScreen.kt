@@ -180,7 +180,7 @@ internal fun McpServersScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    KageEmptyState(stringResource(R.string.mcp_title), stringResource(R.string.mcp_empty_list))
+                    KageEmptyState("Connect your first tools", stringResource(R.string.mcp_empty_list))
                 }
             } else {
                 LazyColumn(

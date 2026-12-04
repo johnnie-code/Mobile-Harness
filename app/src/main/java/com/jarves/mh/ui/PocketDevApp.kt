@@ -3403,6 +3403,7 @@ private fun ProjectsScreen(
     var showGitDialog by rememberSaveable { mutableStateOf(false) }
     var showGitHubDialog by rememberSaveable { mutableStateOf(false) }
     var importExpanded by rememberSaveable { mutableStateOf(false) }
+    var showProjectLibrary by rememberSaveable {mutableStateOf(false)}
     var gitUrl by rememberSaveable { mutableStateOf("") }
     var repositorySearch by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -3437,141 +3438,13 @@ private fun ProjectsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                WorkbenchHeading("Projects", stringResource(R.string.projects_hero_title), stringResource(R.string.projects_hero_desc), Icons.Default.Folder)
-                Spacer(Modifier.height(16.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Button(
-                        onClick = onCreateQuickProject,
-                        modifier = Modifier.fillMaxWidth().heightIn(min=52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Chat,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.projects_quick_project),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            softWrap = true,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { showCreate = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min=52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.projects_new_project),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            softWrap = true,
-                        )
-                    }
+                Text("YOUR CODE",style=MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Projects",style=MaterialTheme.typography.headlineLarge,modifier=Modifier.weight(1f))
+                    Button(onClick={importExpanded=true}) {Icon(Icons.Default.Add,null);Text("Add")}
                 }
-                Spacer(Modifier.height(10.dp))
-                val isImportExpanded = importExpanded || state.projectImporting || state.gitCloneRunning
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { importExpanded = !importExpanded }
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.projects_bring_existing), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    stringResource(if (isImportExpanded) R.string.projects_import_expanded else R.string.projects_import_sources),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = if (isImportExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (isImportExpanded) stringResource(R.string.ws_collapse) else stringResource(R.string.ws_expand),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        AnimatedVisibility(visible = isImportExpanded) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    ImportSourceButton(
-                                        icon = Icons.Default.Download,
-                                        title = stringResource(if (state.projectImporting) R.string.projects_importing else R.string.projects_zip_file),
-                                        enabled = !state.projectImporting && !state.gitCloneRunning,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { importZipLauncher.launch("*/*") },
-                                        loading = state.projectImporting,
-                                    )
-                                    ImportSourceButton(
-                                        icon = Icons.Default.Code,
-                                        title = stringResource(if (state.gitCloneRunning) R.string.projects_cloning else R.string.projects_git_url),
-                                        enabled = !state.projectImporting && !state.gitCloneRunning,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { showGitDialog = true },
-                                        loading = state.gitCloneRunning,
-                                    )
-                                }
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().clickable(enabled = !state.gitCloneRunning) {
-                                        showGitHubDialog = true
-                                        if (state.githubAuthStatus == GitHubAuthStatus.CONNECTED && state.githubRepositories.isEmpty()) onRefreshGitHub()
-                                    },
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(13.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                ) {
-                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                state.githubLogin?.let { stringResource(R.string.projects_github_account, it) } ?: stringResource(R.string.projects_connect_github),
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                stringResource(if (state.githubLogin != null) R.string.projects_browse_repositories else R.string.projects_sign_in_repositories),
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                (state.projectImportMessage ?: state.gitCloneMessage)?.let { message ->
-                                    Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                    }
-                }
+                TextButton(onClick=kageNavigation.openChat) {Text("Return to current workspace →")}
+                TextButton(onClick={showProjectLibrary=true}) {Text("Favorites & sorting")}
             }
             state.appUpdateError?.let { error ->
                 item { Text(stringResource(R.string.native_update_error, error),
@@ -3620,6 +3493,19 @@ private fun ProjectsScreen(
                 }
             }
         }
+    }
+    if(showProjectLibrary) KageSheet(onDismiss={showProjectLibrary=false}) {
+        Box(Modifier.fillMaxWidth().heightIn(max=600.dp)) {WorkbenchScreen(state,initialSection="Projects",open={showProjectLibrary=false;onOpen(it)},navigate={showProjectLibrary=false},resume={showProjectLibrary=false;kageNavigation.openChat()})}
+    }
+    if(importExpanded) KageSheet(onDismiss={importExpanded=false}) {
+        Text("Add to your library",style=MaterialTheme.typography.headlineMedium)
+        KageListItem("Quick project","Start a conversation with an empty workspace",Icons.Default.Chat,onClick={importExpanded=false;onCreateQuickProject()})
+        KageListItem("New project","Name a project or choose an Android template",Icons.Default.CreateNewFolder,onClick={importExpanded=false;showCreate=true})
+        HorizontalDivider()
+        KageListItem("Import ZIP","Bring code from this phone",Icons.Default.Download,enabled=!state.projectImporting && !state.gitCloneRunning,onClick={importExpanded=false;importZipLauncher.launch("*/*")})
+        KageListItem("Clone Git URL","Public or authenticated repository",Icons.Default.Code,enabled=!state.gitCloneRunning,onClick={importExpanded=false;showGitDialog=true})
+        KageListItem("GitHub repositories",state.githubLogin ?: "Connect your GitHub account",Icons.Default.Code,onClick={importExpanded=false;showGitHubDialog=true;if(state.githubAuthStatus==GitHubAuthStatus.CONNECTED)onRefreshGitHub()})
+        (state.projectImportMessage ?: state.gitCloneMessage)?.let {Text(it)}
     }
     if (showCreate) ModalBottomSheet(onDismissRequest={showCreate=false},containerColor=MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -4456,60 +4342,38 @@ private fun WorkspaceScreen(
     }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            kageNavigation.title.ifBlank { activeChat?.title ?: "New chat" },
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.combinedClickable(
-                                onClick = kageNavigation.rename,
-                                onLongClick = {
-                                    Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
-                                },
-                            ),
-                        )
-                        // Agent first so it always stays visible; a long chat title is cut with "…".
-                        Text(
-                            "${state.phoneAgentName ?: if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = { IconButton(onClick = kageNavigation.openDrawer) { Icon(Icons.Default.Menu, "Open history") } },
-                actions = {
-                    if (isAndroidProject) {
-                        IconButton(
-                            onClick = { showAndroidBuild = true },
-                            enabled = !state.isRunning && !state.projectTerminalRunning,
-                        ) {
-                            if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
-                        }
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    IconButton(onClick=kageNavigation.projects) {Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back to projects")}
+                    Column(Modifier.weight(1f).combinedClickable(onClick=kageNavigation.rename,onLongClick=kageNavigation.openDrawer)) {
+                        Text(state.activeProject?.name.orEmpty(),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                        Text(kageNavigation.title.ifBlank {activeChat?.title ?: "New chat"},style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                     }
                     IconButton(onClick=kageNavigation.repositories) {Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_github),"GitHub repositories")}
-                    KageAgentMark(kageNavigation.agentId,28)
-                    IconButton(onClick = kageNavigation.search) { Icon(Icons.Default.Search, "Search everything") }
-                    var toolsOpen by remember { mutableStateOf(false) }
+                    var toolsOpen by remember {mutableStateOf(false)}
                     Box {
-                        IconButton(onClick={toolsOpen=true}) { Icon(Icons.Default.MoreVert,"Chat and project actions") }
-                        DropdownMenu(expanded=toolsOpen,onDismissRequest={toolsOpen=false}) {
+                        IconButton(onClick={toolsOpen=true}) {Icon(Icons.Default.MoreVert,"Chat and project actions")}
+                        DropdownMenu(toolsOpen,{toolsOpen=false}) {
+                            DropdownMenuItem(text={Text("History & search")},onClick={toolsOpen=false;kageNavigation.openDrawer()})
                             DropdownMenuItem(text={Text("Rename chat")},onClick={toolsOpen=false;kageNavigation.rename()})
                             DropdownMenuItem(text={Text("Pin / unpin chat")},onClick={toolsOpen=false;kageNavigation.pin()})
-                            DropdownMenuItem(text={Text("Projects")},onClick={toolsOpen=false;kageNavigation.projects()})
-                            WorkspaceTab.entries.forEach { tab -> DropdownMenuItem(text={Text(stringResource(tab.labelRes))},onClick={toolsOpen=false;selectedTab=tab;if(tab==WorkspaceTab.FILES)onRefreshFiles();if(tab==WorkspaceTab.TERMINAL)onTerminalOpened()}) }
+                            DropdownMenuItem(text={Text("Search everything")},onClick={toolsOpen=false;kageNavigation.search()})
+                            WorkspaceTab.entries.forEach {tab -> DropdownMenuItem(text={Text(stringResource(tab.labelRes))},onClick={toolsOpen=false;selectedTab=tab;if(tab==WorkspaceTab.FILES)onRefreshFiles();if(tab==WorkspaceTab.TERMINAL)onTerminalOpened()})}
                             DropdownMenuItem(text={Text("Delete chat",color=MaterialTheme.colorScheme.error)},onClick={toolsOpen=false;kageNavigation.delete()})
                         }
                     }
-                    if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+                }
+                WorkspaceSections(when(selectedTab){WorkspaceTab.CHAT->"Chat";WorkspaceTab.FILES->"Files";WorkspaceTab.CHANGES->"Changes";WorkspaceTab.TERMINAL->"Terminal";else->"Preview"},state.changes.size,isAndroidProject,!state.isRunning && !state.projectTerminalRunning) {label ->
+                    when(label) {
+                        "Build" -> showAndroidBuild=true
+                        "Files" -> {selectedTab=WorkspaceTab.FILES;onRefreshFiles()}
+                        "Changes" -> selectedTab=WorkspaceTab.CHANGES
+                        "Terminal" -> {selectedTab=WorkspaceTab.TERMINAL;onTerminalOpened()}
+                        "Preview" -> selectedTab=WorkspaceTab.PREVIEW
+                        else -> selectedTab=WorkspaceTab.CHAT
+                    }
+                }
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -4732,13 +4596,25 @@ private fun AndroidDashboardScreen(
     val clipboard = LocalClipboardManager.current
     var section by rememberSaveable { mutableStateOf(AndroidDashboardSection.OVERVIEW) }
     var showBuildMenu by remember { mutableStateOf(false) }
-    var showRawLog by rememberSaveable { mutableStateOf(false) }
+    var showRawLog by rememberSaveable { mutableStateOf(true) }
     val liveElapsedSeconds = state.androidBuildStartedAtMillis?.let { rememberLiveElapsedSeconds(it) }
     LaunchedEffect(Unit) { onRefresh() }
     LaunchedEffect(section) { onStopLogcat() }
     DisposableEffect(Unit) { onDispose(onStopLogcat) }
 
     Scaffold(
+        bottomBar = {
+            if(section==AndroidDashboardSection.OVERVIEW) Surface(tonalElevation=3.dp) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+                    if(DevStack.ANDROID !in state.installedDevStacks) Button(onClick=onInstallTools,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.install_android_tools))}
+                    else if(state.androidBuildRunning) OutlinedButton(onClick=onCancelBuild,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.cancel_operation))}
+                    else {
+                        val action=deliveryAction(state.androidApkInfo!=null,state.androidApkInfo?.stale==true,state.androidApkInfo?.installedMatches==true)
+                        Button(onClick={onAction(action)},enabled=!state.isRunning && !state.projectTerminalRunning,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(stringResource(when(action){AndroidAction.BUILD->R.string.build;AndroidAction.RUN->R.string.run_app;AndroidAction.INSTALL->R.string.install;else->R.string.build_and_run}))}
+                    }
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -5141,7 +5017,13 @@ private fun ProfessionalAndroidOverview(
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { WorkbenchHeading("Build & run", stringResource(R.string.android_screen_title), "Build, inspect and install from the same workspace.", Icons.Default.Android) }
+        item {
+            Text("DELIVERY",style=MaterialTheme.typography.labelMedium)
+            Text("From source to phone",style=MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(12.dp))
+            WorkbenchActions {listOf("1 · Build","2 · Inspect","3 · Install").forEach {Text(it,Modifier.padding(end=12.dp),style=MaterialTheme.typography.titleSmall)}}
+            HorizontalDivider(Modifier.padding(top=12.dp))
+        }
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)),
@@ -5191,31 +5073,8 @@ private fun ProfessionalAndroidOverview(
                         }
                     }
                     if (state.androidBuildRunning) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (!toolsInstalled) {
-                        Button(onClick = onInstallTools, modifier = Modifier.fillMaxWidth().heightIn(min=54.dp)) {
-                            Text(stringResource(R.string.install_android_tools))
-                        }
-                    } else if (state.androidBuildRunning) {
-                        OutlinedButton(onClick = onCancelBuild, modifier = Modifier.fillMaxWidth().heightIn(min=54.dp)) {
-                            Icon(Icons.Default.Stop, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.cancel_operation))
-                        }
-                    } else {
-                        Button(
-                            onClick = { onAction(primaryAction) },
-                            modifier = Modifier.fillMaxWidth().heightIn(min=56.dp),
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(primaryLabel), fontWeight = FontWeight.SemiBold)
-                        }
-                        if (apk != null) {
-                            TextButton(onClick = { onAction(AndroidAction.FORCE_BUILD) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                                Text(stringResource(R.string.android_build_again))
-                            }
-                        }
-                    }
+                    Text("Primary action stays below the output. More actions, APK sharing and clean/rebuild are in the toolbar.",style=MaterialTheme.typography.bodySmall)
+
                 }
             }
         }
@@ -5687,6 +5546,7 @@ private fun FilesTab(
         val directories = files.asSequence().filter { it.isDirectory }.map { it.path }.toSet()
         expandedDirectories = expandedDirectories.filter { it in directories }
     }
+    var pathQuery by rememberSaveable {mutableStateOf("")}
     val expandedSet = expandedDirectories.toSet()
     val visibleFiles = files.filter { entry ->
         val segments = entry.path.split('/')
@@ -5708,7 +5568,11 @@ private fun FilesTab(
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { WorkbenchHeading("Project workspace", stringResource(R.string.workspace_files), "Browse, edit and export the files in this project.", Icons.Default.Folder) }
+        item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {Text("SOURCE",style=MaterialTheme.typography.labelMedium,modifier=Modifier.weight(1f));Text("${files.size} entries",style=MaterialTheme.typography.labelMedium)}
+            Text("/ workspace",style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Monospace)
+            Text("Select a file to inspect or edit. Folder actions stay beside each path.",style=MaterialTheme.typography.bodySmall) }
+        item {OutlinedTextField(pathQuery,{pathQuery=it},label={Text("Find in loaded paths")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true,modifier=Modifier.fillMaxWidth())}
+
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -5786,7 +5650,7 @@ private fun FilesTab(
         if (!loading && files.isEmpty()) {
             item { EmptyState(Icons.Default.Folder, stringResource(R.string.workspace_no_files), stringResource(R.string.workspace_no_files_description)) }
         }
-        items(visibleFiles, key = { it.path }) { entry ->
+        items(loadedPathResults(files,visibleFiles,pathQuery), key = { it.path }) { entry ->
             var entryMenuOpen by remember { mutableStateOf(false) }
             Row(
                 Modifier
@@ -5846,7 +5710,7 @@ private fun FilesTab(
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(
-                    if (entry.isDirectory) "${entry.name} (${entry.childCount?.toString() ?: "…"})" else entry.name,
+                    if(pathQuery.isNotBlank()) entry.path else if (entry.isDirectory) "${entry.name} (${entry.childCount?.toString() ?: "…"})" else entry.name,
                     Modifier.weight(1f),
                     color = if (!entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
@@ -5859,7 +5723,7 @@ private fun FilesTab(
                         IconButton(
                             onClick = { entryMenuOpen = true },
                             enabled = fileOpsEnabled,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 Icons.Default.MoreVert,
@@ -6087,6 +5951,10 @@ internal fun ChatTab(
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         sessionHeader()
+        if(!readOnly) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {KageComposerAgent(kageNavigation.agentName,kageNavigation.agentId,isRunning,kageNavigation.pickAgent,kageNavigation.agentState)}
+            TextButton(onClick=onOpenContext) {Text("Context")}
+        }
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -6252,7 +6120,7 @@ internal fun ChatTab(
                 val canSend = prompt.isNotBlank() || pendingAttachments.isNotEmpty()
 
                 Surface(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(
                         width = 1.dp,
@@ -6263,9 +6131,8 @@ internal fun ChatTab(
                     Column {
                     var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
                     ContextMeterRule(contextUsage, onOpenContext)
-                    KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
                     if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
-                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},promptInsert={text -> prompt=prompt.trimEnd().let { if(it.isBlank()) text else "$it\n\n$text" };draftStore.put(kageNavigation.chatKey,"draft",prompt)},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})
+
 
                     Row(
                         modifier = Modifier
@@ -6390,6 +6257,7 @@ internal fun ChatTab(
                             }
                         }
                     }
+                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},promptInsert={text -> prompt=prompt.trimEnd().let { if(it.isBlank()) text else "$it\n\n$text" };draftStore.put(kageNavigation.chatKey,"draft",prompt)},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})
                 }
             }
         }
@@ -6984,23 +6852,16 @@ private fun ChangesTab(
 ) {
     var expandedPath by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { WorkbenchHeading("Review", stringResource(R.string.tab_changes), "Inspect each file before keeping or undoing the agent’s work.", Icons.Default.Code) }
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text(stringResource(R.string.tab_changes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.ws_review_ai_changes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Text("REVIEW QUEUE",style=MaterialTheme.typography.labelMedium)
+            Text("${changes.size} changed files",style=MaterialTheme.typography.headlineMedium)
+            Text("Choose a file, inspect the patch, then keep or undo it.",style=MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {changes.forEach {change -> FilterChip(selected=reviewPath(changes.map {it.path},expandedPath)==change.path,onClick={expandedPath=change.path},label={Text(change.path,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=220.dp))})}}
+            HorizontalDivider()
         }
         if (changes.isEmpty()) item { EmptyState(Icons.Default.Code, stringResource(R.string.ws_no_changes_yet), stringResource(R.string.ws_no_changes_desc)) }
-        items(changes, key = { it.path }) { change ->
-            val expanded = expandedPath == change.path
+        items(changes.filter {it.path==reviewPath(changes.map {it.path},expandedPath)}, key = { it.path }) { change ->
+            val expanded = true
             Card(Modifier.fillMaxWidth()) {
                 Column {
                     Row(

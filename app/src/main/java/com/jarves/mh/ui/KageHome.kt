@@ -173,12 +173,16 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
                 if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || phoneConsents.isNotEmpty() || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
-                    val destinations=listOf("Overview","Agents","Settings","Chat")
-                    FloatingPillNavigation(
-                        items=listOf(PillDestination("Overview",Icons.Default.Dashboard),PillDestination("Agents",Icons.Default.SmartToy),PillDestination("Settings",Icons.Default.Settings),PillDestination(if(state.isRunning) "Chat · live" else if(entries.any {store.flag(it.chat.id,"unread")}) "Chat · new" else "Chat",Icons.Default.ChatBubbleOutline)),
-                        selectedIndex=destinations.indexOf(destination).coerceAtLeast(0),
-                        onSelect={index -> if(index==3)resumeChat() else destination=destinations[index]},
-                    )
+                    Column {
+                        if(state.activeProject!=null && destination!="Chat") Surface(onClick={resumeChat()},color=MaterialTheme.colorScheme.secondaryContainer) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Icon(if(state.isRunning)Icons.Default.PlayArrow else Icons.Default.SubdirectoryArrowRight,null)
+                                Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)) {Text(if(state.isRunning)"Live workspace" else "Resume workspace",style=MaterialTheme.typography.labelLarge);Text(state.activeProject.name,style=MaterialTheme.typography.bodySmall)}
+                                Icon(Icons.Default.ArrowForward,null)
+                            }
+                        }
+                        WorkNavigation(destination) {destination=it}
+                    }
                 }
             }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
                 KageOfflineBanner()
@@ -186,7 +190,9 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(if(motion) 220 else 0)) togetherWith fadeOut(tween(if(motion) 120 else 0))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else if(screen=="Overview") WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})
+                    } else if(screen=="Overview") WorkLanding(state,navigate={destination=it},resume={resumeChat()})
+                    else if(screen=="Tools") ToolDirectory {destination=it}
+                    else if(screen=="Library") WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})
                     else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;"NEX"->RootScreen.NEX;"Activity"->RootScreen.ACTIVITY;else->RootScreen.PROJECTS},embedded=true)
                 }
             }}}

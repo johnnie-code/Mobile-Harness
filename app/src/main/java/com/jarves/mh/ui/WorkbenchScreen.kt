@@ -46,14 +46,14 @@ fun WorkbenchHeading(eyebrow: String, title: String, description: String, icon: 
 }
 
 @Composable
-internal fun WorkbenchScreen(state: AppUiState, open: (Project) -> Unit, navigate: (String) -> Unit, resume: () -> Unit) {
+internal fun WorkbenchScreen(state: AppUiState, initialSection: String = "Prompt library", open: (Project) -> Unit, navigate: (String) -> Unit, resume: () -> Unit) {
     val context = LocalContext.current
     val store = remember { WorkbenchStore(File(context.filesDir, "workbench/presentation.json")) }
     var data by remember { mutableStateOf(WorkbenchData()) }
     var error by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var section by rememberSaveable { mutableStateOf("Projects") }
+    var section by rememberSaveable { mutableStateOf(initialSection) }
     var query by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(ProjectOrder.RECENT) }
@@ -84,15 +84,7 @@ internal fun WorkbenchScreen(state: AppUiState, open: (Project) -> Unit, navigat
                 Text("kage", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { navigate("Settings") }) { Icon(Icons.Default.Settings, "Settings") }
             }
-            WorkbenchHeading("Your workbench", "Make room for your next idea.", "Pick up a project, prepare a prompt, or connect your tools.")
-        }
-        item {
-            KageCard {
-                Text(if (state.isRunning) "Agent is working" else "Continue where you left off", style = MaterialTheme.typography.titleMedium)
-                Text(state.activeProject?.name ?: "Open a project to start a conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = resume, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Icon(Icons.Default.ChatBubbleOutline, null); Spacer(Modifier.width(8.dp)); Text(if (state.isRunning) "View active conversation" else "Open chat") }
-                Text("${state.changes.size} changed files · ${state.queuedFollowUps.size} queued follow-ups", style = MaterialTheme.typography.bodySmall)
-            }
+            Text("Library",style=MaterialTheme.typography.headlineLarge)
         }
         item {
             WorkbenchSectionTabs(listOf("Projects", "Prompt library", "Readiness"), section) { section = it }

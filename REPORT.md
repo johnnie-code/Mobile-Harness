@@ -49,4 +49,13 @@ No device/emulator is attached. Actual in-place installation, retained state aft
 
 Install over Kage without uninstalling. The first obvious change should be Work / Library / Tools / You and the “What’s next?” work page. Enter the workspace and use visible Files / Review / Terminal / Build controls. Add/import from Library, switch diff files, type while scrolling terminal history, and open You → About & updates. Confirm existing projects, chats, providers and runtime remain intact. Try light/dark, 200% fonts, keyboard open and TalkBack.
 
-Final CI/release/download evidence is recorded below when verified.
+## Verified branch evidence
+
+Implementation head: `e5bb166befa2864627dd9fd96db9ac75a038e992` (parent/base dev `0061eae5b05087073a3e1b18cfb02bf2da515c64`). Documentation and comparison images are added separately; application code is identical to that validated head.
+
+- [Signed validation](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47302875871): success; Kotlin compilation, **536 tests in 109 suites**, zero failures/errors/skips, APK assembly and installed-certificate signer check passed.
+- [PR validation](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47302933551): success on rerun; **536 tests in 109 suites**, zero failures/errors/skips. Its first attempt hit the unchanged CloudCliAgentTest asynchronous detach assertion; no check or existing test was changed to get the green rerun.
+- Focused local JVM rendering: **12 tests**, build successful with JDK 17. The baseline and new renders were inspected, including corrected Projects captures that do not auto-navigate into Chat.
+- [All comparison images](docs/redesign-1.0.32/README.md), with 1.0.31 on the left and 1.0.32 on the right: [overview sheet](docs/redesign-1.0.32/all-surfaces.png). Individual pairs cover [landing](docs/redesign-1.0.32/landing.png), [projects](docs/redesign-1.0.32/projects.png), [chat/composer](docs/redesign-1.0.32/chat.png), [files](docs/redesign-1.0.32/files.png), [diffs](docs/redesign-1.0.32/diffs.png), [builds](docs/redesign-1.0.32/builds.png), [terminal](docs/redesign-1.0.32/terminal.png), [agents](docs/redesign-1.0.32/agents.png), [provider selection](docs/redesign-1.0.32/provider.png), and [Settings](docs/redesign-1.0.32/settings.png).
+
+Release publication and independent download verification follow the dev merge; their final evidence is supplied in the delivery message. No device verification is claimed.

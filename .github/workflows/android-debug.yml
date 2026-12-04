@@ -118,6 +118,17 @@ jobs:
       - name: Unit tests
         run: ./gradlew testOnlineDebugUnitTest --no-daemon --stacktrace
 
+      - name: Retain unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: |
+            app/build/test-results/testOnlineDebugUnitTest/*.xml
+            app/build/reports/tests/testOnlineDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Assemble the online debug APK
         run: ./gradlew assembleOnlineDebug --no-daemon --stacktrace
 

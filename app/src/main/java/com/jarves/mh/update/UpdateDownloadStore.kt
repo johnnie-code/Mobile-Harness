@@ -22,6 +22,11 @@ internal class UpdateDownloadStore(
         }.onFailure { file.delete() }.isSuccess
     }
 
+    /** Installation must never cause a network transfer, even if the cache disappeared. */
+    fun verifiedFile(info: AppUpdateInfo): File? = synchronized(lock) {
+        if (verifiedCached(info)) target(info) else null
+    }
+
     fun download(info: AppUpdateInfo, cancellation: UpdateCancellation? = null, progress: (Long, Long) -> Unit): File = synchronized(lock) {
         cancellation?.check()
         require(info.versionCode > 0 && info.sha256.matches(Regex("[0-9a-fA-F]{64}")) && info.sizeBytes > 0)

@@ -78,7 +78,7 @@ githubAuthStatus=if(repositories)GitHubAuthStatus.CONNECTED else GitHubAuthStatu
     @Test fun navigationIndexKeepsSettingsAndActiveConversationReachable() {
         render(destination="Overview")
         compose.onNodeWithContentDescription("Open navigation").performClick()
-        listOf("Home","Inbox","Tasks","Drive","Plugins","Settings").forEach {compose.onNodeWithText(it,substring=false).assertExists()}
+        listOf("Home","Inbox","Tasks","Drive","Plugins","Settings").forEach {compose.onNode(hasText(it,substring=false) and hasClickAction()).assertExists()}
         compose.onNodeWithText("Settings",substring=false).performClick()
         compose.onNodeWithContentDescription("Resume conversation").performClick()
         compose.onNodeWithContentDescription("Chat and project actions").performClick()

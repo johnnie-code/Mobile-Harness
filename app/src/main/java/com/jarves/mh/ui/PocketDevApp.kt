@@ -2,6 +2,8 @@ package com.jarves.mh.ui
 
 import com.jarves.mh.ui.WorkbenchCard as Card
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.DataUsage
@@ -5889,11 +5891,6 @@ internal fun ChatTab(
                 }
                 compaction?.let { record -> item(key = "compaction-card") { CompactionCard(record) } }
                 itemsIndexed(visibleMessages, key = { _,it -> it.id }) { index,message ->
-                    val previous=visibleMessages.getOrNull(index-1)
-                    val date=message.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    if(previous==null || previous.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()!=date) {
-                        Text(date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                    }
                     if (message.workItems.isNotEmpty()) {
                         WorkBlockCard(message)
                     } else {
@@ -6127,7 +6124,7 @@ internal fun ChatTab(
                         }
 
 
-                        TextButton(onClick=kageNavigation.pickAgent,modifier=Modifier.weight(1f),enabled=!isRunning) {
+                        TextButton(onClick=kageNavigation.pickAgent,modifier=Modifier.weight(1f).semantics {contentDescription="Switch agent"},enabled=!isRunning,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.onSurfaceVariant)) {
                             Text(kageNavigation.agentName,style=MaterialTheme.typography.bodySmall)
                             Icon(Icons.Default.ExpandMore,null,Modifier.size(16.dp))
                         }
@@ -6638,14 +6635,16 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     val context=LocalContext.current
     var actions by remember {mutableStateOf(false)}
     Column {
-
+    if(message.fromUser && message.attachments.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
+        message.attachments.forEach { attachment -> AttachmentChip(attachment,{onOpenAttachment(attachment)},null,compact=true) }
+    }
     Row(Modifier.fillMaxWidth().combinedClickable(onClick={},onLongClick={actions=true}), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
         ) {
-            Column(Modifier.padding(top = 12.dp)) {
+            Column(Modifier.padding(top = if(message.fromUser) 8.dp else 0.dp)) {
                 Box {
                     if (message.fromUser) {
                         Text(
@@ -6657,7 +6656,7 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(bottom = 8.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )
@@ -6671,7 +6670,7 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
                         fontSize = 12.sp,
                     )
                 }
-                if (message.attachments.isNotEmpty()) {
+                if (!message.fromUser && message.attachments.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -6700,6 +6699,7 @@ private fun AttachmentChip(
     attachment: ChatAttachment,
     onOpen: (() -> Unit)?,
     onRemove: (() -> Unit)?,
+    compact: Boolean = false,
 ) {
     val icon = when {
         attachment.mimeType.startsWith("image/") -> Icons.Default.Image
@@ -6716,7 +6716,7 @@ private fun AttachmentChip(
             Spacer(Modifier.width(7.dp))
             Column(Modifier.widthIn(max = 180.dp)) {
                 Text(attachment.displayName, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatFileSize(attachment.sizeBytes), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if(!compact) Text(formatFileSize(attachment.sizeBytes), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (onRemove != null) {
                 IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {

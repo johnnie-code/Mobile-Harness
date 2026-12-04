@@ -86,7 +86,7 @@ internal fun CommaHomeBoard(state: AppUiState, entries: List<HistoryEntry>, open
                 }
                 if (expanded) {
                     if (populated) CommaTaskCard(entries.firstOrNull { it.chat.id == state.activeChatId }?.title ?: state.activeProject!!.name,
-                        state.activeProject!!.name, if (group == "Needs review") "Review changes or approval" else "In progress", resume)
+                        state.activeProject!!.name, if (group == "Needs review") "" else "In progress", resume)
                     else if (group == "Loops") TextButton(onClick = routines) { Text("Scheduled jobs & recipes") }
                     else Text(when (group) { "Done" -> "Completed tasks will appear here when completion is recorded."; "Needs review" -> "Nothing needs your review."; else -> "No task is running." },
                         Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -108,7 +108,7 @@ internal fun CommaHomeBoard(state: AppUiState, entries: List<HistoryEntry>, open
                 decorationBox={field -> Box { if(prompt.isEmpty()) Text("What would you like to do?",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);field() }})
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=create) {Icon(Icons.Outlined.Add,"New conversation or project")}
-                TextButton(onClick=pickAgent,modifier=Modifier.weight(1f)) {Text(agent,style=MaterialTheme.typography.bodySmall);Icon(Icons.Outlined.ExpandMore,null,Modifier.size(16.dp))}
+                TextButton(onClick=pickAgent,modifier=Modifier.weight(1f),colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.onSurfaceVariant)) {Text(agent,style=MaterialTheme.typography.bodySmall);Icon(Icons.Outlined.ExpandMore,null,Modifier.size(16.dp))}
                 IconButton(onClick={val text=prompt;prompt="";send(text)},enabled=prompt.isNotBlank()&&!state.isRunning&&!state.projectTerminalRunning&&!state.androidBuildRunning) {Icon(Icons.Outlined.ArrowUpward,"Send new task")}
             }
         }

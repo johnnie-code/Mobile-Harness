@@ -139,4 +139,19 @@ class UpdateDownloadTest {
         assertEquals(body,partial.readText())
     }
 
+    @Test fun installationCacheLookupNeverStartsAnotherTransfer() {
+        val body = "apk-ready-for-install"
+        val info = info(body)
+        val store = UpdateDownloadStore(temporary.newFolder(),"online",verifyApk={_,_->})
+        assertNull(store.verifiedFile(info))
+        assertEquals(0,server.requestCount)
+        server.enqueue(MockResponse().setBody(body))
+        val file = store.download(info) { _,_ -> }
+        assertEquals(file,store.verifiedFile(info))
+        assertEquals(1,server.requestCount)
+        file.writeText("corrupted")
+        assertNull(store.verifiedFile(info))
+        assertEquals(1,server.requestCount)
+    }
+
 }

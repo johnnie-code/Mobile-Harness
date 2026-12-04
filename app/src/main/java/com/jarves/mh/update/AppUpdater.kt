@@ -78,6 +78,11 @@ class AppUpdater(
 
     internal fun verifiedCached(info: AppUpdateInfo): Boolean = store().verifiedCached(info)
 
+    internal fun preparedApk(info: AppUpdateInfo): File {
+        UpdateMetadata.requireOwnedUrl(info.apkUrl)
+        return store().verifiedFile(info) ?: error("The downloaded APK is no longer valid. Download it again.")
+    }
+
     @Suppress("DEPRECATION")
     private fun verifyApk(apk: File, expectedVersionCode: Long) {
         // Android 9/10 archive parsing can leave signingInfo null, so also request the legacy

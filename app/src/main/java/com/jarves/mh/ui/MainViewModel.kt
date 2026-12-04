@@ -2513,8 +2513,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 // Re-validate the existing APK immediately before passing it to Android.
                 val apk = withContext(Dispatchers.IO) {
-                    check(appUpdater().verifiedCached(info)) { "The downloaded APK is no longer valid. Download it again." }
-                    appUpdater().download(info) { _, _ -> }
+                    appUpdater().preparedApk(info)
                 }
                 _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.INSTALL), appUpdateError = null) }
                 com.jarves.mh.update.UpdateCoordinator.beginInstall(getApplication())

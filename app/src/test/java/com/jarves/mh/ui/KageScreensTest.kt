@@ -62,12 +62,18 @@ class KageScreensTest {
         val file=File("../proof/kage-regression/$name.png").canonicalFile
         file.parentFile.mkdirs();file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
-    @Test fun drawerKeepsHistoryProjectsAndCreateChoicesReachable() {
-        render(drawer=true);compose.onNodeWithText("Create new").assertIsDisplayed();compose.onAllNodesWithText(chat.title,substring=false).assertCountEquals(2);shot("01-drawer")
-        compose.onNodeWithText("Create new").performClick();compose.onNodeWithText("New chat").assertIsDisplayed();compose.onNodeWithText("New project").assertIsDisplayed()
+    @Test fun navigationKeepsHistoryProjectsAndCreateChoicesReachable() {
+        render(drawer=true)
+        listOf("Home","Inbox","Tasks","Drive","Plugins","Settings").forEach {compose.onNode(hasText(it,substring=false) and hasClickAction()).assertIsDisplayed()}
+        compose.onNodeWithText("Inbox",substring=false).performClick()
+        compose.onNodeWithText(chat.title,substring=false).assertIsDisplayed()
+        compose.onNodeWithText("Rename",substring=false).assertExists()
+        compose.onNodeWithContentDescription("Create new").performClick()
+        compose.onNodeWithText("New chat").assertIsDisplayed();compose.onNodeWithText("New project").assertIsDisplayed()
+        shot("01-navigation-and-create")
     }
     @Test fun emptyChatHasSuggestionsAndAgentChipOpensPicker() {
-        render();compose.onNodeWithText("Build something with Claude Code").assertIsDisplayed();shot("02-chat-empty")
+        render();compose.onNodeWithText("What can I help you with?").assertIsDisplayed();shot("02-chat-empty")
         compose.onNodeWithContentDescription("Switch agent").performClick();compose.waitForIdle();shot("03-agent-picker");compose.onNodeWithText("Choose coding agent").assertIsDisplayed()
         compose.onAllNodesWithText("Unavailable",substring=true).assertCountEquals(0)
     }
@@ -78,7 +84,10 @@ class KageScreensTest {
     }
     @Test fun chatShowsRealMarkdownAndMessageActions() {render(empty=false);compose.onNodeWithText("Your reading space").assertExists();shot("05-chat")}
     @Test fun composerShortcutsProduceAnEditableDraftAndMediaControlsRemainAvailable() {
-        render();compose.onNodeWithContentDescription("Prompt shortcuts").performClick()
+        render()
+        compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(com.jarves.mh.R.string.chat_attach_files)).performClick()
+        compose.onNodeWithText("Tools, commands & voice").performClick()
+        compose.onNodeWithContentDescription("Prompt shortcuts").performClick()
         compose.onNodeWithText("/review").performClick()
         compose.onNode(hasSetTextAction()).assertTextContains("Review the actual project diff",substring=true)
         compose.onNodeWithContentDescription("Hold to talk").assertHeightIsAtLeast(48.dp)

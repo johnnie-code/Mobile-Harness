@@ -191,7 +191,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     }
 }
 
-@Composable private fun RestoredSettings(state: AppUiState, model: MainViewModel, initialGroup:String="Connections", back: ()->Unit) {
+@Composable internal fun RestoredSettings(state: AppUiState, model: MainViewModel, initialGroup:String="Connections", back: ()->Unit) {
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick=back,modifier=Modifier.statusBarsPadding()) {Text("Back to Settings")}
         SettingsScreen(

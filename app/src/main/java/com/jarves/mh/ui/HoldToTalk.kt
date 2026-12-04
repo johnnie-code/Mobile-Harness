@@ -15,6 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -28,7 +33,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jarves.mh.voice.*
 import kotlinx.coroutines.delay
 
-@Composable internal fun HoldToTalk(transcript: (String)->Unit) {
+@Composable internal fun HoldToTalk(transcript: (String)->Unit) = HoldToTalk(false,transcript)
+
+@Composable internal fun HoldToTalk(compact:Boolean,transcript: (String)->Unit) {
     val context=LocalContext.current
     val latest by rememberUpdatedState(transcript)
     val engine=remember(context) {AndroidVoiceEngine(context)}
@@ -55,16 +62,16 @@ import kotlinx.coroutines.delay
     LaunchedEffect(state.phase) {if(state.phase==VoicePhase.PROCESSING) {delay(20_000);voice.fail("Speech input timed out. Hold to talk to start a new recording.")}}
     Column {
       Row {
-        Surface(shape=RoundedCornerShape(KageRadius.small),border=BorderStroke(KageSize.border,MaterialTheme.colorScheme.outlineVariant),modifier=Modifier
-            .weight(1f,fill=false).heightIn(min=KageSize.control)
-            .semantics {role=Role.Button;contentDescription="Hold to talk";onClick(label="Start or finish dictation") {activate();true};stateDescription=state.phase.name.lowercase()}
+        Surface(shape=if(compact)CircleShape else RoundedCornerShape(KageRadius.small),color=if(compact)androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface,border=if(compact)null else BorderStroke(KageSize.border,MaterialTheme.colorScheme.outlineVariant),modifier=Modifier
+            .weight(1f,fill=false).then(if(compact)Modifier.size(48.dp)else Modifier.heightIn(min=KageSize.control))
+            .semantics {role=Role.Button;contentDescription=if(compact)"Dictate message"else "Hold to talk";onClick(label="Start or finish dictation") {activate();true};stateDescription=state.phase.name.lowercase()}
             .onKeyEvent {if(it.type==KeyEventType.KeyUp && it.key in listOf(Key.Enter,Key.Spacebar)) {activate();true}else false}.focusable()
             .pointerInput(voice) {detectTapGestures(onPress={
                 start();val released=tryAwaitRelease();if(released)voice.finish() else voice.cancel()
             })}) {
-            Text(when(state.phase) {VoicePhase.LISTENING->"Listening · release to finish";VoicePhase.PROCESSING->"Transcribing…";VoicePhase.CANCELLED->"Cancelled · hold to retry";else->"Hold to talk"},modifier=Modifier.padding(horizontal=KageSpace.sm,vertical=KageSpace.sm),style=MaterialTheme.typography.labelLarge)
+            if(compact)Box(contentAlignment=Alignment.Center,modifier=Modifier.fillMaxSize()){Icon(if(state.phase==VoicePhase.LISTENING)Icons.Default.Stop else Icons.Default.Mic,null,Modifier.size(21.dp))} else Text(when(state.phase) {VoicePhase.LISTENING->"Listening · release to finish";VoicePhase.PROCESSING->"Transcribing…";VoicePhase.CANCELLED->"Cancelled · hold to retry";else->"Hold to talk"},modifier=Modifier.padding(horizontal=KageSpace.sm,vertical=KageSpace.sm),style=MaterialTheme.typography.labelLarge)
         }
-        IconButton(onClick={info=true},modifier=Modifier.size(KageSize.control)) {Icon(Icons.Default.Info,contentDescription="Speech input settings")}
+        if(!compact) IconButton(onClick={info=true},modifier=Modifier.size(KageSize.control)) {Icon(Icons.Default.Info,contentDescription="Speech input settings")}
       }
     }
 

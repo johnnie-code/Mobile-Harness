@@ -67,8 +67,12 @@ class KageScreensTest {
         listOf("Home","Inbox","Tasks","Drive","Plugins","Settings").forEach {compose.onNode(hasText(it,substring=false) and hasClickAction()).assertIsDisplayed()}
         compose.onNodeWithText("Inbox",substring=false).performClick()
         compose.onNodeWithText(chat.title,substring=false).assertIsDisplayed()
+        compose.onNodeWithText(chat.title,substring=false).performTouchInput {longClick()}
         compose.onNodeWithText("Rename",substring=false).assertExists()
-        compose.onNodeWithContentDescription("Create new").performClick()
+        compose.onNodeWithText("Rename",substring=false).performClick()
+        compose.onNodeWithText("Save",substring=false).performClick()
+        compose.onNodeWithContentDescription("Inbox actions").performClick()
+        compose.onNodeWithText("New conversation or project").performClick()
         compose.onNodeWithText("New chat").assertIsDisplayed();compose.onNodeWithText("New project").assertIsDisplayed()
         shot("01-navigation-and-create")
     }

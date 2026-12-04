@@ -43,7 +43,7 @@ No persistence schema, project/session format, provider backend, runtime service
 
 ## Verification
 
-Pending — fill with executed local test totals, CI links and inspected JVM captures before requesting merge.
+Local and signed CI both passed **554 tests across 111 suites, zero failures/errors/skips** on implementation `9a2e5d6`. Kotlin compilation, APK assembly and installed-certificate signer check passed. See [REPORT.md](REPORT.md) for run/artifact links, inspected comparisons and limitations.
 
 No emulator/device, TalkBack session, real in-place update, successful installer/restart, or upgrade-state-retention check is claimed. JVM rendering at 360dp/200% font is evidence for fixture layout only, not a substitute for those checks.
 

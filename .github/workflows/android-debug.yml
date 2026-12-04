@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a signed release (main only)
+        description: Publish a signed release (dev or main)
         type: boolean
         default: false
 
@@ -58,8 +58,8 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
-      - name: Reject publishing outside main
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref != 'refs/heads/main'
+      - name: Reject publishing outside dev and main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev'
         run: exit 1
 
       - name: Install the update-signing debug keystore
@@ -190,7 +190,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || ((github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -50,6 +50,7 @@ class DshRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val finishedSessions = ConcurrentHashMap.newKeySet<String>()
+    private val workerControl = WorkerRunControl()
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested: Boolean = false
@@ -86,6 +87,8 @@ class DshRuntimeBridge(
             return@withContext sessionId
         }
 
+        var skillSession: AgentSkillSession? = null
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         var openRouterGateway: OpenRouterRoutingGateway? = null
         runCatching {
             RuntimeTaskController.stopAction = {
@@ -112,24 +115,29 @@ class DshRuntimeBridge(
             openRouterGateway = if (
                 provider.kind == ProviderKind.LLM_ROUTER && provider.openRouterProviders.isNotEmpty()
             ) OpenRouterRoutingGateway(provider, secret).start() else null
-            val route = if (openRouterGateway != null && baseRoute.custom != null) {
+            val route = withOpenCodeGoSession(if (openRouterGateway != null && baseRoute.custom != null) {
                 baseRoute.copy(custom = baseRoute.custom.copy(baseUrl = openRouterGateway!!.url))
             } else {
                 baseRoute
-            }
+            }, provider, projectId)
+            com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"deepseek",installed.rootfs)
             writeDshSettings(installed.rootfs, route, provider)
             val environment = linkedMapOf(
                 "DSH_HOME" to DSH_HOME_GUEST_PATH,
-                // PocketDev already confines the whole Linux guest with PRoot. Let dsh
+                // kage already confines the whole Linux guest with PRoot. Let dsh
                 // use every tool inside that boundary without an unavailable approval UI.
                 "DSH_PERMISSION_MODE" to "danger-full-access",
                 route.keyEnv to secret,
             )
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"deepseek")
+            environment.putAll(com.jarves.mh.capabilities.AgentToolAccess.environment(context,"deepseek"))
+            environment["MH_TOOLS_TOKEN"]=checkNotNull(toolLease).token
             if (route.keyEnv != FALLBACK_KEY_ENV) environment.remove(FALLBACK_KEY_ENV)
 
             val guestWorkspacePath = "/workspace/$projectSlug"
-            val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
-            val command = listOf("/usr/local/bin/dsh", "--profile", "sdk")
+            skillSession = AgentSkillSession.prepare(context, installed, com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)
+            val contextPrompt = com.jarves.mh.capabilities.AgentToolAccess.prompt(context,"deepseek") + buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
+            val command = listOf("/usr/local/bin/dsh", "--profile", "sdk") + skillSession?.arguments.orEmpty()
             Log.d("DshBridge", "Route: ${route.name}, Model: ${provider.model}")
             val process = installer.process(
                 installed.proot,
@@ -138,12 +146,14 @@ class DshRuntimeBridge(
                 environment,
                 command,
                 guestWorkspacePath = guestWorkspacePath,
+                extraBinds = skillSession?.binds.orEmpty(),
                 // dsh's editor saves through an atomic temp-file rename. PRoot's
                 // hard-link emulation turns that rename into a dangling `.l2s`
                 // symlink after the temp file is removed, losing the real file.
                 emulateHardLinks = false,
             )
             activeProcess = process
+            workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
             if (userStopRequested) process.destroy()
             val sdkResult = runSdkSession(
                 process = process,
@@ -193,6 +203,9 @@ class DshRuntimeBridge(
             }
         }
         openRouterGateway?.close()
+        skillSession?.close()
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
+        workerControl.clear(sessionId)
         activeProcess = null
         activeSessionId = null
         RuntimeTaskController.stopAction = null
@@ -386,6 +399,10 @@ class DshRuntimeBridge(
         // Headless one-shot runs expose no approval channel; nothing is ever requested.
     }
 
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
+        workerControl.setPaused(sessionId, paused)
+    }
+
     override suspend fun stopSession(sessionId: String) = withContext(Dispatchers.IO) {
         if (activeSessionId == sessionId) {
             userStopRequested = true
@@ -482,6 +499,12 @@ class DshRuntimeBridge(
                 appendLine("      apiKeyEnv: ${route.keyEnv}")
                 appendLine("      api: ${route.custom.api}")
                 appendLine("      baseURL: ${yamlQuote(route.custom.baseUrl)}")
+                if (route.headers.isNotEmpty()) {
+                    appendLine("      headers:")
+                    route.headers.toSortedMap().forEach { (name, value) ->
+                        appendLine("        $name: ${yamlQuote(value)}")
+                    }
+                }
                 appendLine("      models:")
                 appendLine("        - id: ${yamlQuote(provider.model.ifBlank { route.defaultModel })}")
             }
@@ -592,10 +615,10 @@ class DshRuntimeBridge(
             sb.appendLine("If this is an Android project, the phone already provides JDK 17, Android SDK 36, ARM64 Build Tools 35.0.0, Gradle 8.14.3, and an offline Maven repository.")
             sb.appendLine("For newly created Android projects, use AGP 8.11.0, Kotlin 1.9.22, compileSdk 36, and Java 17 so the preinstalled offline toolchain can build immediately.")
             sb.appendLine("The bundled Maven cache handles the base toolchain; Gradle may download project-specific libraries normally. Set android.useAndroidX=true for AndroidX or Compose projects.")
-            sb.appendLine("PocketDev globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
+            sb.appendLine("kage globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
             sb.appendLine("Use the installed `gradle` command for Android builds; do not ask the user to install Android Studio, an SDK, Gradle, ADB, or Termux.")
         } else {
-            sb.appendLine("The optional Android build toolchain is not installed in this PocketDev runtime. You may create Android project files, but do not claim that Gradle, the Android SDK, or aapt2 is available and do not present build or install commands as verified. Tell the user to add the Android development stack in PocketDev Settings before building.")
+            sb.appendLine("The optional Android build toolchain is not installed in this kage runtime. You may create Android project files, but do not claim that Gradle, the Android SDK, or aapt2 is available and do not present build or install commands as verified. Tell the user to add the Android development stack in kage Settings before building.")
         }
         sb.appendLine("For local servers, give a clear start command and never use a kill command that searches its own command text with pgrep, because it can terminate the terminal itself.")
         sb.appendLine("</project_workspace>")
@@ -721,9 +744,32 @@ internal data class DshRoute(
     val keyEnv: String,
     val defaultModel: String,
     val custom: DshCustomRoute? = null,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 internal data class DshCustomRoute(val api: String, val baseUrl: String)
+
+/** `ses_` + alphanumerics, as OpenCode Go expects. */
+internal fun openCodeGoSessionId(sessionId: String): String =
+    "ses_" + sessionId.filter(Char::isLetterOrDigit)
+
+/**
+ * Adds the OpenCode Go session header when this route reaches Go, either through the
+ * dedicated kind or through a Custom profile pointed at the same fixed endpoint.
+ * The id must stay stable across turns so Go can keep routing and prompt caching warm.
+ */
+internal fun withOpenCodeGoSession(
+    route: DshRoute,
+    provider: ProviderProfile,
+    conversationId: String,
+): DshRoute {
+    val reachesGo = provider.kind == ProviderKind.OPENCODE_GO ||
+        com.jarves.mh.network.isOpenCodeGoEndpoint(route.custom?.baseUrl.orEmpty())
+    if (!reachesGo) return route
+    return route.copy(
+        headers = route.headers + ("x-opencode-session" to openCodeGoSessionId(conversationId)),
+    )
+}
 
 internal object DshRouteMapper {
     fun forProfile(profile: ProviderProfile): DshRoute {
@@ -757,6 +803,12 @@ internal object DshRouteMapper {
                 keyEnv = DshRuntimeBridge.FALLBACK_KEY_ENV,
                 defaultModel = model,
                 custom = DshCustomRoute("openai-responses", profile.resolvedBaseUrl),
+            )
+            ProviderKind.OPENCODE_GO -> DshRoute(
+                name = "opencode-go",
+                keyEnv = DshRuntimeBridge.FALLBACK_KEY_ENV,
+                defaultModel = model,
+                custom = DshCustomRoute("anthropic-messages", profile.resolvedBaseUrl),
             )
             ProviderKind.NVIDIA_NIM -> DshRoute(
                 name = "nvidia-nim",

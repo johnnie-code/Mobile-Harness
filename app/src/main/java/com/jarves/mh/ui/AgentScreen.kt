@@ -87,7 +87,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,33 +133,64 @@ private fun localizeAgentInstallMessage(message: String): String {
     }
 }
 
-/** Formats Antigravity model identifiers into clean, human-friendly names. */
-internal fun formatAntigravityModelName(id: String): String = when (id) {
-    "gemini-3.8-flash-high" -> "Gemini 3.8 Flash (High)"
-    "gemini-3.8-flash-medium" -> "Gemini 3.8 Flash"
-    "gemini-3.8-flash-low" -> "Gemini 3.8 Flash (Low)"
-    "gemini-3.6-flash-high" -> "Gemini 3.6 Flash (High)"
-    "gemini-3.6-flash-medium" -> "Gemini 3.6 Flash"
-    "gemini-3.6-flash-low" -> "Gemini 3.6 Flash (Low)"
-    "gemini-3.1-pro-high" -> "Gemini 3.1 Pro (High)"
-    "gemini-3.1-pro-low" -> "Gemini 3.1 Pro (Low)"
-    "claude-sonnet-4-6" -> "Claude 3.7 Sonnet"
-    "claude-opus-4-6-thinking" -> "Claude 3.7 Opus (Thinking)"
-    "gpt-oss-120b-medium" -> "GPT-OSS 120B"
-    else -> id.split("-").joinToString(" ") { word ->
-        word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString() }
+/**
+ * Formats Antigravity model identifiers into human-friendly names without a fixed table, so new
+ * families agy starts listing (for example gemini-4-argon or claude-sonnet-5-5) read correctly.
+ * "gemini-3.8-flash-high" → "Gemini 3.8 Flash (High)", "claude-opus-4-6-thinking" →
+ * "Claude Opus 4.6 (Thinking)". The medium effort is the default and is not labelled.
+ */
+internal fun formatAntigravityModelName(id: String): String {
+    val tokens = id.trim().split('-').filter(String::isNotEmpty).toMutableList()
+    if (tokens.isEmpty()) return id
+    val qualifiers = mutableListOf<String>()
+    while (tokens.size > 1) {
+        when (tokens.last().lowercase(java.util.Locale.ROOT)) {
+            "high" -> qualifiers.add(0, "High")
+            "low" -> qualifiers.add(0, "Low")
+            "minimal" -> qualifiers.add(0, "Minimal")
+            "thinking" -> qualifiers.add(0, "Thinking")
+            "medium" -> Unit
+            else -> break
+        }
+        tokens.removeAt(tokens.lastIndex)
     }
+    val words = mutableListOf<String>()
+    for (token in tokens) {
+        val previous = words.lastOrNull()
+        // Claude-style versions are split into separate numbers: "4-6" means 4.6.
+        if (token.all(Char::isDigit) && token.length <= 2 && previous != null &&
+            previous.all { it.isDigit() } && !previous.contains('.')
+        ) {
+            words[words.lastIndex] = "$previous.$token"
+            continue
+        }
+        words += when (token.lowercase(java.util.Locale.ROOT)) {
+            "gpt" -> "GPT"
+            "oss" -> "OSS"
+            else -> if (token.any(Char::isDigit) && token.any(Char::isLetter)) {
+                token.uppercase(java.util.Locale.ROOT)
+            } else {
+                token.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString() }
+            }
+        }
+    }
+    val name = words.joinToString(" ")
+    return if (qualifiers.isEmpty()) name else "$name (${qualifiers.joinToString(", ")})"
 }
 
 /** Returns tier classification badges for Antigravity models. */
 @Composable
-internal fun formatAntigravityModelTier(id: String): String = when {
-    id.contains("3.8") -> stringResource(R.string.agent_recommended)
-    id.contains("3.6") -> stringResource(R.string.st_tier_stable)
-    id.contains("3.1-pro") -> stringResource(R.string.st_tier_pro_reasoning)
-    id.contains("claude") -> "Anthropic"
-    id.contains("gpt") -> stringResource(R.string.st_tier_open_source)
-    else -> ""
+internal fun formatAntigravityModelTier(id: String): String {
+    val geminiMajor = Regex("gemini-(\\d+)").find(id)?.groupValues?.get(1)?.toIntOrNull()
+    return when {
+        id.contains("claude") -> "Anthropic"
+        id.contains("gpt") -> stringResource(R.string.st_tier_open_source)
+        id.contains("-pro") -> stringResource(R.string.st_tier_pro_reasoning)
+        geminiMajor != null && geminiMajor >= 4 -> stringResource(R.string.agent_recommended)
+        id.contains("3.8") -> stringResource(R.string.agent_recommended)
+        id.contains("3.6") -> stringResource(R.string.st_tier_stable)
+        else -> ""
+    }
 }
 
 /**
@@ -192,6 +225,7 @@ fun AgentScreen(
     onRefreshAntigravityModels: () -> Unit = {},
     onSetAntigravityModel: (String) -> Unit = {},
     onSetAntigravityEffort: (String) -> Unit = {},
+    onOpenMcpServers: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -211,6 +245,7 @@ fun AgentScreen(
     var openRouterAllowFallbacks by rememberSaveable(state.provider.openRouterAllowFallbacks) {
         mutableStateOf(state.provider.openRouterAllowFallbacks)
     }
+    var customHeaders by remember(state.provider.customHeaders) { mutableStateOf(state.provider.customHeaders) }
     var apiKey by rememberSaveable(selectedKind) { mutableStateOf(getSavedApiKey(selectedKind)) }
     var savedKeys by remember(selectedKind, state.activeApiKeyName) {
         mutableStateOf(getSavedApiKeys(selectedKind))
@@ -236,7 +271,7 @@ fun AgentScreen(
     var viewedAgent by rememberSaveable { mutableStateOf(state.agentKind) }
 
     val orderedAgents = remember(state.primaryAgentKind) {
-        listOf(state.primaryAgentKind) + AgentKind.entries.filterNot { it == state.primaryAgentKind }
+        listOf(state.primaryAgentKind).filter { it in com.jarves.mh.model.originalAgentKinds } + com.jarves.mh.model.originalAgentKinds.filterNot { it == state.primaryAgentKind }
     }
     val viewedAgentInstalled = state.installedAgentVersions.containsKey(viewedAgent)
 
@@ -278,6 +313,7 @@ fun AgentScreen(
         val effectiveKey = apiKey.trim().ifBlank { newApiKey.trim() }
         val supportsPublicDiscovery = selectedKind == ProviderKind.LLM_ROUTER ||
             selectedKind == ProviderKind.OPENCODE_ZEN ||
+            selectedKind == ProviderKind.OPENCODE_GO ||
             selectedKind == ProviderKind.CUSTOM // self-hosted servers often need no key
         if (effectiveKey.isBlank() && !supportsPublicDiscovery) {
             status = context.getString(R.string.st_discover_need_key)
@@ -301,6 +337,7 @@ fun AgentScreen(
                 dshApi = dshApi,
                 openRouterProviderOrder = openRouterProviderOrder,
                 openRouterAllowFallbacks = openRouterAllowFallbacks,
+                customHeaders = customHeaders,
             )
             when (val result = onDiscoverModels(profile, effectiveKey)) {
                 is ModelDiscoveryResult.Success -> {
@@ -851,7 +888,7 @@ fun AgentScreen(
                                 val shortTitle = when (agent) {
                                     AgentKind.ANTIGRAVITY -> "Antigravity"
                                     AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
-                                    AgentKind.CLAUDE_CODE -> "Claude Code"
+                                    AgentKind.CLAUDE_CODE, AgentKind.POCKETFORGE -> "Claude Code"
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -944,7 +981,7 @@ fun AgentScreen(
                     } else if (!viewedAgentInstalled) {
                         val viewedAgentTitle = stringResource(
                             when (viewedAgent) {
-                                AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
+                                AgentKind.CLAUDE_CODE, AgentKind.POCKETFORGE -> R.string.agent_title_claude
                                 AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
                                 AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
                             },
@@ -1012,6 +1049,7 @@ fun AgentScreen(
                         openRouterProviderOrder = openRouterProviderOrder,
                         openRouterAllowFallbacks = openRouterAllowFallbacks,
                         apiKey = apiKey,
+                        customHeaders = customHeaders,
                         models = models,
                         isDiscovering = isDiscovering,
                         isValidating = isValidating,
@@ -1030,6 +1068,11 @@ fun AgentScreen(
                             dshApi = defaultDshApiForProvider(kind)
                             openRouterProviderOrder = ""
                             openRouterAllowFallbacks = true
+                            customHeaders = if (kind == state.provider.kind && baseUrl == state.provider.baseUrl) {
+                                state.provider.customHeaders
+                            } else {
+                                ""
+                            }
                             models = emptyList()
                             modelSearch = ""
                             showModels = false
@@ -1040,6 +1083,7 @@ fun AgentScreen(
                         },
                         onBaseUrl = {
                             baseUrl = it
+                            customHeaders = ""
                             if (state.agentKind == AgentKind.DEEPSEEK_HARNESS && selectedKind == ProviderKind.CUSTOM) {
                                 dshApi = inferredDshApiForUrl(it)
                             }
@@ -1049,6 +1093,13 @@ fun AgentScreen(
                             keyConnectionStatuses = emptyMap()
                         },
                         onModel = { model = it; status = null; statusProviderMessage = null; keyConnectionStatuses = emptyMap() },
+                        onCustomHeaders = {
+                            customHeaders = it
+                            models = emptyList()
+                            status = null
+                            statusProviderMessage = null
+                            keyConnectionStatuses = emptyMap()
+                        },
                         onDshApi = { dshApi = it; status = null; statusProviderMessage = null; keyConnectionStatuses = emptyMap() },
                         onOpenRouterProviderOrder = {
                             openRouterProviderOrder = it
@@ -1111,6 +1162,7 @@ fun AgentScreen(
                                     dshApi = dshApi,
                                     openRouterProviderOrder = openRouterProviderOrder,
                                     openRouterAllowFallbacks = openRouterAllowFallbacks,
+                                    customHeaders = customHeaders,
                                 )
                                 if (kind == ProviderKind.CLAUDE) {
                                     onSaveProvider(profile, apiKey.trim())
@@ -1146,6 +1198,14 @@ fun AgentScreen(
                             }
                         },
                     )
+                }
+            }
+
+            item(key = "mcp-servers") {
+                OutlinedButton(onClick = onOpenMcpServers, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Link, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.mcp_title))
                 }
             }
 
@@ -1395,6 +1455,7 @@ private fun AgentAntigravityCard(
                         "low" -> stringResource(R.string.st_effort_low_caption)
                         "medium" -> stringResource(R.string.st_effort_medium_caption)
                         "high" -> stringResource(R.string.st_effort_high_caption)
+                        "xhigh" -> stringResource(R.string.st_effort_extra_high)
                         else -> stringResource(R.string.st_effort_medium_caption)
                     }
                     Row(
@@ -1426,7 +1487,13 @@ private fun AgentAntigravityCard(
                             modifier = Modifier.padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            listOf("low", "medium", "high").forEach { effort ->
+                            val extraHigh = antigravityModelWithEffort(state.antigravityModel, "xhigh")
+                            val efforts = if (extraHigh != null && extraHigh in state.antigravityModels) {
+                                listOf("low", "medium", "high", "xhigh")
+                            } else {
+                                listOf("low", "medium", "high")
+                            }
+                            efforts.forEach { effort ->
                                 val isSelected = state.antigravityEffort == effort
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
@@ -1444,6 +1511,7 @@ private fun AgentAntigravityCard(
                                                 "low" -> stringResource(R.string.st_effort_low)
                                                 "medium" -> stringResource(R.string.st_effort_medium)
                                                 "high" -> stringResource(R.string.st_effort_high)
+                                                "xhigh" -> stringResource(R.string.st_effort_extra_high)
                                                 else -> effort
                                             },
                                             fontSize = 12.sp,
@@ -1513,6 +1581,32 @@ private fun AgentAntigravityCard(
 }
 
 @Composable
+internal fun CustomProviderHeadersField(value: String, onValueChange: (String) -> Unit) {
+    val invalid = remember(value) { com.jarves.mh.model.parseCustomProviderHeaders(value) == null }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(stringResource(R.string.provider_custom_headers)) },
+        supportingText = {
+            Text(stringResource(if (invalid) R.string.provider_custom_headers_invalid else R.string.provider_custom_headers_help))
+        },
+        isError = invalid,
+        minLines = 2,
+        maxLines = 4,
+        visualTransformation = VisualTransformation { text ->
+            val masked = text.text.split('\n').joinToString("\n") { line ->
+                val separator = line.indexOf(':')
+                if (separator < 0) line else line.take(separator + 1) + "•".repeat(line.length - separator - 1)
+            }
+            TransformedText(AnnotatedString(masked), OffsetMapping.Identity)
+        },
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+    )
+}
+
+@Composable
 private fun AgentProviderCard(
     onTest: () -> Unit = {},
     state: AppUiState,
@@ -1523,6 +1617,7 @@ private fun AgentProviderCard(
     openRouterProviderOrder: String,
     openRouterAllowFallbacks: Boolean,
     apiKey: String,
+    customHeaders: String,
     models: List<DiscoveredModel>,
     isDiscovering: Boolean,
     isValidating: Boolean,
@@ -1536,6 +1631,7 @@ private fun AgentProviderCard(
     newKeyVisible: Boolean,
     onProvider: (ProviderKind) -> Unit,
     onBaseUrl: (String) -> Unit,
+    onCustomHeaders: (String) -> Unit,
     onModel: (String) -> Unit,
     onDshApi: (String) -> Unit,
     onOpenRouterProviderOrder: (String) -> Unit,
@@ -1659,6 +1755,9 @@ private fun AgentProviderCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         )
+                        if (selectedKind == ProviderKind.CUSTOM && state.agentKind == AgentKind.CLAUDE_CODE) {
+                            CustomProviderHeadersField(customHeaders, onCustomHeaders)
+                        }
                         if (selectedKind == ProviderKind.LLM_ROUTER) {
                             OutlinedTextField(
                                 value = openRouterProviderOrder,
@@ -2168,6 +2267,12 @@ private fun defaultModelsForProvider(kind: ProviderKind, context: android.conten
     )
     ProviderKind.OPENCODE_ZEN -> listOf(
         DiscoveredModel(ProviderKind.OPENCODE_ZEN.defaultModel, context.getString(R.string.md_model_opencode_default)),
+    )
+    ProviderKind.OPENCODE_GO -> listOf(
+        DiscoveredModel("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"),
+        DiscoveredModel("kimi-k3.1-pro", "Kimi K3.1 Pro"),
+        DiscoveredModel("gpt-6-luna", "GPT-6 Luna"),
+        DiscoveredModel("claude-haiku-5-5", "Claude Haiku 5.5"),
     )
     ProviderKind.NVIDIA_NIM -> listOf(
         DiscoveredModel(ProviderKind.NVIDIA_NIM.defaultModel, "Qwen 2.5 Coder 32B"),

@@ -16,7 +16,14 @@ data class RuntimeLaunchConfig(
 
 interface RuntimeBridge {
     val events: Flow<RuntimeEvent>
-    suspend fun startSession(projectId: String, projectSlug: String, projectKind: ProjectKind, prompt: String, conversationHistory: List<ChatMessage>, provider: ProviderProfile): String    suspend fun respondToApproval(request: ToolRequest, approved: Boolean)
+    suspend fun startSession(projectId: String, projectSlug: String, projectKind: ProjectKind, prompt: String, conversationHistory: List<ChatMessage>, provider: ProviderProfile): String
+    suspend fun respondToApprovalForSession(request: ToolRequest) {
+        error("This agent does not support session grants. Choose Allow once or Deny.")
+    }
+    suspend fun respondToApproval(request: ToolRequest, approved: Boolean)
+    suspend fun setSessionPaused(sessionId: String, paused: Boolean) {
+        error("This agent cannot pause its local worker. Use Stop, then send a correction.")
+    }
     suspend fun stopSession(sessionId: String)
     suspend fun stopActiveSession()
     suspend fun undoLastChanges(projectId: String): Boolean
@@ -88,6 +95,10 @@ object RuntimeLaunchConfigBuilder {
                 environment["ANTHROPIC_BASE_URL"] = localGatewayUrl.trimEnd('/')
                 environment["ANTHROPIC_MODEL"] = "claude-sonnet-4-6"
             }
+        }
+        if (profile.kind == com.jarves.mh.model.ProviderKind.CUSTOM && profile.customHeaders.isNotBlank()) {
+            val headers = requireNotNull(com.jarves.mh.model.parseCustomProviderHeaders(profile.customHeaders))
+            environment["ANTHROPIC_CUSTOM_HEADERS"] = headers.entries.joinToString("\n") { (name, value) -> "$name: $value" }
         }
         val runtimeModel = environment["ANTHROPIC_MODEL"] ?: profile.model
         if (profile.kind.protocol != com.jarves.mh.model.ProviderProtocol.CLAUDE_LOGIN) {

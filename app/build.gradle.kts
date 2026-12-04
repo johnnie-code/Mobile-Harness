@@ -25,10 +25,29 @@ val hasUploadSigning = listOf(
     uploadKeyAlias,
     uploadKeyPassword,
 ).all { !it.isNullOrBlank() }
+
+// Debug builds normally fall back to the ambient ~/.android/debug.keystore, and AGP quietly
+// generates a throwaway key when that file is absent. CI needs a stable identity instead: the
+// key that signed the builds already installed on the user's phone, so an APK from CI updates
+// the app in place. All four variables must be set together; a partial set is a build error
+// rather than a silently different signer.
+val debugStorePath = providers.environmentVariable("MH_DEBUG_STORE_FILE").orNull
+val debugStorePassword = providers.environmentVariable("MH_DEBUG_STORE_PASSWORD").orNull
+val debugKeyAlias = providers.environmentVariable("MH_DEBUG_KEY_ALIAS").orNull
+val debugKeyPassword = providers.environmentVariable("MH_DEBUG_KEY_PASSWORD").orNull
+val debugSigningValues = listOf(debugStorePath, debugStorePassword, debugKeyAlias, debugKeyPassword)
+val hasDebugSigning = debugSigningValues.all { !it.isNullOrBlank() }
+if (!hasDebugSigning && debugSigningValues.any { !it.isNullOrBlank() }) {
+    error(
+        "Debug signing is partially configured. Set all of MH_DEBUG_STORE_FILE, " +
+            "MH_DEBUG_STORE_PASSWORD, MH_DEBUG_KEY_ALIAS and MH_DEBUG_KEY_PASSWORD, or none.",
+    )
+}
+
 val runtimeReleaseBaseUrl =
     "https://github.com/techjarves/Mobile-Harness/releases/download/runtime-2026.09.4"
 val appUpdateManifestUrl =
-    "https://github.com/techjarves/Mobile-Harness/releases/latest/download/mobile-harness-update.json"
+    "https://github.com/johnnie-code/Mobile-Harness/releases/latest/download/mobile-harness-update.json"
 val runtimeBundleDir = rootProject.layout.projectDirectory.dir("dist/runtime-bundles")
 val generatedRuntimeAssets = layout.buildDirectory.dir("generated/runtime-assets")
 
@@ -74,6 +93,17 @@ android {
                 enableV2Signing = true
             }
         }
+        if (hasDebugSigning) {
+            create("debugKeystore") {
+                storeFile = rootProject.file(checkNotNull(debugStorePath))
+                storePassword = checkNotNull(debugStorePassword)
+                keyAlias = checkNotNull(debugKeyAlias)
+                keyPassword = checkNotNull(debugKeyPassword)
+                // Match the upload configuration's OEM installer compatibility.
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     defaultConfig {
@@ -84,8 +114,8 @@ android {
         targetSdk = if (playBuild) 36 else 28
         // Keep literal defaults so F-Droid's static manifest parser can detect
         // the tagged release. Gradle properties may still override Play builds.
-        versionCode = 11
-        versionName = "1.0.10"
+        versionCode = 30
+        versionName = "1.0.29"
         providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
 
@@ -127,6 +157,10 @@ android {
 
     buildTypes {
         debug {
+            // Only overrides AGP's default debug keystore when the variables are present.
+            if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugKeystore")
+            }
             buildConfigField(
                 "String",
                 "TEST_OPENROUTER_API_KEY",
@@ -137,6 +171,8 @@ android {
             isMinifyEnabled = false
             if (hasUploadSigning) {
                 signingConfig = signingConfigs.getByName("upload")
+            } else if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugKeystore")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -150,6 +186,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions.jvmTarget = "17"
+    testOptions.unitTests.isIncludeAndroidResources = true
     buildFeatures {
         compose = true
         buildConfig = true
@@ -194,6 +231,7 @@ tasks.register("playReadinessCheck") {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -205,10 +243,24 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
     implementation("com.github.luben:zstd-jni:1.5.7-12@aar")
 
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("junit:junit:4.13.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.mwiede:jsch:0.2.24")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20250107")
+    testImplementation("org.apache.sshd:sshd-core:2.14.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Unit tests remain runnable without signing. Every APK-producing debug task needs the update key.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name.startsWith("package") && it.name.endsWith("Debug") }) {
+        check(hasDebugSigning) { "Debug APK requires MH_DEBUG_STORE_FILE, MH_DEBUG_STORE_PASSWORD, MH_DEBUG_KEY_ALIAS and MH_DEBUG_KEY_PASSWORD; refusing the ambient debug key." }
+    }
 }

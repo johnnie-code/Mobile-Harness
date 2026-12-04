@@ -187,6 +187,7 @@ class AntigravityRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val finished = ConcurrentHashMap.newKeySet<String>()
+    private val workerControl = WorkerRunControl()
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested = false
@@ -202,7 +203,7 @@ class AntigravityRuntimeBridge(
      * reply text. No foreground service, no checkpoints, no saved conversation.
      * The timeout is intentionally internal — callers only see success/failure.
      */
-    suspend fun hello(timeoutMillis: Long = HELLO_TIMEOUT_MILLIS): String = withContext(Dispatchers.IO) {
+    suspend fun hello(timeoutMillis: Long = HELLO_TIMEOUT_MILLIS, selectedModel: String = model(), selectedEffort: String = effort()): String = withContext(Dispatchers.IO) {
         if (!installer.isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) {
             throw IllegalStateException("Antigravity CLI is not installed.")
         }
@@ -217,7 +218,7 @@ class AntigravityRuntimeBridge(
                     addAll(listOf("--output-format", "stream-json"))
                     addAll(listOf("--print-timeout", "2m"))
                     add("--dangerously-skip-permissions")
-                    addAntigravitySelection(model(), effort())
+                    addAntigravitySelection(selectedModel, selectedEffort)
                     add("--new-project")
                 }
                 val outputFile = File(context.cacheDir, "agy-hello-${System.nanoTime()}.log")
@@ -333,6 +334,8 @@ class AntigravityRuntimeBridge(
             return@withContext sessionId
         }
 
+        var skillSession: AgentSkillSession? = null
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
         runCatching {
             RuntimeTaskController.stopAction = {
                 userStopRequested = true
@@ -344,21 +347,26 @@ class AntigravityRuntimeBridge(
             val workspace = checkpoints.ensureWorkspace(projectId)
             checkpoints.createCheckpoint(projectId, workspace)
             val before = checkpoints.snapshot(workspace)
+            com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"antigravity",installed.rootfs)
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"antigravity")
+            skillSession = AgentSkillSession.prepare(context, installed, com.jarves.mh.model.AgentKind.ANTIGRAVITY)
             val command = antigravityCommand(model(), effort(), conversationId(projectId))
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                emptyMap(),
+                com.jarves.mh.capabilities.AgentToolAccess.environment(context,"antigravity") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token),
                 command,
                 guestWorkspacePath = "/workspace/$projectSlug",
+                extraBinds = skillSession?.binds.orEmpty(),
                 emulateHardLinks = false,
             )
             activeProcess = process
+            workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
             if (userStopRequested) process.destroy()
             val request = JSONObject()
                 .put("event", "user")
-                .put("message", JSONObject().put("content", antigravityWorkspacePrompt(projectSlug, prompt)))
+                .put("message", JSONObject().put("content", com.jarves.mh.capabilities.AgentToolAccess.prompt(context,"antigravity") + antigravityWorkspacePrompt(projectSlug, prompt)))
                 .toString() + "\n"
             process.outputStream.write(request.toByteArray())
             process.outputStream.flush()
@@ -486,6 +494,9 @@ class AntigravityRuntimeBridge(
             if (userStopRequested) cancelForegroundRuntime()
             else finishForegroundRuntime(false, projectSlug, message)
         }
+        skillSession?.close()
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
+        workerControl.clear(sessionId)
         activeProcess = null
         activeSessionId = null
         activeProjectSlug = ""
@@ -498,6 +509,10 @@ class AntigravityRuntimeBridge(
         // agy headless streaming rejects control_response messages. This driver is
         // intentionally launched with --dangerously-skip-permissions by explicit
         // product choice, so no Antigravity approval can be pending here.
+    }
+
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
+        workerControl.setPaused(sessionId, paused)
     }
 
     override suspend fun stopSession(sessionId: String) {
@@ -700,7 +715,7 @@ internal fun antigravityCommand(model: String, effort: String, conversationId: S
     addAll(listOf("--output-format", "stream-json"))
     addAll(listOf("--print-timeout", "60m"))
     // This is intentionally explicit and covered by tests. Antigravity tool calls
-    // do not pass through PocketDev approval dialogs while this mode is enabled.
+    // do not pass through kage approval dialogs while this mode is enabled.
     add("--dangerously-skip-permissions")
     addAntigravitySelection(model, effort)
     conversationId?.takeIf(String::isNotBlank)?.let {
@@ -732,8 +747,8 @@ internal fun antigravityWorkspacePrompt(projectSlug: String, prompt: String): St
       `timeout 15m gradle -Dorg.gradle.jvmargs= --no-daemon --max-workers=2 --init-script /root/.gradle/init.d/pocketdev-android.gradle -Pandroid.aapt2FromMavenOverride=/root/android-sdk/build-tools/35.0.0/aapt2 assembleDebug --console=plain --stacktrace`
     - For a later build with an existing debug APK, prefer the cached fast path:
       `timeout 5m gradle -Dorg.gradle.jvmargs= --no-daemon --max-workers=2 --offline --init-script /root/.gradle/init.d/pocketdev-android.gradle -Pandroid.aapt2FromMavenOverride=/root/android-sdk/build-tools/35.0.0/aapt2 assembleDebug --console=plain --stacktrace`
-    PocketDev bundles the standard Android dependencies locally. If and only if the cached build finishes with a clear missing-cached-dependency error, retry once online with `timeout 15m`, removing only `--offline` and retaining all other flags. Do not retry a timed-out or resource-failed build unchanged.
-    Antigravity does not stream output from a foreground shell command until that command exits. Start the optimized Android build with `run_command` normally; do not use `nohup`, shell backgrounding, or a detached process because those processes do not survive PocketDev's proot command boundary. If Antigravity moves the command into a managed task, immediately use `manage_task` to check its status and obtain its log path. Poll that managed task and tail its log with short commands about every 10 seconds so the user receives progress, then read the final output and exit status. Never wait silently on a long foreground command.
+    kage bundles the standard Android dependencies locally. If and only if the cached build finishes with a clear missing-cached-dependency error, retry once online with `timeout 15m`, removing only `--offline` and retaining all other flags. Do not retry a timed-out or resource-failed build unchanged.
+    Antigravity does not stream output from a foreground shell command until that command exits. Start the optimized Android build with `run_command` normally; do not use `nohup`, shell backgrounding, or a detached process because those processes do not survive kage's proot command boundary. If Antigravity moves the command into a managed task, immediately use `manage_task` to check its status and obtain its log path. Poll that managed task and tail its log with short commands about every 10 seconds so the user receives progress, then read the final output and exit status. Never wait silently on a long foreground command.
     </pocketdev_workspace>
 
     $prompt

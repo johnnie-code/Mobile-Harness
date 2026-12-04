@@ -10,7 +10,7 @@ class ProviderApiClientTest {
     @Test
     fun openAiResponsesProbeUsesStructuredInputWithoutOutputCap() {
         val body = JSONObject(
-            ProviderApiClient().validationBody(
+            ConnectionProviderApiClient().validationBody(
                 model = "muse-spark-1.3-contributor-free",
                 protocol = ProviderProtocol.OPENAI_RESPONSES,
             ),
@@ -28,7 +28,7 @@ class ProviderApiClientTest {
     @Test
     fun openRouterProbeIncludesRequestedProviderOrder() {
         val body = JSONObject(
-            ProviderApiClient().validationBody(
+            ConnectionProviderApiClient().validationBody(
                 model = "anthropic/claude-sonnet-4.6",
                 protocol = ProviderProtocol.OPENROUTER,
                 openRouterProviderOrder = " anthropic, amazon-bedrock, anthropic ",
@@ -46,7 +46,7 @@ class ProviderApiClientTest {
 
     @Test
     fun chatAndAnthropicCompatibleProbesUseProviderSafeTokenLimit() {
-        val client = ProviderApiClient()
+        val client = ConnectionProviderApiClient()
         val chat = JSONObject(client.validationBody("chat-model", ProviderProtocol.OPENAI_CHAT))
         val anthropic = JSONObject(client.validationBody("claude-model", ProviderProtocol.ANTHROPIC))
 

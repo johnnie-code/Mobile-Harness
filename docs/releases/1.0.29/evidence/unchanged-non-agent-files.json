@@ -1,0 +1,117 @@
+[
+  {
+    "file": ".github/workflows/android-debug.yml",
+    "unchanged": true,
+    "sha256": "17127d62899966404a0b5f6f1f201560a7404bc82c97a2a74aa3be8ff1e88550"
+  },
+  {
+    "file": "app/src/main/AndroidManifest.xml",
+    "unchanged": true,
+    "sha256": "45f4eb02185d13593ce351effbac864c429f7259dc851c615c35804913b6b861"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/data/ChatHistoryStore.kt",
+    "unchanged": true,
+    "sha256": "d4111cfd4e6340170345dd1cd64529994590cc9c57698bcd875f98ef73cc5d98"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketforgeRuntimeBridge.kt",
+    "unchanged": true,
+    "sha256": "7ea3da3ee828ad092b9117712f5e3deed9389aa9216ada7001d8ba7cba89147a"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/WorkerConnection.kt",
+    "unchanged": true,
+    "sha256": "7ef8f42669eb3ec5f0de47bf77d71a1aed74393e7adea9b2f38fac0b44832dd7"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketforgeWorkerService.kt",
+    "unchanged": true,
+    "sha256": "0218d8f701c0e0d7b3c80a10da8c716d626f2beeac18a9033589ba4f283adcb2"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PreviewProcessStore.kt",
+    "unchanged": true,
+    "sha256": "9223f5d892e2312619a43052bddd3a1d0a87c7114b43fcbdd24fdfc5e2f556e3"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/DeviceLedger.kt",
+    "unchanged": true,
+    "sha256": "a53bd142ae05eaf3c2ed39c830f9c76b3c16bd119d53a71791038049f4bcb63f"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketForgeScreen.kt",
+    "unchanged": true,
+    "sha256": "baffdfa70a514ce292769addca8bbd8afca192d6378a488dcebe0e8a13a384a8"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketforgeSettings.kt",
+    "unchanged": true,
+    "sha256": "14ecd177015c61a217e4959ba147b3685d08f05e14626f37dd6229c7490eb4d7"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/WorkerPreview.kt",
+    "unchanged": true,
+    "sha256": "0a4ca53fd90238d47dc9c64dd5755bef0c20659c28bd5b6a5b99361283e9960c"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketforgeClient.kt",
+    "unchanged": true,
+    "sha256": "af8039799a4abc328566279adb6780571355c214aedd7fd6c5d11ba53b64580a"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PhoneProjectHost.kt",
+    "unchanged": true,
+    "sha256": "89a805233f96aa095b22f77a87218f7ad23b2468a433fd185c9324fe42b78127"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/DeviceHub.kt",
+    "unchanged": true,
+    "sha256": "4d12ee7fb4a009a3701c72abe0e913e7c90a00bdac4355348ab587252d783b4a"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/WorkerExecution.kt",
+    "unchanged": true,
+    "sha256": "057e399374810c47f5ae89bdeb34ee23989cc0f5fdc73708d892ce51340ec9ed"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/WorkerSafety.kt",
+    "unchanged": true,
+    "sha256": "66fe8eac6221159093e613112cb2ff8c6c74a3bae48d7f24a90ccbb90ff922d2"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/pocketforge/PocketforgeSessionClient.kt",
+    "unchanged": true,
+    "sha256": "9ac3e22dbb6610af00a46c62a07af2f4e9f41dc826d81ec0ecaec9b8e5d9b89c"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/ParallelRunController.kt",
+    "unchanged": true,
+    "sha256": "b9131bedce9aaafb146c6b9ecfa6520687ebd2838a5a49f12b185318eb208e13"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/ParallelRuntimeFactory.kt",
+    "unchanged": true,
+    "sha256": "7804bc78c5e8b2aed2a95fa95e841ec1dc741feadfba7566a5c8de1c9065397d"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/ParallelRunEngine.kt",
+    "unchanged": true,
+    "sha256": "687044280ac2a8d28e0665d35eaa55faeb2c219aec682898bdf77523a3043ee5"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/ParallelRunStore.kt",
+    "unchanged": true,
+    "sha256": "d07ecb8b8484d2afd175fad761b2fd7298428e353a1efbf6f4e182615d3704eb"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/MimoRuntimeBridge.kt",
+    "unchanged": true,
+    "sha256": "964ca01b7862f2f17f2a43c3b7f18f5ecab68f62e35976b3681d6c1493651051"
+  },
+  {
+    "file": "app/src/main/java/com/jarves/mh/runtime/WorkerRunControl.kt",
+    "unchanged": true,
+    "sha256": "fc9f7541264efa658ddb5710a63a7d67b14eeb16e297dc9aac97ffed34febf4a"
+  }
+]

@@ -66,6 +66,17 @@ class BackupManagerTest {
         return output.toByteArray()
     }
 
+    @Test fun `NEX backup restores offline work and merges local captures`() {
+        val source=temp.newFolder("nex-source");val prefs=FakeStores(projectsPrefs())
+        com.jarves.mh.nex.NexStore.at(source).save("notes",JSONObject().put("title","Backed up note"))
+        val bytes=backup(source,prefs,null)
+        val target=temp.newFolder("nex-target")
+        com.jarves.mh.nex.NexStore.at(target).save("inbox",JSONObject().put("title","Local thought"))
+        BackupManager(target,FakeStores(projectsPrefs()),"pf11",17).restore(ByteArrayInputStream(bytes),null)
+        assertEquals("Backed up note",com.jarves.mh.nex.NexStore.at(target).list("notes").single().getString("title"))
+        assertEquals("Local thought",com.jarves.mh.nex.NexStore.at(target).list("inbox").single().getString("title"))
+    }
+
     @Test
     fun `encrypted backup restores files, settings, keys and logins into a fresh install`() {
         val (source, stores) = sourceApp()

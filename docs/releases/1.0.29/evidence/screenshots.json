@@ -1,0 +1,252 @@
+{
+  "count": 41,
+  "editor_dark": "Raw-window theme transition does not settle; duplicate omitted",
+  "screenshots": [
+    {
+      "file": "01-hub-claude-card-dark.png",
+      "bytes": 87281,
+      "sha256": "1023bd9d3a754e15ebdbfa322946f46403148d38e2d8ad668b7e6db9946c9653",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "01-hub-claude-card-light.png",
+      "bytes": 86117,
+      "sha256": "a61993939c41bffd305a3e4da2745a51fd584c323aab15acd5a638790377ec47",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "02-deepseek-card-dark.png",
+      "bytes": 89057,
+      "sha256": "e23b445a950057284d8a999c66a960afe86b7fe7f1e90fad3de1460654d6e151",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "02-deepseek-card-light.png",
+      "bytes": 88010,
+      "sha256": "8568041277539785ff4f43b556f387777e8c30dca48337f93a6489d4ec21949c",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "03-antigravity-card-dark.png",
+      "bytes": 89378,
+      "sha256": "f0a4407e76193a67e79877776cbe8d857b204acda11ef89419861ef194b8ceb3",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "03-antigravity-card-light.png",
+      "bytes": 88432,
+      "sha256": "d4980f9e52a2f4a5071fc415f83c643834609c9d0c8120a00277b4ba6ea17a76",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "04-claude-api-setup-dark.png",
+      "bytes": 124613,
+      "sha256": "f9d36adb7f4c6335424c626eadfb72391f88ea2998f81bdc1edd4624e9e1346c",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "04-claude-api-setup-light.png",
+      "bytes": 121700,
+      "sha256": "5ea7aff14fe5bb381d08f2673d80a1de8aebc71e9343ce043f0d596b3e08335f",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "05-original-providers-with-go-dark.png",
+      "bytes": 139523,
+      "sha256": "21adf30d6ea1b08ecf136aecb83fb927016eb81c7031e08c0d5ad4688a3b6d35",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "05-original-providers-with-go-light.png",
+      "bytes": 139025,
+      "sha256": "97b03e7f9f0d4db28168107d7b47d7db13e26a01e194adeec98ba949a0b6c1ba",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "06-deepseek-opencode-go-setup-dark.png",
+      "bytes": 128881,
+      "sha256": "d92250d797fc897e385f5a1dafb581eab2b49c698e94fe4ed510cd72040c05ea",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "06-deepseek-opencode-go-setup-light.png",
+      "bytes": 125638,
+      "sha256": "df5d77f392901fb7d6cc9a3d9ba4da833e438de1f24ec30ce3cfbb3cd25d2c39",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "07-custom-keyless-headers-dark.png",
+      "bytes": 132424,
+      "sha256": "3653f38af14fd91d175d6531773ec20dd27a626623b22b649442e0366e20d48f",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "07-custom-keyless-headers-light.png",
+      "bytes": 129721,
+      "sha256": "bcb01adf728e1ab4a8a2ca2de6433c2a2300f480718fabc109d879c973d1b29c",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "08-antigravity-google-signin-dark.png",
+      "bytes": 92207,
+      "sha256": "98cf8c348cc6d843c74f9f4002d1acace4d6150e2850f1feae5e0ec86bb647de",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "08-antigravity-google-signin-light.png",
+      "bytes": 90866,
+      "sha256": "5f2517dacebc3b1d072c8c2b00a8cbb4dd809510471d13fed0e53551da5bb72a",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "09-antigravity-code-step-dark.png",
+      "bytes": 111129,
+      "sha256": "e427a88ea03ec5c2b295a83cdf9602bfdfd84e7d7f57d0b29691097773d03a17",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "09-antigravity-code-step-light.png",
+      "bytes": 109990,
+      "sha256": "5721d9c072c73b91e564623066383a48fd4f785d925100077170e3ba7a7af0d2",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "10-antigravity-connected-dark.png",
+      "bytes": 135035,
+      "sha256": "fcacd99ad32a0670fdf84c615faab9826f4d4ab6d981a5893f207d4d30c4ebf2",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "10-antigravity-connected-light.png",
+      "bytes": 132631,
+      "sha256": "297ec9cd317675751dd336d2712773aebaa1ce60b5f646eedcc7e9911928703c",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "11-antigravity-model-selection-dark.png",
+      "bytes": 88178,
+      "sha256": "e274d385ff3d3e0b0bf015f34359dac403f52cb79482f874ce4af5061c7903e5",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "11-antigravity-model-selection-light.png",
+      "bytes": 87351,
+      "sha256": "889f65c47b74416a0c4fe77f62bde00b7f7e10a35904266ca74d826f4e355353",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "12-mcp-setup-dark.png",
+      "bytes": 26075,
+      "sha256": "03a5ed25894c73af18442769e731f1e3c108917aa544d21123b3f68c3a1197a7",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "12-mcp-setup-light.png",
+      "bytes": 26124,
+      "sha256": "1b44066da39ea3c8fb34c6b473b36c042c6a6b0193bd65036bf9911ab168a64d",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "13-mcp-add-server-light.png",
+      "bytes": 64261,
+      "sha256": "c0285ee6c798aaa5c20d26d6e0f8b3430c469f35c13367c3f096c4f2eca88b29",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "14-first-run-language-dark.png",
+      "bytes": 85848,
+      "sha256": "256700bbc3b01338a10297561627f89959313fd8bd7f97ef02baa1cebc8a9306",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "14-first-run-language-light.png",
+      "bytes": 84869,
+      "sha256": "c348d172f7d8ffd089024a316efc20bf9cfebbe8ba08f7b072f5b18e2d0d0b08",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "15-first-run-runtime-dark.png",
+      "bytes": 118818,
+      "sha256": "68c698e0b421f21afc006e59a63a662d33a57e13712a1486f8ea6e55a10dd473",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "15-first-run-runtime-light.png",
+      "bytes": 117785,
+      "sha256": "66834969b095b87176243f0f9dc393b5dde25ad151d1a566cd2c592ba76bdc59",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "16-provider-onboarding-dark.png",
+      "bytes": 155383,
+      "sha256": "fab33e17cd242659d2079c148919d1fc062deafadf9df01506739b04e604be22",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "16-provider-onboarding-light.png",
+      "bytes": 153162,
+      "sha256": "523dd081199bb5b3a58c03584f387b6b5a5727c4fbe546edf089bb0db4c42419",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "17-antigravity-onboarding-code-dark.png",
+      "bytes": 116024,
+      "sha256": "bb359397dc20bba19ae28062553f631b24a09c53680d1e8fcfadd6e7897278ee",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "17-antigravity-onboarding-code-light.png",
+      "bytes": 115396,
+      "sha256": "edd96112101e488a6f5ca110d3658908db7c6566c50dc9323ac95d553ce83f4a",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "18-settings-agent-entry-dark.png",
+      "bytes": 107919,
+      "sha256": "2a4c5547920bf2625f69e4536443099200b99ffa717c8e2e082d8ae87b7d948e",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "18-settings-agent-entry-light.png",
+      "bytes": 107680,
+      "sha256": "1e72cbb841e10e3dfc12b758fd282e00836afa50a044234483b6a36df8b777a3",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "19-original-provider-model-selection-dark.png",
+      "bytes": 111143,
+      "sha256": "9ea049d05287e2e62a3744b52773c901f7c65d6d2ef1cb568c5d6a55e4590f91",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "19-original-provider-model-selection-light.png",
+      "bytes": 110979,
+      "sha256": "ac51e108de6bfb16ad03533149a4fa8b4e60febf5e56c248f7df85398c8f498f",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "20-settings-independent-plugins-dark.png",
+      "bytes": 124372,
+      "sha256": "8a8b0cfe04595e44947bae0bb3c96a941156cda7f5793d8cc743bbe99ed334e0",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "20-settings-independent-plugins-light.png",
+      "bytes": 123956,
+      "sha256": "f166e50496c2e9c69160522f4df918c290376152d2681f035af697fdcaad1a89",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "21-original-chat-agent-chooser-dark.png",
+      "bytes": 82768,
+      "sha256": "d0a8c21c60f04114df84fef7ba8a4e4cf81160026e73a3802e4b34e105b9af0a",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    },
+    {
+      "file": "21-original-chat-agent-chooser-light.png",
+      "bytes": 82535,
+      "sha256": "3e8b922fe322ffdc2b568501e286f90a6a71ef81ba260c7aa0f478a70d3c5668",
+      "capture": "Robolectric native Compose JVM fixture; not device"
+    }
+  ]
+}

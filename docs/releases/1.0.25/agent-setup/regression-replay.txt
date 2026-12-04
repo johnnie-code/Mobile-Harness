@@ -1,0 +1,6 @@
+v1.0.25-behavior: credential: FAIL (expected)
+v1.0.25-behavior: startup: FAIL (expected)
+v1.0.25-behavior: preparation: FAIL (expected)
+fixed: credential: PASS
+fixed: startup: PASS
+fixed: preparation: PASS

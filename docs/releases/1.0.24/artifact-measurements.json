@@ -1,0 +1,17 @@
+{
+  "apk": "/home/comma/.comma/station/sessions/ember/c-979c046f6e/workspace/v23/app/build/outputs/apk/online/release/app-online-release.apk",
+  "bytes": 94013523,
+  "sha256": "484fc01f257acc0628e385975a744ff69718d850c30c484ee983c0fc8dc8aaaf",
+  "md5": "d433eea83197f66afb7f831afae90349",
+  "signer_sha256": "47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a",
+  "manifest": "package: name='com.jarves.mh' versionCode='24' versionName='1.0.24' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+  "tests": {
+    "tests": 246,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "source_commit": "a5a91e503baf1ee055fbdd6186b033be2e5709a3",
+  "download_url": "https://gofile.io/d/uTJ0LG5p",
+  "upload_size_md5_matched": true
+}

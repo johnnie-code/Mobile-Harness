@@ -74,7 +74,7 @@ object RuntimeSetupController {
     @Synchronized
     fun begin(context: Context) {
         val previous = mutableSnapshot.value.logs
-        val logs = (previous + "— Resuming Mobile Harness setup —").takeLast(MAX_LOG_LINES)
+        val logs = (previous + "— Resuming kage setup —").takeLast(MAX_LOG_LINES)
         set(
             context,
             RuntimeSetupSnapshot(
@@ -308,15 +308,18 @@ class RuntimeSetupService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(AppStrings.get(this, R.string.rt_setup_notification_title))
-            .setContentText(latest.ifBlank { state.message })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(latest.ifBlank { state.message }))
+            .setContentText(state.message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(state.message))
             .setContentIntent(openAppIntent())
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-        if (state.indeterminate) builder.setProgress(0, 0, true)
-        else builder.setProgress(100, (state.progress * 100).toInt().coerceIn(0, 100), false)
+        val downloaded=state.downloadedBytes
+        val total=state.totalBytes
+        if (!state.indeterminate && downloaded!=null && total!=null && total>0 && downloaded in 0..total)
+            builder.setProgress(100, (downloaded.toDouble()/total*100).toInt(), false)
+        else builder.setProgress(0, 0, true)
         builder.addAction(
             0,
             AppStrings.get(this, R.string.rt_setup_stop),

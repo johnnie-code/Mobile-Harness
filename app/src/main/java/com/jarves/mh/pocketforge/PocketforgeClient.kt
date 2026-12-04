@@ -107,6 +107,14 @@ class PocketforgeClient(
             },
         )
 
+    /** Worker mutations are never automatically retried. Routes use the MCP endpoint's origin. */
+    fun workerPost(route: String, payload: JSONObject): JSONObject {
+        require(route.matches(Regex("/api/workers/[A-Za-z0-9/_-]+")))
+        val source = URL(endpoint())
+        val url = URL(source.protocol, source.host, source.port, route)
+        return post(payload.toString(), url, worker = true)
+    }
+
     // --- transport ---------------------------------------------------------------------------------
 
     private fun rpc(method: String, params: JSONObject): JSONObject {
@@ -130,14 +138,14 @@ class PocketforgeClient(
         throw lastError ?: PocketforgeException("Pocketforge request failed")
     }
 
-    private fun post(body: String): JSONObject {
+    private fun post(body: String, url: URL = URL(endpoint()), worker: Boolean = false): JSONObject {
         val token = tokenProvider()?.trim()
         if (token.isNullOrBlank()) throw PocketforgeException("No Pocketforge token saved")
-        val url = URL(endpoint())
         val connection = (url.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 60_000
+            connectTimeout = if (worker) 10_000 else 20_000
+            readTimeout = if (worker) 10_000 else 60_000
             doOutput = true
             setRequestProperty("content-type", "application/json")
             setRequestProperty("accept", "application/json, text/event-stream")
@@ -158,7 +166,7 @@ class PocketforgeClient(
             val raw = connection.inputStream.use { stream ->
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
             }
-            return parseResponse(raw)
+            return if (worker) JSONObject(raw) else parseResponse(raw)
         } finally {
             connection.disconnect()
         }

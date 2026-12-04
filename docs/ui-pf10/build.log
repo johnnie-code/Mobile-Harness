@@ -1,0 +1,282 @@
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preOnlineDebugBuild UP-TO-DATE
+> Task :app:generateOnlineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOnlineDebugAarMetadata UP-TO-DATE
+> Task :app:processOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:compileOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOnlineDebugResValues UP-TO-DATE
+> Task :app:mapOnlineDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateOnlineDebugResources UP-TO-DATE
+> Task :app:mergeOnlineDebugResources UP-TO-DATE
+> Task :app:packageOnlineDebugResources UP-TO-DATE
+> Task :app:parseOnlineDebugLocalResources UP-TO-DATE
+> Task :app:createOnlineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOnlineDebug UP-TO-DATE
+> Task :app:processOnlineDebugMainManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOnlineDebugResources UP-TO-DATE
+> Task :app:compileOnlineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:287:31 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:294:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3674:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5127:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5706:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5716:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6220:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOnlineDebug UP-TO-DATE
+> Task :app:compileOnlineDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleOnlineDebugClassesToRuntimeJar
+> Task :app:bundleOnlineDebugClassesToCompileJar
+
+> Task :app:compileOnlineDebugUnitTestKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/test/java/com/jarves/mh/backup/BackupManagerTest.kt:39:83 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:12:20 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'String?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:15:42 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:17:24 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+
+> Task :app:preOnlineDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileOnlineDebugUnitTest UP-TO-DATE
+> Task :app:compileOnlineDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processOnlineDebugJavaRes UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testOnlineDebugUnitTest
+> Task :app:preOfflineDebugBuild UP-TO-DATE
+> Task :app:mergeOfflineDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateOfflineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOfflineDebugAarMetadata UP-TO-DATE
+> Task :app:processOfflineDebugNavigationResources UP-TO-DATE
+> Task :app:compileOfflineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOfflineDebugResValues UP-TO-DATE
+> Task :app:mapOfflineDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateOfflineDebugResources UP-TO-DATE
+> Task :app:mergeOfflineDebugResources UP-TO-DATE
+> Task :app:packageOfflineDebugResources UP-TO-DATE
+> Task :app:parseOfflineDebugLocalResources UP-TO-DATE
+> Task :app:createOfflineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOfflineDebug UP-TO-DATE
+> Task :app:processOfflineDebugMainManifest UP-TO-DATE
+> Task :app:processOfflineDebugManifest UP-TO-DATE
+> Task :app:processOfflineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOfflineDebugResources UP-TO-DATE
+> Task :app:compileOfflineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:287:31 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:294:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3674:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5127:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5706:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5716:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6220:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOfflineDebug
+> Task :app:compileOfflineDebugJavaWithJavac
+> Task :app:mergeOfflineDebugShaders
+> Task :app:compileOfflineDebugShaders NO-SOURCE
+> Task :app:generateOfflineDebugAssets UP-TO-DATE
+> Task :app:prepareBundledAgentAssets
+> Task :app:prepareOfflineRuntimeAssets NO-SOURCE
+> Task :app:mergeOfflineDebugAssets
+> Task :app:compressOfflineDebugAssets
+> Task :app:checkOfflineDebugDuplicateClasses
+> Task :app:desugarOfflineDebugFileDependencies
+> Task :app:mergeExtDexOfflineDebug
+> Task :app:mergeLibDexOfflineDebug
+> Task :app:dexBuilderOfflineDebug
+> Task :app:mergeOfflineDebugGlobalSynthetics
+> Task :app:processOfflineDebugJavaRes
+> Task :app:mergeOfflineDebugJavaResource
+> Task :app:mergeProjectDexOfflineDebug
+> Task :app:configureCMakeDebug[arm64-v8a]
+
+> Task :app:buildCMakeDebug[arm64-v8a]
+C/C++: ninja: Entering directory `/home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/.cxx/Debug/4c2k6j36/arm64-v8a'
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/loader/loader.c:253:5: warning: inline asm clobber list contains reserved registers: SP [-Winline-asm]
+C/C++:   253 |                                 BRANCH(stmt->start.stack_pointer, stmt->start.entry_point);
+C/C++:       |                                 ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/proot/src/loader/assembly-arm64.h:32:3: note: expanded from macro 'BRANCH'
+C/C++:    32 |                 "// Restore initial stack pointer.      \n\t"   \
+C/C++:       |                 ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/loader/loader.c:253:5: note: Reserved registers on the clobber list may not be preserved across the asm statement, and clobbering them may lead to undefined behaviour.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/proot/src/loader/assembly-arm64.h:32:3: note: expanded from macro 'BRANCH'
+C/C++:    32 |                 "// Restore initial stack pointer.      \n\t"   \
+C/C++:       |                 ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/cli/cli.c:572:14: warning: unused variable 'pointers' [-Wunused-variable]
+C/C++:   572 |         void *const pointers[] = { this_function, call_site };
+C/C++:       |                     ^~~~~~~~
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/execve/ldso.c:108:8: warning: variable 'is_known' set but not used [-Wunused-but-set-variable]
+C/C++:   108 |                 bool is_known = false;
+C/C++:       |                      ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/path/glue.c:76:14: warning: 'talloc_autofree_context' is deprecated [-Wdeprecated-declarations]
+C/C++:    76 |         autofreed = talloc_autofree_context();
+C/C++:       |                     ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:1084:46: note: 'talloc_autofree_context' has been explicitly marked deprecated here
+C/C++:  1084 | _PUBLIC_ void *talloc_autofree_context(void) _DEPRECATED_;
+C/C++:       |                                              ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:119:38: note: expanded from macro '_DEPRECATED_'
+C/C++:   119 | #define _DEPRECATED_ __attribute__ ((deprecated))
+C/C++:       |                                      ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/path/temp.c:37:33: warning: 'talloc_autofree_context' is deprecated [-Wdeprecated-declarations]
+C/C++:    37 |         temp_directory = talloc_strdup(talloc_autofree_context(), tmp);
+C/C++:       |                                        ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:1084:46: note: 'talloc_autofree_context' has been explicitly marked deprecated here
+C/C++:  1084 | _PUBLIC_ void *talloc_autofree_context(void) _DEPRECATED_;
+C/C++:       |                                              ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:119:38: note: expanded from macro '_DEPRECATED_'
+C/C++:   119 | #define _DEPRECATED_ __attribute__ ((deprecated))
+C/C++:       |                                      ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/path/temp.c:273:13: warning: 'talloc_autofree_context' is deprecated [-Wdeprecated-declarations]
+C/C++:   273 |                 context = talloc_autofree_context();
+C/C++:       |                           ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:1084:46: note: 'talloc_autofree_context' has been explicitly marked deprecated here
+C/C++:  1084 | _PUBLIC_ void *talloc_autofree_context(void) _DEPRECATED_;
+C/C++:       |                                              ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/app/src/main/cpp/../../../../third_party/talloc/talloc.h:119:38: note: expanded from macro '_DEPRECATED_'
+C/C++:   119 | #define _DEPRECATED_ __attribute__ ((deprecated))
+C/C++:       |                                      ^
+C/C++: 2 warnings generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/syscall/socket.c:123:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+C/C++:   123 |                 (void) mktemp(shorter_host_path);
+C/C++:       |                        ^
+C/C++: /tmp/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/stdlib.h:61:66: note: 'mktemp' has been explicitly marked deprecated here
+C/C++:    61 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+C/C++:       |                                                                  ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:311:7: warning: variable 'status' set but not used [-Wunused-but-set-variable]
+C/C++:   311 |                 int status;
+C/C++:       |                     ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:619:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+C/C++:   619 |                 if (rxid != rxid_ && rxid != -1)
+C/C++:       |                                      ~~~~ ^  ~~
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:621:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+C/C++:   621 |                 if (exid != exid_ && exid != -1)
+C/C++:       |                                      ~~~~ ^  ~~
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:623:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+C/C++:   623 |                 if (sxid != sxid_ && sxid != -1)
+C/C++:       |                                      ~~~~ ^  ~~
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:612:12: warning: variable 'ret' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+C/C++:   612 |                 else if (sysnum == PR_setresgid)
+C/C++:       |                          ^~~~~~~~~~~~~~~~~~~~~~
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:614:7: note: uninitialized use occurs here
+C/C++:   614 |                 if (ret) {  // EFAULT = address outside address space
+C/C++:       |                     ^~~
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:612:8: note: remove the 'if' if its condition is always true
+C/C++:   612 |                 else if (sysnum == PR_setresgid)
+C/C++:       |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+C/C++:   613 |                         ret = getresgid(&rxid_, &exid_, &sxid_);
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/tracee/seccomp.c:135:9: note: initialize the variable 'ret' to silence this warning
+C/C++:   135 |         int ret;
+C/C++:       |                ^
+C/C++:       |                 = 0
+C/C++: 5 warnings generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/ashmem_memfd/ashmem_memfd.c:172:96: warning: unused parameter 'data2' [-Wunused-parameter]
+C/C++:   172 | int ashmem_memfd_callback(Extension *extension, ExtensionEvent event, intptr_t data1, intptr_t data2)
+C/C++:       |                                                                                                ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/fake_id0/chroot.c:54:2: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+C/C++:    54 |         realpath(path, path_host_absolute);
+C/C++:       |         ^~~~~~~~ ~~~~~~~~~~~~~~~~~~~~~~~~
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/fake_id0/helper_functions.c:185:3: warning: misleading indentation; statement is not part of the previous 'else' [-Wmisleading-indentation]
+C/C++:   185 |                 emulated_gid = config->egid;
+C/C++:       |                 ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/fake_id0/helper_functions.c:183:2: note: previous statement is here
+C/C++:   183 |         else
+C/C++:       |         ^
+C/C++: 1 warning generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:174:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+C/C++:   174 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+C/C++:       |                                                                                                    ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:145:121: note: declared here
+C/C++:   145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+C/C++:       |                                                                                                                         ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:182:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+C/C++:   182 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+C/C++:       |                                                                                                    ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:145:121: note: declared here
+C/C++:   145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+C/C++:       |                                                                                                                         ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:204:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+C/C++:   204 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+C/C++:       |                                                                                                    ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:145:121: note: declared here
+C/C++:   145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+C/C++:       |                                                                                                                         ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:212:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+C/C++:   212 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+C/C++:       |                                                                                                    ^
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/port_switch/port_switch.c:145:121: note: declared here
+C/C++:   145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+C/C++:       |                                                                                                                         ^
+C/C++: 4 warnings generated.
+C/C++: /home/comma/.comma/station/sessions/ember/c-d71ca43b81/workspace/third_party/proot/src/extension/sysvipc/sysvipc_shm.c:814:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+C/C++:   814 |                 (void) mktemp(path);
+C/C++:       |                        ^
+C/C++: /tmp/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/stdlib.h:61:66: note: 'mktemp' has been explicitly marked deprecated here
+C/C++:    61 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+C/C++:       |                                                                  ^
+C/C++: 1 warning generated.
+
+> Task :app:mergeOfflineDebugJniLibFolders
+> Task :app:mergeOfflineDebugNativeLibs
+> Task :app:stripOfflineDebugDebugSymbols
+> Task :app:validateSigningOfflineDebug
+> Task :app:writeOfflineDebugAppMetadata
+> Task :app:writeOfflineDebugSigningConfigVersions
+> Task :app:packageOfflineDebug
+> Task :app:createOfflineDebugApkListingFileRedirect
+> Task :app:assembleOfflineDebug
+> Task :app:mergeOnlineDebugNativeDebugMetadata NO-SOURCE
+> Task :app:mergeOnlineDebugShaders
+> Task :app:compileOnlineDebugShaders NO-SOURCE
+> Task :app:generateOnlineDebugAssets UP-TO-DATE
+> Task :app:mergeOnlineDebugAssets
+> Task :app:compressOnlineDebugAssets
+> Task :app:checkOnlineDebugDuplicateClasses
+> Task :app:desugarOnlineDebugFileDependencies
+> Task :app:mergeExtDexOnlineDebug
+> Task :app:mergeLibDexOnlineDebug
+> Task :app:dexBuilderOnlineDebug
+> Task :app:mergeOnlineDebugGlobalSynthetics
+> Task :app:mergeOnlineDebugJavaResource
+> Task :app:mergeProjectDexOnlineDebug
+> Task :app:mergeOnlineDebugJniLibFolders
+> Task :app:mergeOnlineDebugNativeLibs
+> Task :app:stripOnlineDebugDebugSymbols
+> Task :app:validateSigningOnlineDebug
+> Task :app:writeOnlineDebugAppMetadata
+> Task :app:writeOnlineDebugSigningConfigVersions
+> Task :app:packageOnlineDebug
+> Task :app:createOnlineDebugApkListingFileRedirect
+> Task :app:assembleOnlineDebug
+> Task :app:assembleDebug
+
+BUILD SUCCESSFUL in 10m 19s
+87 actionable tasks: 50 executed, 37 up-to-date

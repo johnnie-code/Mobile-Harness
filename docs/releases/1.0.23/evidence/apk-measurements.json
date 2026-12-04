@@ -1,0 +1,10 @@
+{
+  "source": "5bca1090790bab88e1339f31c0c10a5e03bdb52f",
+  "file": "app-online-release.apk",
+  "bytes": 93720315,
+  "sha256": "90651783f9246437f2bec6ac3e2eafe0559d2033f20de7c0173edd3d7c3482f2",
+  "md5": "3cecfb6278264cf62be254c77b91f6aa",
+  "signer_sha256": "47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a",
+  "manifest": "package: name='com.jarves.mh' versionCode='23' versionName='1.0.23' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+  "label": "kage"
+}

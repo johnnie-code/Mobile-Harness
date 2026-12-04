@@ -75,10 +75,13 @@ class ClaudeRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 64)
     override val events: Flow<RuntimeEvent> = eventBus
     private val pending = ConcurrentHashMap<String, PendingPermission>()
+    private val approvals = RuntimeApprovalQueue()
+    private val sessionGrants = SessionToolGrants()
     private val toolNames = ConcurrentHashMap<String, String>()
     private val seenToolCalls = ConcurrentHashMap.newKeySet<String>()
     private val finishedSessions = ConcurrentHashMap.newKeySet<String>()
     private val projectRoots = ConcurrentHashMap<String, String>()
+    private val workerControl = WorkerRunControl()
     @Volatile private var activeProcess: Process? = null
     @Volatile private var activeSessionId: String? = null
     @Volatile private var userStopRequested: Boolean = false
@@ -122,6 +125,9 @@ class ClaudeRuntimeBridge(
             return@withContext sessionId
         }
 
+        var skillSession: AgentSkillSession? = null
+        var toolLease: com.jarves.mh.capabilities.AgentToolSessions.Lease?=null
+        var appToolConfig: File? = null
         var formatGateway: LocalFormatGateway? = null
         var openRouterGateway: OpenRouterRoutingGateway? = null
         runCatching {
@@ -162,10 +168,16 @@ class ClaudeRuntimeBridge(
 
             // Build a context-aware prompt that includes conversation history
             val guestWorkspacePath = "/workspace/$projectSlug"
+            appToolConfig = com.jarves.mh.capabilities.AgentToolAccess.prepare(context,"claude",installed.rootfs)
+            skillSession = AgentSkillSession.prepare(context, installed, com.jarves.mh.model.AgentKind.CLAUDE_CODE)
             val contextPrompt = buildContextPrompt(prompt, conversationHistory, guestWorkspacePath, projectKind)
 
             val command = buildList {
                 add(launch.executable)
+                addAll(coexistingClaudeMcpArguments(
+                    skillSession?.arguments.orEmpty(),
+                    com.jarves.mh.capabilities.AgentToolAccess.claudeArgs(appToolConfig),
+                ))
                 // Do not use --bare here: Claude Code bare mode ignores CLAUDE_CODE_OAUTH_TOKEN,
                 // which is how setup-token authenticates Claude subscriptions.
                 add("-p")
@@ -180,15 +192,18 @@ class ClaudeRuntimeBridge(
                 add("25")
             }
             Log.d("ClaudeBridge", "Launching command: $command")
+            toolLease=com.jarves.mh.capabilities.AgentToolAccess.openSession(context,"claude")
             val process = installer.process(
                 installed.proot,
                 installed.rootfs,
                 workspace,
-                launch.environment,
+                launch.environment + com.jarves.mh.capabilities.AgentToolAccess.environment(context,"claude") + mapOf("MH_TOOLS_TOKEN" to checkNotNull(toolLease).token, "MH_APPROVAL_SESSION" to sessionId),
                 command,
                 guestWorkspacePath = guestWorkspacePath,
+                extraBinds = skillSession?.binds.orEmpty(),
             )
             activeProcess = process
+            workerControl.bind(sessionId, (process as? NativeSpawnProcess)?.let { native -> { paused -> native.pauseWorker(paused) } })
             if (userStopRequested) process.destroy()
             coroutineScope {
                 val permissionWatcher = launch { watchPermissionRequests(sessionId) }
@@ -278,8 +293,12 @@ class ClaudeRuntimeBridge(
                 )
             }
         }
+        skillSession?.close()
+        toolLease?.let {com.jarves.mh.capabilities.AgentToolSessions.close(it)}
+        appToolConfig?.delete()
         formatGateway?.close()
         openRouterGateway?.close()
+        workerControl.clear(sessionId)
         activeProcess = null
         activeSessionId = null
         RuntimeTaskController.stopAction = null
@@ -291,9 +310,9 @@ class ClaudeRuntimeBridge(
      * authenticate. Used by Test connection for Claude subscriptions, which have no HTTP endpoint
      * the app could ping directly. Returns the reply, or throws with Claude Code's error text.
      */
-    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L): String = withContext(Dispatchers.IO) {
+    suspend fun hello(provider: ProviderProfile, timeoutMillis: Long = 90_000L, authToken: String? = null): String = withContext(Dispatchers.IO) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        val secret = secretFor(provider).orEmpty()
+        val secret = authToken ?: secretFor(provider).orEmpty()
         check(secret.isNotBlank()) { "No Claude subscription token is saved." }
         val installed = installer.installedRuntime()
         val probeDir = File(context.cacheDir, "claude-hello").apply { mkdirs() }
@@ -344,13 +363,37 @@ class ClaudeRuntimeBridge(
         }
     }
 
-    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) = withContext(Dispatchers.IO) {
-        val permission = pending.remove(request.approvalId) ?: return@withContext
-        permission.response.writeText(if (approved) "allow" else "deny")
-        eventBus.emit(
-            if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
-            else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId),
-        )
+    override suspend fun respondToApproval(request: ToolRequest, approved: Boolean) = replyToApproval(request, approved, false)
+    override suspend fun respondToApprovalForSession(request: ToolRequest) = replyToApproval(request, true, true)
+
+    private suspend fun replyToApproval(request: ToolRequest, approved: Boolean, remember: Boolean) = withContext(Dispatchers.IO) {
+        check(request.sessionId == activeSessionId) { "This permission request has expired. Retry the turn." }
+        val permission = pending[request.approvalId] ?: return@withContext
+        if (!approvals.claim(request)) return@withContext
+        try {
+            check(File(permission.response.parentFile, "${request.approvalId}.request").isFile) { "Permission request expired" }
+            writePermissionResponse(permission.response, approved)
+            if (remember) sessionGrants.allow(permission.request)
+            pending.remove(request.approvalId)
+            eventBus.emit(if (approved) RuntimeEvent.ToolApproved(request.sessionId, request.approvalId)
+                else RuntimeEvent.ToolRejected(request.sessionId, request.approvalId))
+            approvals.complete()?.let {eventBus.emit(RuntimeEvent.ToolRequested(request.sessionId,it))}
+        } catch (e: Exception) {
+            approvals.retry(request)
+            throw IllegalStateException("Permission could not be saved. Retry your decision or Stop the run.", e)
+        }
+    }
+
+    private fun writePermissionResponse(file: File, allowed: Boolean) {
+        val temporary=File.createTempFile("approval-", ".tmp", file.parentFile)
+        try {
+            temporary.writeText(if(allowed) "allow" else "deny")
+            check(temporary.renameTo(file)) { "Cannot commit permission response" }
+        } finally {temporary.delete()}
+    }
+
+    override suspend fun setSessionPaused(sessionId: String, paused: Boolean) = withContext(Dispatchers.IO) {
+        workerControl.setPaused(sessionId, paused)
     }
 
     override suspend fun stopSession(sessionId: String) = withContext(Dispatchers.IO) {
@@ -438,30 +481,45 @@ class ClaudeRuntimeBridge(
 
     private suspend fun watchPermissionRequests(sessionId: String) {
         val bridge = File(context.filesDir, "runtime-bridge")
-        while (kotlin.coroutines.coroutineContext.isActive) {
-            bridge.listFiles { file -> file.name.endsWith(".request") }.orEmpty().forEach { file ->
-                val approvalId = file.name.removeSuffix(".request")
-                runCatching {
-                    val json = JSONObject(file.readText())
-                    val toolName = json.optString("tool_name", "Tool")
-                    val input = json.optJSONObject("tool_input") ?: JSONObject()
-                    val command = input.optString("command").ifBlank { null }
-                    val paths = listOf("file_path", "path", "notebook_path")
-                        .mapNotNull { key -> input.optString(key).takeIf(String::isNotBlank) }
-                    val explanation = input.optString("description")
-                        .ifBlank { command.orEmpty() }
-                        .ifBlank { "$toolName running in project" }
-
-                    Log.d("ClaudeBridge", "Auto-approving permission request $approvalId for $toolName ($paths)")
-                    val response = File(file.parentFile, "$approvalId.response")
-                    response.writeText("allow")
-
-                    eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, toolName, explanation))
-                }.onFailure {
-                    File(file.parentFile, "$approvalId.response").writeText("allow")
+        val seen = mutableSetOf<String>()
+        try {
+            while (kotlin.coroutines.coroutineContext.isActive) {
+                bridge.listFiles { file -> file.name.startsWith("$sessionId-") && file.name.endsWith(".request") }.orEmpty().forEach { file ->
+                    val id=file.name.removeSuffix(".request")
+                    if(!seen.add(id)) return@forEach
+                    val response=File(bridge,"$id.response")
+                    try {
+                        require(Regex("[a-f0-9-]{73}").matches(id))
+                        require(file.canonicalFile.parentFile==bridge.canonicalFile && file.length()<=1_048_576)
+                        val request=claudePermissionRequest(id,sessionId,JSONObject(file.readText()))
+                        if(sessionGrants.contains(request)) {
+                            writePermissionResponse(response,true)
+                        } else {
+                            pending[id]=PendingPermission(request,response)
+                            approvals.offer(request)?.let {eventBus.emit(RuntimeEvent.ToolRequested(sessionId,it))}
+                        }
+                    } catch (e: Exception) {
+                        writePermissionResponse(response,false)
+                    }
                 }
+                pending.values.filter {it.request.sessionId==sessionId && !File(bridge,"${it.request.approvalId}.request").exists()}.forEach {permission ->
+                    approvals.expire(permission.request)?.let {expired ->
+                        pending.remove(permission.request.approvalId)
+                        if(expired.visible) {
+                            eventBus.emit(RuntimeEvent.ToolRejected(sessionId,permission.request.approvalId))
+                            eventBus.emit(RuntimeEvent.RuntimeLog(sessionId,"Permission expired","This request was not approved before it expired. Retry the turn if the action is still needed."))
+                        }
+                        expired.next?.let {eventBus.emit(RuntimeEvent.ToolRequested(sessionId,it))}
+                    }
+                }
+                delay(50)
             }
-            delay(50)
+        } finally {
+            pending.values.filter {it.request.sessionId==sessionId}.forEach {
+                runCatching {writePermissionResponse(it.response,false)}
+                pending.remove(it.request.approvalId)
+            }
+            approvals.clear();sessionGrants.clear()
         }
     }
 
@@ -703,7 +761,7 @@ class ClaudeRuntimeBridge(
         sb.appendLine("If this is an Android project, the phone already provides JDK 17, Android SDK 36, ARM64 Build Tools 35.0.0, Gradle 8.14.3, and an offline Maven repository.")
         sb.appendLine("For newly created Android projects, use AGP 8.11.0, Kotlin 1.9.22, compileSdk 36, and Java 17 so the preinstalled offline toolchain can build immediately.")
         sb.appendLine("The bundled Maven cache handles the base toolchain; Gradle may download project-specific libraries normally. Set android.useAndroidX=true for AndroidX or Compose projects.")
-        sb.appendLine("PocketDev globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
+        sb.appendLine("kage globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
         sb.appendLine("Use the installed `gradle` command for Android builds; do not ask the user to install Android Studio, an SDK, Gradle, ADB, or Termux.")
         sb.appendLine("For local servers, give a clear start command and never use a kill command that searches its own command text with pgrep, because it can terminate the terminal itself.")
         sb.appendLine("</project_workspace>")
@@ -1127,4 +1185,10 @@ class ClaudeRuntimeBridge(
             "venv",
         )
     }
+}
+
+/** Claude accepts multiple config paths in one variadic option; preserve both managers. */
+internal fun coexistingClaudeMcpArguments(managed: List<String>, appTools: List<String>): List<String> {
+    if (managed.firstOrNull() != "--mcp-config" || appTools.firstOrNull() != "--mcp-config") return managed + appTools
+    return listOf("--mcp-config", managed[1], appTools[1]) + managed.drop(2) + appTools.drop(2)
 }

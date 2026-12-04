@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface MarkdownBlock {
+    data class Table(val rows: List<List<String>>) : MarkdownBlock
     data class Header(val level: Int, val text: String) : MarkdownBlock
     data class CodeBlock(val language: String, val code: String) : MarkdownBlock
     data class BulletItem(val depth: Int, val text: String) : MarkdownBlock
@@ -75,6 +76,12 @@ fun MarkdownText(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
+                is MarkdownBlock.Table -> Surface(shape=RoundedCornerShape(12.dp),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+                    Column(Modifier.horizontalScroll(rememberScrollState())) {block.rows.forEachIndexed {index,row ->
+                        Row(Modifier.background(if(index==0)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface)) {row.forEach {cell ->Text(formatInlineMarkdown(cell),Modifier.width(144.dp).padding(12.dp),style=MaterialTheme.typography.bodyMedium,fontWeight=if(index==0)FontWeight.SemiBold else FontWeight.Normal)}}
+                        if(index<block.rows.lastIndex)HorizontalDivider()
+                    }}
+                }
                 is MarkdownBlock.Header -> HeaderBlock(block)
                 is MarkdownBlock.CodeBlock -> CodeSnippetBlock(block, onRunCode)
                 is MarkdownBlock.BulletItem -> BulletBlock(block, color)
@@ -369,9 +376,12 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
 
                         if (closeBracket != -1 && openParen == closeBracket + 1 && closeParen != -1) {
                             val label = text.substring(i + 1, closeBracket)
-                            withStyle(SpanStyle(color = primaryColor, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium)) {
-                                append(label)
-                            }
+                            val url=text.substring(openParen+1,closeParen)
+                            if(url.startsWith("https://") || url.startsWith("http://")) {
+                                pushLink(androidx.compose.ui.text.LinkAnnotation.Url(url))
+                                withStyle(SpanStyle(color=primaryColor,textDecoration=TextDecoration.Underline)) {append(label)}
+                                pop()
+                            } else append(label)
                             i = closeParen + 1
                         } else {
                             append(text[i])
@@ -400,7 +410,9 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
         if (currentParagraphLines.isNotEmpty()) {
             val text = currentParagraphLines.joinToString("\n").trim()
             if (text.isNotEmpty()) {
-                blocks.add(MarkdownBlock.Paragraph(text))
+                val rows=currentParagraphLines.map {it.trim().trim('|').split('|').map(String::trim)}
+                if(rows.size>=2 && rows[0].size>=2 && rows[1].all {it.matches(Regex(":?-{3,}:?"))}) blocks.add(MarkdownBlock.Table(listOf(rows[0])+rows.drop(2)))
+                else blocks.add(MarkdownBlock.Paragraph(text))
             }
             currentParagraphLines.clear()
         }

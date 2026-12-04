@@ -1,0 +1,11 @@
+{
+  "file": "Mobile-Harness-1.0.25-phase1.apk",
+  "sha256": "bd8a6871335fef05602824fcae3669ecceee89b267fb9bde50c5606d406c68d9",
+  "bytes": 113372421,
+  "package": "com.jarves.mh",
+  "versionCode": 25,
+  "versionName": "1.0.25",
+  "certificateSHA256": "47371fc43feaf1439e9d8bd98f0422e5a2d22c8da508d39a26c3f8f6b2c8b28a",
+  "embeddedRuntimeSHA256": "a659ab9188956fc4721ca86fb21b5118e0e489f47a5e02ae6b4f2fb423659d78",
+  "realAndroidDeviceVerified": false
+}

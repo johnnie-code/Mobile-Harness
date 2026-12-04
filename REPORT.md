@@ -67,11 +67,21 @@ The app uses an indigo identity, slate surfaces, and mint success accents. Both 
 
 ## Verification
 
-Validation is in progress. Final commit, workflow run, executed test totals, signed APK artifact URL and checksum will be recorded here after the real run completes.
+- **Base:** dev `0cfd9bd2d698b441b7f0d3561e3c28d57df56b0c`.
+- **Validated application source:** `69c4b34b3567d3c56a67c98c5caf062d9b8a1a29`. Subsequent evidence-documentation commits do not change application inputs.
+- **Signed workflow:** [47288586574 — success](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574), branch push, publishing skipped. JDK 17; Kotlin compilation, executed unit suite, online debug APK assembly and expected certificate verification all passed.
+- **Tests:** 513 executed across 106 JUnit suites; 0 failures, 0 errors, 0 skipped. This includes all 501 existing tests and 12 new persistence/filter/search tests. The same 513 tests also passed locally with JDK 17 using `./gradlew testOnlineDebugUnitTest --no-daemon`. No existing tests were changed or deleted.
+- **JUnit evidence:** [unit-test-results](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574/artifacts/15819916267).
+- **Installable signed test APK:** [mobile-harness-online-debug](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574/artifacts/15819051454), a temporary GitHub Actions artifact retained for 14 days. Download/extract `app-online-debug.apk`; this is not a release.
+- **APK:** 115,290,039 bytes; `com.jarves.mh`, versionName 1.0.29, versionCode 30, independently checked from the downloaded APK.
+- **APK SHA-256:** `946fff4935fee5d5c40c7dd791fd9575ec7b07e7622a22e63dedcb991d1a74a9`.
+- **Signer SHA-256:** `47371FC43FEAF1439E9D8BD98F0422E5A2D22C8DA508D39A26C3F8F6B2C8B28A`, verified by CI against the installed-app certificate and independently by local `apksigner verify --print-certs` on the downloaded artifact.
+
+Compiler verification found and corrected the native recovery heading property and an adaptive-layout import. Existing UI tests caught renamed/duplicate screen labels; the implementation was corrected while preserving the tests. A separate PR run encountered Maven Central HTTP 429 while downloading Robolectric's Android test dependency; the signed source run and local suite above passed. Build configuration, signing/updater code and workflow gates remain byte-for-byte unchanged from dev.
 
 ## What remains unproven
 
-No ARM64 emulator or device is attached to this sandbox. These changes have **not** been visually verified on Android, and no app screenshots are claimed. Compilation and JVM tests cannot establish clipping-free rendering, TalkBack traversal, real device keyboard behavior, network authentication, runtime operation or a successful in-place installation. New English copy uses the existing app's English-first pattern; translations for the new copy are not included.
+No ARM64 emulator or device is attached to this sandbox. These changes have **not** been visually verified on an Android device or emulator. Existing Compose/Robolectric tests generated native JVM fixture renders; the Chat, Agents, Settings and speech-info-sheet images were inspected, and a three-screen fixture sheet is attached to the task. Those images use test data and are not device captures or evidence for every screen. Compilation and JVM tests cannot establish clipping-free rendering, TalkBack traversal, real device keyboard behavior, network authentication, runtime operation or a successful in-place installation. New English copy uses the existing app's English-first pattern; translations for the new copy are not included.
 
 ## Device review guide
 

@@ -13,6 +13,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -222,7 +234,7 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.settings_title), Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                             Text(stringResource(R.string.settings_subtitle), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -232,7 +244,8 @@ fun SettingsScreen(
         },
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -283,11 +296,7 @@ fun SettingsScreen(
                     expanded = expanded == SettingsSection.APPEARANCE,
                     onClick = { toggle(SettingsSection.APPEARANCE) },
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModernThemeChoice(stringResource(R.string.theme_dark), Icons.Default.DarkMode, state.themeMode == AppThemeMode.DARK, { onSetThemeMode(AppThemeMode.DARK) }, Modifier.weight(1f))
-                        ModernThemeChoice(stringResource(R.string.theme_light), Icons.Default.LightMode, state.themeMode == AppThemeMode.LIGHT, { onSetThemeMode(AppThemeMode.LIGHT) }, Modifier.weight(1f))
-                        ModernThemeChoice(stringResource(R.string.theme_system), Icons.Default.PhoneAndroid, state.themeMode == AppThemeMode.SYSTEM, { onSetThemeMode(AppThemeMode.SYSTEM) }, Modifier.weight(1f))
-                    }
+                    ThemeChoices(state.themeMode, onSetThemeMode)
                 }
             }
 
@@ -345,14 +354,15 @@ fun SettingsScreen(
                     expanded = expanded == SettingsSection.LANGUAGE,
                     onClick = { toggle(SettingsSection.LANGUAGE) },
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AppLanguage.entries.forEachIndexed { index, lang ->
                             val isSelected = (state.languageCode == lang.code) ||
                                 (state.languageCode.isBlank() && lang == AppLanguage.SYSTEM)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSetLanguage(lang.code) }
+                                    .selectable(selected = isSelected, role = Role.RadioButton) { onSetLanguage(lang.code) }
+                                    .heightIn(min = 48.dp)
                                     .padding(vertical = 10.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -594,7 +604,7 @@ fun SettingsScreen(
                     }
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = stringResource(R.string.settings_privacy),
+                        contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -725,6 +735,7 @@ private fun SettingsAccordion(
     showDot: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val toggleLabel = stringResource(if (expanded) R.string.st_collapse else R.string.st_expand)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -733,7 +744,9 @@ private fun SettingsAccordion(
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onClick)
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(40.dp)) {
@@ -742,17 +755,18 @@ private fun SettingsAccordion(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         if (showDot) {
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
                         }
                     }
-                    Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.width(8.dp))
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    if (expanded) stringResource(R.string.st_collapse) else stringResource(R.string.st_expand),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1114,9 +1128,34 @@ private fun SelectionDot(selected: Boolean) {
 }
 
 @Composable
+private fun ThemeChoices(selectedMode: AppThemeMode, onSelect: (AppThemeMode) -> Unit) {
+    val fontScale = LocalDensity.current.fontScale
+    val choices = listOf(
+        Triple(AppThemeMode.SYSTEM, R.string.theme_system, Icons.Default.PhoneAndroid),
+        Triple(AppThemeMode.LIGHT, R.string.theme_light, Icons.Default.LightMode),
+        Triple(AppThemeMode.DARK, R.string.theme_dark, Icons.Default.DarkMode),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        if (maxWidth < 280.dp || fontScale > 1.25f) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { (mode, label, icon) ->
+                    ModernThemeChoice(stringResource(label), icon, selectedMode == mode, { onSelect(mode) }, Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { (mode, label, icon) ->
+                    ModernThemeChoice(stringResource(label), icon, selectedMode == mode, { onSelect(mode) }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ModernThemeChoice(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
@@ -1124,7 +1163,7 @@ private fun ModernThemeChoice(title: String, icon: ImageVector, selected: Boolea
         Column(Modifier.padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, title, Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(5.dp))
-            Text(title, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            Text(title, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
 }

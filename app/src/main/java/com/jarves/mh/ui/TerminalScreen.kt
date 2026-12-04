@@ -51,6 +51,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -121,6 +129,16 @@ fun TerminalScreen(
     var altActive by rememberSaveable { mutableStateOf(false) }
     var ctrlActive by rememberSaveable { mutableStateOf(false) }
     val terminalScrollState = rememberScrollState()
+    var followOutput by rememberSaveable { mutableStateOf(true) }
+    val outputScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // A downward drag that moved the viewport reveals older output.
+                if (source == NestedScrollSource.UserInput && consumed.y > 0f) followOutput = false
+                return Offset.Zero
+            }
+        }
+    }
     val inputFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -155,17 +173,13 @@ fun TerminalScreen(
         }
     }
 
-    // Auto-scroll to bottom whenever scrollable content grows
-    LaunchedEffect(Unit) {
-        snapshotFlow { terminalScrollState.maxValue }
-            .collect { maxValue ->
-                terminalScrollState.scrollTo(maxValue)
-            }
-    }
-    // Also trigger scroll when key state changes (e.g. isRunning toggling)
-    LaunchedEffect(lines.size, isRunning, commandInput.text.length) {
-        delay(100)
-        terminalScrollState.scrollTo(terminalScrollState.maxValue)
+    LaunchedEffect(followOutput) {
+        if (followOutput) {
+            snapshotFlow { terminalScrollState.maxValue }
+                .collect { maxValue ->
+                    if (maxValue != Int.MAX_VALUE && followOutput) terminalScrollState.scrollTo(maxValue)
+                }
+        }
     }
 
     val quickCommands = listOf(
@@ -199,7 +213,7 @@ fun TerminalScreen(
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(subtitle, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (isRunning) {
                             (onStop ?: onInterrupt)?.let { stop ->
@@ -207,7 +221,7 @@ fun TerminalScreen(
                                 Spacer(Modifier.width(4.dp))
                             }
                         }
-                        IconButton(onClick = onClear, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = onClear, enabled = lines.isNotEmpty()) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output), modifier = Modifier.size(20.dp))
                         }
                         if (showThemeAction) {
@@ -258,7 +272,7 @@ fun TerminalScreen(
                         if (isRunning) {
                             (onStop ?: onInterrupt)?.let { stop -> TerminalStopChip(onClick = stop) }
                         }
-                        IconButton(onClick = onClear) {
+                        IconButton(onClick = onClear, enabled = lines.isNotEmpty()) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output))
                         }
                         if (showThemeAction) {
@@ -296,6 +310,7 @@ fun TerminalScreen(
                     quickCommands.forEach { cmd ->
                         AssistChip(
                             onClick = { onRun(cmd) },
+                            enabled = !isRunning,
                             label = {
                                 Text(
                                     cmd,
@@ -334,6 +349,7 @@ fun TerminalScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(outputScrollConnection)
                         .verticalScroll(terminalScrollState)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -458,6 +474,16 @@ fun TerminalScreen(
                 }
             }
 
+            TextButton(
+                onClick = { followOutput = !followOutput },
+                modifier = Modifier.align(Alignment.End).padding(end = 14.dp),
+                enabled = terminalScrollState.maxValue > 0 || !followOutput,
+            ) {
+                Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(if (followOutput) R.string.ws_terminal_pause_follow else R.string.ws_jump_to_latest))
+            }
+
             // Keyboard helper row. These operate on the command draft, so they are
             // useful even when the phone keyboard does not expose terminal keys.
             // Kept visible with the keyboard open: that is when ↑/↓, ALT, ESC and CTRL are needed.
@@ -509,7 +535,8 @@ private fun TerminalKeyButton(
     androidx.compose.material3.OutlinedButton(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-        modifier = Modifier.height(34.dp).then(if (fixedWidth) Modifier.width(78.dp) else Modifier),
+        modifier = Modifier.semantics { contentDescription = description }
+            .then(if (fixedWidth) Modifier.width(78.dp) else Modifier),
         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
             containerColor = if (active) PocketOrange.copy(alpha = 0.18f) else Color.Transparent,
             contentColor = if (active) PocketOrange else MaterialTheme.colorScheme.onSurface,
@@ -530,7 +557,7 @@ private fun TerminalKeyButton(
 
 @Composable
 private fun TerminalIconKeyButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+    IconButton(onClick = onClick) {
         Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp))
     }
 }

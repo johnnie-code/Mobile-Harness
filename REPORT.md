@@ -1,5 +1,7 @@
 # Kage workbench redesign
 
+> Release integration: the owner subsequently authorized merging PR #18 into dev and publishing **1.0.31 / code 32**, upgrading the installed 1.0.30 / code 31. The original review evidence below describes the version-30 redesign candidate. The release integration preserves all of it, plus dev’s updater and explicit dev-publication workflow. Final release evidence will be recorded separately. No main changes or signing changes are authorized.
+
 ## Scope and base
 
 This redesign targets **dev**, the installed Kage line, `com.jarves.mh`, **1.0.29 / versionCode 30**. Work began from native-update PR head `dcf6e50873b81abac23f2281b4d4b1f4487331a8`. The final redesign was rebased onto updated dev **`0cfd9bd2d698b441b7f0d3561e3c28d57df56b0c`**, which includes the native updater/workflow integration and the owner's Settings wrapping and Terminal follow/pause changes. PR #18 targets dev only.

@@ -61,7 +61,7 @@ internal fun AgentApiKeysContent() {
     androidx.compose.runtime.LaunchedEffect(Unit) { reload() }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Agent API keys", style = MaterialTheme.typography.titleMedium)
+        WorkbenchHeading("Access & security", "Agent API keys", "Create, rotate and revoke access from one place.")
         Text(
             "Let an outside agent drive this app over MCP: projects, files, builds, skills, plugins, Cloud PC. " +
                 "The listener is loopback only, so another machine reaches it with adb forward tcp:8765 tcp:8765.",

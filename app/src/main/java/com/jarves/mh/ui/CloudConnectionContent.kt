@@ -1,5 +1,8 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.jarves.mh.connections.*
@@ -15,6 +18,8 @@ import com.jarves.mh.capabilities.capability
     var payload by remember(c.id) {mutableStateOf(if(c.kind=="render") "{\"clearCache\":\"do_not_clear\"}" else "{}")}
     var path by remember(c.id) {mutableStateOf("/projects")}
     var method by remember(c.id) {mutableStateOf("GET")}
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Connected services", "Deployments & logs", "Inspect projects, deploy code and query your cloud provider.")
     OutlinedTextField(resource,{resource=it},label={Text("Project / service ID")})
     TextButton(enabled=!busy && c.enabled,onClick={run {capability(context,"cloud.list",JSONObject().put("connectionId",c.id)).toString()}}) {Text("List projects / services")}
     TextButton(enabled=!busy && c.enabled && resource.isNotBlank(),onClick={run {http.request(c,CloudIntegration.deployments(c.kind,resource)).toString()}}) {Text(if(c.kind=="supabase") "List deployed functions" else "List deployments")}
@@ -33,4 +38,5 @@ import com.jarves.mh.capabilities.capability
         require(path.startsWith("/") && !path.startsWith("//") && method in setOf("GET","POST"))
         http.request(c,path,method,if(method=="POST") JSONObject(payload) else null).toString()
     }}) {Text("Send API request")}
+    }
 }

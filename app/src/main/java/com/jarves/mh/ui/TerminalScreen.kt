@@ -41,6 +41,10 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,6 +133,8 @@ fun TerminalScreen(
     var altActive by rememberSaveable { mutableStateOf(false) }
     var ctrlActive by rememberSaveable { mutableStateOf(false) }
     val terminalScrollState = rememberScrollState()
+    var outputQuery by rememberSaveable { mutableStateOf("") }
+    var showOutputSearch by rememberSaveable { mutableStateOf(false) }
     var followOutput by rememberSaveable { mutableStateOf(true) }
     val outputScrollConnection = remember {
         object : NestedScrollConnection {
@@ -205,10 +211,10 @@ fun TerminalScreen(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .background(PocketOrange.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Default.Terminal, contentDescription = null, tint = PocketOrange, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
@@ -264,7 +270,7 @@ fun TerminalScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
@@ -315,7 +321,7 @@ fun TerminalScreen(
                                 Text(
                                     cmd,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                 )
                             },
                         )
@@ -330,21 +336,26 @@ fun TerminalScreen(
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
             // Neutral console background in light mode; the theme surface is tinted orange.
-            val terminalBg = if (isDark) Color(0xFF090D14) else Color(0xFFF6F8FA)
-            val promptGreen = if (isDark) PocketGreen else Color(0xFF0D7A3E)
+            val terminalBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+            val promptGreen = if (isDark) MaterialTheme.colorScheme.tertiary else Color(0xFF0D7A3E)
             val commandTextColor = if (isDark) Color(0xFFF0F6FC) else MaterialTheme.colorScheme.onSurface
             val outputTextColor = if (isDark) Color(0xFFC9D1D9) else MaterialTheme.colorScheme.onSurface
-            val emptyStateColor = if (isDark) Color(0xFF6E7681) else MaterialTheme.colorScheme.onSurfaceVariant
+            val emptyStateColor = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant
 
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp), verticalAlignment=Alignment.CenterVertically) {
+                Text(if(isRunning) "Live session" else "Session history", style=MaterialTheme.typography.labelLarge, modifier=Modifier.weight(1f))
+                TextButton(onClick={showOutputSearch=!showOutputSearch;if(!showOutputSearch)outputQuery=""}) {Icon(Icons.Default.Search,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text(if(showOutputSearch) "Close search" else "Find output")}
+            }
+            if(showOutputSearch) OutlinedTextField(outputQuery,{outputQuery=it},singleLine=true,label={Text("Filter commands and output")},modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp),trailingIcon={IconButton(onClick={outputQuery=""}) {Icon(Icons.Default.Close,"Clear output filter")}})
             // Console output area
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .border(1.dp, if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    .border(1.dp, if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
                 color = terminalBg,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(20.dp),
             ) {
                 Column(
                     modifier = Modifier
@@ -365,7 +376,9 @@ fun TerminalScreen(
                                 )
                             }
 
-                            lines.forEach { item ->
+                            val visibleLines = lines.filter { terminalOutputMatches(it.command, it.output, outputQuery) }
+                            if(outputQuery.isNotBlank()) Text("${visibleLines.size} matching commands",color=outputTextColor,style=MaterialTheme.typography.labelMedium)
+                            visibleLines.forEach { item ->
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     TerminalCommandPrompt(promptPath = terminalPromptPath, command = item.command, isDark = isDark)
                                     if (item.output.isNotEmpty()) {
@@ -385,7 +398,7 @@ fun TerminalScreen(
                                 TerminalCommandPrompt(promptPath = terminalPromptPath, command = currentCommand, isDark = isDark)
                             }
 
-                            if (liveOutput.isNotBlank()) {
+                            if (liveOutput.isNotBlank() && terminalOutputMatches(currentCommand.orEmpty(), liveOutput, outputQuery)) {
                                 Text(
                                     sanitizeTerminalOutput(liveOutput),
                                     fontFamily = FontFamily.Monospace,
@@ -451,7 +464,8 @@ fun TerminalScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(inputFocusRequester),
+                                .focusRequester(inputFocusRequester)
+                                .heightIn(min=48.dp).semantics {contentDescription="Terminal command input"},
                             singleLine = false,
                             visualTransformation = prefixVisualTransformation,
                             cursorBrush = SolidColor(promptGreen),
@@ -538,12 +552,12 @@ private fun TerminalKeyButton(
         modifier = Modifier.semantics { contentDescription = description }
             .then(if (fixedWidth) Modifier.width(78.dp) else Modifier),
         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-            containerColor = if (active) PocketOrange.copy(alpha = 0.18f) else Color.Transparent,
-            contentColor = if (active) PocketOrange else MaterialTheme.colorScheme.onSurface,
+            containerColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
+            contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (active) PocketOrange else MaterialTheme.colorScheme.outlineVariant,
+            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
         Text(
@@ -564,7 +578,7 @@ private fun TerminalIconKeyButton(icon: androidx.compose.ui.graphics.vector.Imag
 
 @Composable
 private fun TerminalCommandPrompt(promptPath: String, command: String, isDark: Boolean = true) {
-    val promptGreen = if (isDark) PocketGreen else Color(0xFF0D7A3E)
+    val promptGreen = if (isDark) MaterialTheme.colorScheme.tertiary else Color(0xFF0D7A3E)
     val commandColor = if (isDark) Color(0xFFF0F6FC) else MaterialTheme.colorScheme.onSurface
     val promptText = remember(promptPath, command, isDark) {
         buildAnnotatedString {
@@ -605,3 +619,7 @@ private fun TerminalStopChip(onClick: () -> Unit) {
         }
     }
 }
+
+/** Match sanitized output so ANSI styling never prevents finding visible text. */
+internal fun terminalOutputMatches(command: String, output: String, query: String): Boolean =
+    query.isBlank() || command.contains(query.trim(), ignoreCase=true) || sanitizeTerminalOutput(output).contains(query.trim(), ignoreCase=true)

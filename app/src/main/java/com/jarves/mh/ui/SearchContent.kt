@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.*
+
 import android.app.Application
 import androidx.compose.material3.*
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +25,8 @@ import kotlinx.coroutines.*
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
-    Text("Universal local search",style=MaterialTheme.typography.titleMedium)
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Search", "Find the thread.", "Search the work saved on this phone, then open the details.")
     Text("Search persisted native chats, projects, tasks, commands, activity, artifacts, messages, skills, memories, scheduled jobs and orchestration. Remote PocketForge native sessions are not downloaded/indexed.")
     OutlinedTextField(query,{query=it},label={Text("Search words")})
     OutlinedTextField(type,{type=it},label={Text("Type filter; blank = all")})
@@ -48,4 +51,5 @@ import kotlinx.coroutines.*
             selected=null
         }) {Text("Open project / chat")}
     }) }
+    }
 }

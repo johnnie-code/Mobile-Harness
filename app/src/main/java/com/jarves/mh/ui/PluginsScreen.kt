@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
     BackHandler(enabled=!busy) {goBack()}
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         TextButton(onClick={goBack()},enabled=!busy) {Text(if(selected.isBlank()&&!adding) "Back to Settings" else "Back to Plugins")}
-        Text(if(adding) "Add MCP server" else plugin?.name ?: if(selected=="app-tools") "App tools" else "Plugins",style=MaterialTheme.typography.headlineMedium)
+        WorkbenchHeading("Agent workspace", if(adding) "Add MCP server" else plugin?.name ?: if(selected=="app-tools") "App tools" else "Plugins", "Connect tools with clear, per-agent permissions.")
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
         when {

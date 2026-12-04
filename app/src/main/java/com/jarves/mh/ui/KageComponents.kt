@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -26,16 +28,18 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.jarves.mh.ui.theme.AppThemeMode
 import com.jarves.mh.ui.theme.PocketTheme
 
 object KageSpace { val xxs=4.dp;val xs=8.dp;val sm=12.dp;val md=16.dp;val lg=24.dp;val xl=32.dp }
-object KageRadius { val small=12.dp;val card=16.dp;val sheet=24.dp;val brand=14.dp;val badge=6.dp }
+object KageRadius { val small=12.dp;val card=20.dp;val sheet=24.dp;val brand=14.dp;val badge=6.dp }
 object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.dp;val row=72.dp;val dot=5.dp;val badgeInset=3.dp }
 @Composable fun KageTheme(mode:AppThemeMode=AppThemeMode.SYSTEM,content:@Composable () ->Unit)=PocketTheme(mode,content)
 @Composable fun KageCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.() ->Unit) {
-    Surface(modifier,shape=RoundedCornerShape(KageRadius.card),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(KageSpace.md),verticalArrangement=Arrangement.spacedBy(KageSpace.xs),content=content)
+    Surface(modifier,shape=RoundedCornerShape(KageRadius.card),color=MaterialTheme.colorScheme.surfaceContainerLow,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(KageSpace.sm),content=content)
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,10 +51,10 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
         Box(Modifier.size(6.dp).background(color,CircleShape));Text(text,style=MaterialTheme.typography.labelSmall,color=color)
     } }
 }
-@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,maxTitleLines:Int=1,leading:(@Composable () -> Unit)?=null,enabled:Boolean=true,maxSubtitleLines:Int=1,trailing:@Composable () ->Unit={}) {
+@Composable fun KageListItem(title:String,subtitle:String="",icon:ImageVector=Icons.Default.ChatBubbleOutline,selected:Boolean=false,onClick:()->Unit,maxTitleLines:Int=3,leading:(@Composable () -> Unit)?=null,enabled:Boolean=true,maxSubtitleLines:Int=3,trailing:@Composable () ->Unit={}) {
     Surface(onClick=onClick,enabled=enabled,color=if(selected)MaterialTheme.colorScheme.primary.copy(alpha=.10f) else Color.Transparent,shape=RoundedCornerShape(12.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(leading!=null)leading() else Icon(icon,null,Modifier.size(20.dp),tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(leading!=null)leading() else Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.09f)) {Icon(icon,null,Modifier.padding(10.dp).size(20.dp),tint=MaterialTheme.colorScheme.primary)}
             Column(Modifier.weight(1f)) {Text(title,maxLines=maxTitleLines,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                 if(subtitle.isNotBlank())Text(subtitle,maxLines=maxSubtitleLines,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             };trailing()
@@ -59,7 +63,7 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun KageSheet(onDismiss:()->Unit,content:@Composable ColumnScope.() ->Unit) { ModalBottomSheet(onDismissRequest=onDismiss,shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp)) {Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal=KageSpace.md).navigationBarsPadding().padding(bottom=KageSpace.md),content=content)} }
-@Composable fun KageEmptyState(title:String,body:String,icon:ImageVector=Icons.Default.ChatBubbleOutline) {Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {Icon(icon,null,Modifier.size(40.dp),tint=MaterialTheme.colorScheme.primary);Text(title,style=MaterialTheme.typography.titleLarge);Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)} }
+@Composable fun KageEmptyState(title:String,body:String,icon:ImageVector=Icons.Default.ChatBubbleOutline) {Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {Icon(icon,null,Modifier.size(40.dp),tint=MaterialTheme.colorScheme.primary);Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.semantics {heading()});Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)} }
 @Composable fun KageSkeleton(modifier:Modifier=Modifier) {Box(modifier.height(20.dp).background(MaterialTheme.colorScheme.surfaceVariant,RoundedCornerShape(8.dp)))}
 @Composable fun KageSnackbar(host:SnackbarHostState) {SnackbarHost(host)}
 @Composable fun KageAgentMark(id:String,size:Int=36) {val(mark,color)=agentMark(id);Surface(shape=RoundedCornerShape(12.dp),color=color.copy(alpha=.13f)) {Box(Modifier.size(size.dp),contentAlignment=Alignment.Center) {Text(mark,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge)}}}
@@ -73,11 +77,10 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
     }
 }
 @Composable fun KageChatGreeting(name:String,id:String,onSuggestion:(String)->Unit) {
-    Column(Modifier.fillMaxWidth().padding(top=40.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        KageAgentMark(id,56);Text("Build something with $name",style=MaterialTheme.typography.headlineMedium)
-        Text("Your ideas. Your workspace. On your phone.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().padding(top=24.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        WorkbenchHeading("Your coding partner", "Build something with $name", "Explore an idea with $name, or choose a starting point below.")
         listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").forEach { suggestion ->
-            Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f))) {KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)})}
+            KageCard { KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)}) }
         }
     }
 }

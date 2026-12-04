@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
     var inspect by remember {mutableStateOf<String?>(null)}
     val clipboard=LocalClipboardManager.current
     Column(verticalArrangement=Arrangement.spacedBy(KageSpace.sm)) {
-    Text("Parallel tasks",style=MaterialTheme.typography.titleLarge)
+    WorkbenchHeading("Agent workspace", "Separate tasks. One goal.", "Independent agents work in separate Git worktrees. Review each report before merging.")
     Text("Independent MiMo Code agents work in separate Git worktrees. You review and merge each report. The source project is never merged automatically.",style=MaterialTheme.typography.bodyMedium)
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
     if(run.error.isNotBlank())SettingsSection("Run needs attention","Your worktrees are retained.") {

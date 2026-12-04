@@ -1,5 +1,7 @@
 package com.jarves.mh.cloudpc
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.verticalScroll
 import com.jarves.mh.ui.*
 import androidx.compose.foundation.horizontalScroll
@@ -49,7 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(KageSpace.xs)) {
         entries.forEach {e -> FilterChip(e.id==selected,{if(!busy) selected=e.id},label={Text(e.name)},enabled=!busy)}
     }
-    Text("${entry.name} · Cloud PC terminal agent",style=MaterialTheme.typography.titleMedium)
+    WorkbenchHeading("Cloud PC agent", entry.name, "Install, connect and run this agent in its persistent machine terminal.")
     Text("${entry.state} · ${entry.data.getString("login").replace('_',' ')}")
     Text(entry.reason)
     if(operation.message.isNotBlank() && !operation.busy) Text(operation.message,style=MaterialTheme.typography.bodyMedium,

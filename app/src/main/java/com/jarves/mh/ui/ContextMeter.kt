@@ -1,5 +1,7 @@
 package com.jarves.mh.ui
 
+import com.jarves.mh.ui.WorkbenchCard as Card
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +78,7 @@ internal fun ContextMeterRule(usage: ContextUsage, onClick: () -> Unit) {
                 Text(
                     text = usage.percentLabel,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = accent,
                 )

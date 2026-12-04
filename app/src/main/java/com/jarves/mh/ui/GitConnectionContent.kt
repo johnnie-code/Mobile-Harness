@@ -1,5 +1,8 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+
 import android.app.Application
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +20,8 @@ import com.jarves.mh.capabilities.capability
     var source by remember(c.id) {mutableStateOf("")}
     var target by remember(c.id) {mutableStateOf("dev")}
     var commit by remember(c.id) {mutableStateOf("")}
+    KageCard(Modifier.fillMaxWidth()) {
+    WorkbenchHeading("Source control", "Repositories & reviews", "Browse branches, prepare pull requests and work with staged changes.")
     OutlinedTextField(repo,{repo=it},label={Text("Repository: owner/name (GitLab path or numeric ID)")})
     TextButton(enabled=!busy && c.enabled,onClick={run {capability(context,"git.repos",JSONObject().put("connectionId",c.id)).toString()}}) {Text("List repositories (first page)")}
     TextButton(enabled=!busy && c.enabled && repo.isNotBlank(),onClick={run {capability(context,"git.branches",JSONObject().put("connectionId",c.id).put("repo",repo)).toString()}}) {Text("List branches")}
@@ -35,4 +40,5 @@ import com.jarves.mh.capabilities.capability
         val project=model.state.value.activeProject ?: error("Open a project first")
         capability(context,"git.push",JSONObject().put("projectId",project.id)).toString()
     }}) {Text("Push current project branch")}
+    }
 }

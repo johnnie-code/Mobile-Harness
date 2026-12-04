@@ -17,13 +17,26 @@ class CrashActivity : Activity() {
         super.onCreate(savedInstanceState)
         val report = CrashReport(filesDir)
         val text = runCatching { report.read() }.getOrDefault("Crash report unavailable")
+        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val background = android.graphics.Color.parseColor(if(dark) "#10121B" else "#F6F5FC")
+        val foreground = android.graphics.Color.parseColor(if(dark) "#E5E6F2" else "#1B1C2B")
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(20), dp(32), dp(20), dp(20))
+            setBackgroundColor(background)
         }
-        content.addView(TextView(this).apply { this.text = "kage stopped unexpectedly. Copy or share the report below. Your workspace data is kept." })
+        content.addView(TextView(this).apply {
+            this.text = "Let’s get you back to work."
+            textSize = 28f; setTextColor(foreground); setTypeface(typeface,android.graphics.Typeface.BOLD)
+            setPadding(0,0,0,dp(16)); isAccessibilityHeading = true
+        })
+        content.addView(TextView(this).apply {
+            this.text = "kage stopped unexpectedly. Your workspace data is kept. Copy or share the report to help investigate."
+            textSize = 16f; setTextColor(foreground); setPadding(0,0,0,dp(16))
+        })
         fun button(label: String, action: () -> Unit) {
-            content.addView(Button(this).apply { this.text = label; setOnClickListener { action() } })
+            content.addView(Button(this).apply { this.text = label; minHeight=dp(48); isAllCaps=false; setOnClickListener { action() } })
         }
         button("Copy report") {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Crash report", text))
@@ -38,7 +51,7 @@ class CrashActivity : Activity() {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
         }
-        content.addView(ScrollView(this).apply { addView(TextView(this@CrashActivity).apply { this.text = text; setTextIsSelectable(true) }) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(ScrollView(this).apply { addView(TextView(this@CrashActivity).apply { this.text = text; textSize=13f; setTextColor(foreground); typeface=android.graphics.Typeface.MONOSPACE; setPadding(0,dp(16),0,0); setTextIsSelectable(true) }) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(content)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -29,22 +30,21 @@ data class PillDestination(val label: String, val icon: ImageVector)
 @Composable
 fun FloatingPillNavigation(items: List<PillDestination>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f)), tonalElevation = 2.dp, shadowElevation = 4.dp, modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
-            BoxWithConstraints(Modifier.height(64.dp).padding(6.dp)) {
-                val cell = maxWidth / items.size
-                val offset by animateDpAsState(cell * selectedIndex, tween(200), label = "Navigation highlight")
-                Box(Modifier.offset(x = offset).width(cell).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer))
-                Row(Modifier.fillMaxSize().selectableGroup()) {
-                    items.forEachIndexed { index, item ->
-                        val selected = index == selectedIndex
-                        val color by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, tween(180), label = "Navigation tint")
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(selected, role = Role.Tab, onClick = {
-                            if (!selected) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(index) }
-                        }), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(item.icon, item.label, Modifier.size(22.dp), tint = color)
-                            Text(item.label, style = MaterialTheme.typography.labelSmall.copy(fontSize=9.sp), color = color, maxLines = 1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    val motion = motionEnabled()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+        Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow,
+            border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant),modifier=Modifier.widthIn(max=640.dp)) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).selectableGroup().padding(6.dp)) {
+                items.forEachIndexed { index,item ->
+                    val selected=index==selectedIndex
+                    val color by animateColorAsState(if(selected)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,tween(if(motion)180 else 0),label="Navigation tint")
+                    Surface(color=if(selected)MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,shape=MaterialTheme.shapes.medium) {
+                        Column(Modifier.widthIn(min=80.dp,max=128.dp).width(if(density.fontScale>1.3f)112.dp else 80.dp).heightIn(min=72.dp)
+                            .selectable(selected,role=Role.Tab,onClick={if(!selected){haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove);onSelect(index)}})
+                            .padding(horizontal=8.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Icon(item.icon,null,Modifier.size(22.dp),tint=color)
+                            Text(item.label,style=MaterialTheme.typography.labelMedium,color=color,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }

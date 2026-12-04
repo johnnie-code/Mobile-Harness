@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -73,7 +74,7 @@ import java.time.LocalTime
                     val selected=destination==route
                     Box(Modifier.weight(1f).heightIn(min=48.dp).clip(CircleShape).background(if(selected)MaterialTheme.colorScheme.onSurface.copy(alpha=.11f)else Color.Transparent)
                         .selectable(selected=selected,role=Role.Tab,onClick={navigate(route)}).semantics {contentDescription=label},contentAlignment=Alignment.Center) {
-                        if(route=="Settings") Surface(shape=CircleShape,color=Color(0xFF3B7BFA),modifier=Modifier.size(26.dp)) {Box(contentAlignment=Alignment.Center){Text(initial,color=Color.White,fontSize=14.sp)}}
+                        if(route=="Settings") Surface(shape=CircleShape,color=Color(0xFF3B7BFA),modifier=Modifier.size(maxOf(26f,18f*LocalDensity.current.fontScale).dp)) {Box(contentAlignment=Alignment.Center){Text(initial,color=Color.White,fontSize=14.sp)}}
                         else Box {
                             Icon(if(selected&&route=="Overview")Icons.Filled.Home else if(selected&&route=="Inbox")Icons.Filled.Inbox else icon,null,Modifier.size(23.dp))
                             if(route=="Inbox"&&unread) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Color(0xFF3B7BFA),CircleShape))
@@ -114,7 +115,7 @@ internal fun phoneGreeting(hour:Int,name:String):String {
                 Row(Modifier.weight(if(active)1.5f else 1f).heightIn(min=40.dp).clip(CircleShape).background(if(active)MaterialTheme.colorScheme.onSurface.copy(alpha=.11f)else Color.Transparent)
                     .selectable(active,role=Role.Tab,onClick={select(filter)}).semantics {contentDescription=filter.label},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                     PhoneStatusIcon(filter)
-                    if(active)Text(filter.label,Modifier.padding(start=5.dp),fontSize=12.sp)
+                    if(active&&LocalDensity.current.fontScale<=1.3f)Text(filter.label,Modifier.padding(start=5.dp),fontSize=12.sp,maxLines=1)
                 }
             }
         }

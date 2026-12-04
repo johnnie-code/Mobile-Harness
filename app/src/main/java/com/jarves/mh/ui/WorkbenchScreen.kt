@@ -161,7 +161,8 @@ internal fun WorkbenchScreen(state: AppUiState, open: (Project) -> Unit, navigat
     editing?.let { prompt ->
         var title by rememberSaveable(prompt.id) { mutableStateOf(prompt.title) }
         var body by rememberSaveable(prompt.id) { mutableStateOf(prompt.body) }
-        KageSheet(onDismiss = { if (!busy) editing = null }) {
+        var discard by rememberSaveable(prompt.id) { mutableStateOf(false) }
+        KageSheet(onDismiss = { if (!busy) { if(title!=prompt.title || body!=prompt.body) discard=true else editing=null } }) {
             Text("Save a prompt", style = MaterialTheme.typography.titleLarge)
             Text("Stored privately on this phone. Keep passwords and API keys out of prompts.", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(title, { title = it }, label = { Text("Title · up to 100 characters") }, isError = title.length > 100, modifier = Modifier.fillMaxWidth())
@@ -172,8 +173,9 @@ internal fun WorkbenchScreen(state: AppUiState, open: (Project) -> Unit, navigat
                 save(data.copy(prompts = data.prompts.filterNot { it.id == prompt.id } + next)) { editing = null }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Saving…" else "Save prompt") }
         }
+        if(discard) AlertDialog(onDismissRequest={discard=false},title={Text("Discard this draft?")},text={Text("Your saved prompt stays unchanged. The edits in this sheet will be discarded.")},confirmButton={TextButton(onClick={discard=false;editing=null}) {Text("Discard")}},dismissButton={TextButton(onClick={discard=false}) {Text("Keep editing")}})
     }
-    remove?.let { prompt -> AlertDialog(onDismissRequest = { if (!busy) remove = null }, title = { Text("Delete ${prompt.title}?") }, text = { Text("This removes the saved prompt from your library. Existing conversations are kept.") },
+    remove?.let { prompt -> AlertDialog(onDismissRequest = { if (!busy) remove = null }, title = { Text("Delete ${prompt.title}?") }, text = { Column { Text("This removes the saved prompt from your library. Existing conversations are kept."); if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error) } },
         confirmButton = { TextButton(enabled = !busy, onClick = { save(data.copy(prompts = data.prompts.filterNot { it.id == prompt.id })) { remove = null } }) { Text("Delete") } }, dismissButton = { TextButton(enabled = !busy, onClick = { remove = null }) { Text("Keep") } }) }
 }
 

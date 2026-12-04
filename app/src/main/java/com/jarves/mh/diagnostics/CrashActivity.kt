@@ -29,7 +29,7 @@ class CrashActivity : Activity() {
         content.addView(TextView(this).apply {
             this.text = "Let’s get you back to work."
             textSize = 28f; setTextColor(foreground); setTypeface(typeface,android.graphics.Typeface.BOLD)
-            setPadding(0,0,0,dp(16)); accessibilityHeading = true
+            setPadding(0,0,0,dp(16)); isAccessibilityHeading = true
         })
         content.addView(TextView(this).apply {
             this.text = "kage stopped unexpectedly. Your workspace data is kept. Copy or share the report to help investigate."

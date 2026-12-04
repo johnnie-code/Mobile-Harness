@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        com.jarves.mh.update.UpdateCoordinator.schedule(applicationContext)
         handleParallelNavigation(intent)
         enableEdgeToEdge()
         setContent {

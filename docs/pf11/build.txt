@@ -1,0 +1,150 @@
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preOnlineDebugBuild UP-TO-DATE
+> Task :app:generateOnlineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOnlineDebugAarMetadata UP-TO-DATE
+> Task :app:processOnlineDebugNavigationResources
+> Task :app:compileOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOnlineDebugResValues UP-TO-DATE
+> Task :app:mapOnlineDebugSourceSetPaths
+> Task :app:generateOnlineDebugResources
+> Task :app:mergeOnlineDebugResources
+> Task :app:packageOnlineDebugResources
+> Task :app:parseOnlineDebugLocalResources
+> Task :app:createOnlineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOnlineDebug UP-TO-DATE
+> Task :app:processOnlineDebugMainManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOnlineDebugResources
+> Task :app:compileOnlineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:287:31 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:294:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3674:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5127:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5706:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5716:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6220:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOnlineDebug UP-TO-DATE
+> Task :app:compileOnlineDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleOnlineDebugClassesToRuntimeJar
+> Task :app:bundleOnlineDebugClassesToCompileJar
+
+> Task :app:compileOnlineDebugUnitTestKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/test/java/com/jarves/mh/backup/BackupManagerTest.kt:39:83 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:12:20 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'String?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:15:42 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:17:24 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+
+> Task :app:preOnlineDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileOnlineDebugUnitTest UP-TO-DATE
+> Task :app:compileOnlineDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processOnlineDebugJavaRes UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testOnlineDebugUnitTest
+> Task :app:preOfflineDebugBuild UP-TO-DATE
+> Task :app:mergeOfflineDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateOfflineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOfflineDebugAarMetadata UP-TO-DATE
+> Task :app:processOfflineDebugNavigationResources
+> Task :app:compileOfflineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOfflineDebugResValues UP-TO-DATE
+> Task :app:mapOfflineDebugSourceSetPaths
+> Task :app:generateOfflineDebugResources
+> Task :app:mergeOfflineDebugResources
+> Task :app:packageOfflineDebugResources
+> Task :app:parseOfflineDebugLocalResources
+> Task :app:createOfflineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOfflineDebug UP-TO-DATE
+> Task :app:processOfflineDebugMainManifest UP-TO-DATE
+> Task :app:processOfflineDebugManifest UP-TO-DATE
+> Task :app:processOfflineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOfflineDebugResources
+> Task :app:compileOfflineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:287:31 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:294:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3674:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5127:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5706:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5716:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6220:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-dd6f7e1100/workspace/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOfflineDebug UP-TO-DATE
+> Task :app:compileOfflineDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeOfflineDebugShaders UP-TO-DATE
+> Task :app:compileOfflineDebugShaders NO-SOURCE
+> Task :app:generateOfflineDebugAssets UP-TO-DATE
+> Task :app:prepareBundledAgentAssets UP-TO-DATE
+> Task :app:prepareOfflineRuntimeAssets NO-SOURCE
+> Task :app:mergeOfflineDebugAssets UP-TO-DATE
+> Task :app:compressOfflineDebugAssets UP-TO-DATE
+> Task :app:checkOfflineDebugDuplicateClasses UP-TO-DATE
+> Task :app:desugarOfflineDebugFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexOfflineDebug UP-TO-DATE
+> Task :app:mergeLibDexOfflineDebug UP-TO-DATE
+> Task :app:dexBuilderOfflineDebug
+> Task :app:mergeOfflineDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processOfflineDebugJavaRes UP-TO-DATE
+> Task :app:mergeOfflineDebugJavaResource UP-TO-DATE
+> Task :app:mergeProjectDexOfflineDebug
+> Task :app:configureCMakeDebug[arm64-v8a]
+> Task :app:buildCMakeDebug[arm64-v8a]
+> Task :app:mergeOfflineDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeOfflineDebugNativeLibs UP-TO-DATE
+> Task :app:stripOfflineDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningOfflineDebug UP-TO-DATE
+> Task :app:writeOfflineDebugAppMetadata UP-TO-DATE
+> Task :app:writeOfflineDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageOfflineDebug
+> Task :app:createOfflineDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleOfflineDebug
+> Task :app:mergeOnlineDebugNativeDebugMetadata NO-SOURCE
+> Task :app:mergeOnlineDebugShaders UP-TO-DATE
+> Task :app:compileOnlineDebugShaders NO-SOURCE
+> Task :app:generateOnlineDebugAssets UP-TO-DATE
+> Task :app:mergeOnlineDebugAssets UP-TO-DATE
+> Task :app:compressOnlineDebugAssets UP-TO-DATE
+> Task :app:checkOnlineDebugDuplicateClasses UP-TO-DATE
+> Task :app:desugarOnlineDebugFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexOnlineDebug UP-TO-DATE
+> Task :app:mergeLibDexOnlineDebug UP-TO-DATE
+> Task :app:dexBuilderOnlineDebug
+> Task :app:mergeOnlineDebugGlobalSynthetics UP-TO-DATE
+> Task :app:mergeOnlineDebugJavaResource UP-TO-DATE
+> Task :app:mergeProjectDexOnlineDebug
+> Task :app:mergeOnlineDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeOnlineDebugNativeLibs UP-TO-DATE
+> Task :app:stripOnlineDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningOnlineDebug UP-TO-DATE
+> Task :app:writeOnlineDebugAppMetadata UP-TO-DATE
+> Task :app:writeOnlineDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageOnlineDebug
+> Task :app:createOnlineDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleOnlineDebug
+> Task :app:assembleDebug
+
+BUILD SUCCESSFUL in 6m 22s
+87 actionable tasks: 28 executed, 59 up-to-date

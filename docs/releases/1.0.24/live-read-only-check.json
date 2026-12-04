@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-01T13:53:59.839062+00:00",
+  "url": "https://pocketforge-x51d.onrender.com/cloudpc/status",
+  "method": "GET",
+  "status": 401,
+  "body": "{\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"A configured server auth token and valid bearer token are required.\"}}",
+  "scope": "Build host without user credentials; no Android client request and no Start/deploy performed."
+}

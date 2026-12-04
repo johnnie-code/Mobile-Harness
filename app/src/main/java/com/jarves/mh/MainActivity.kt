@@ -23,7 +23,7 @@ import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.ui.LocaleHelper
 import com.jarves.mh.ui.MainViewModel
 import com.jarves.mh.ui.PocketDevApp
-import com.jarves.mh.ui.theme.PocketTheme
+import com.jarves.mh.ui.KageTheme
 
 class MainActivity : ComponentActivity() {
     private var appliedLanguageCode: String? = null
@@ -31,6 +31,10 @@ class MainActivity : ComponentActivity() {
     // Apply the in-app language to the Activity itself, not only to the Compose tree:
     // dialogs, dropdown menus and popups get their own window whose context is the Activity.
     override fun attachBaseContext(newBase: Context) {
+        if (com.jarves.mh.diagnostics.CrashReport(newBase.filesDir).hasPending()) {
+            super.attachBaseContext(newBase)
+            return
+        }
         appliedLanguageCode = AppStrings.languageCode(newBase)
         super.attachBaseContext(AppStrings.context(newBase))
     }
@@ -38,6 +42,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (com.jarves.mh.diagnostics.CrashReport(filesDir).hasPending()) {
+            startActivity(android.content.Intent(this, com.jarves.mh.diagnostics.CrashActivity::class.java))
+            finish()
+            return
+        }
+        com.jarves.mh.update.UpdateCoordinator.schedule(applicationContext)
+        handleParallelNavigation(intent)
         enableEdgeToEdge()
         setContent {
             val vm = mainViewModel
@@ -58,10 +69,23 @@ class MainActivity : ComponentActivity() {
                 LocalLayoutDirection provides layoutDirection,
                 LocalActivityResultRegistryOwner provides this,
             ) {
-                PocketTheme(themeMode = state.themeMode) {
+                KageTheme(mode = state.themeMode) {
                     PocketDevApp(vm)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleParallelNavigation(intent)
+    }
+
+    private fun handleParallelNavigation(intent: android.content.Intent?) {
+        if(intent?.getBooleanExtra(com.jarves.mh.runtime.ParallelBoardNavigation.EXTRA,false)==true) {
+            intent.removeExtra(com.jarves.mh.runtime.ParallelBoardNavigation.EXTRA)
+            com.jarves.mh.runtime.ParallelBoardNavigation.request()
         }
     }
 

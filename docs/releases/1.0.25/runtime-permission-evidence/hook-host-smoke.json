@@ -1,0 +1,52 @@
+{
+  "scope": "Host Node hook/mailbox only; no native Claude, model or Android execution",
+  "tests": 9,
+  "failures": 0,
+  "results": [
+    {
+      "case": "explicit allow",
+      "decision": "allow",
+      "passed": true
+    },
+    {
+      "case": "explicit deny",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "unknown response denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "symlink response denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "oversized response denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "invalid input denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "missing run identity denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "non-object tool input denied",
+      "decision": "deny",
+      "passed": true
+    },
+    {
+      "case": "oversized input denied",
+      "decision": "deny",
+      "passed": true
+    }
+  ]
+}

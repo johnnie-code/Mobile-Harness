@@ -25,6 +25,8 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 data class InstalledRuntime(
@@ -58,6 +60,20 @@ private data class RuntimeBundle(
     val sha256: String,
     val compressedBytes: Long,
 )
+
+internal fun isBelowAntigravityMinimum(version: String): Boolean =
+    isVersionNewer(RuntimeInstaller.AGY_MINIMUM_VERSION, version)
+
+private fun isVersionNewer(candidate: String, current: String): Boolean {
+    fun parts(value: String) = Regex("\\d+").findAll(value).map { it.value.toIntOrNull() ?: 0 }.toList()
+    val left = parts(candidate)
+    val right = parts(current)
+    repeat(maxOf(left.size, right.size)) { index ->
+        val comparison = (left.getOrElse(index) { 0 }).compareTo(right.getOrElse(index) { 0 })
+        if (comparison != 0) return comparison > 0
+    }
+    return candidate != current && !candidate.contains("alpha", true) && !candidate.contains("rc", true)
+}
 
 class RuntimeInstaller(private val context: Context) {
     private val runtimeDir = File(context.filesDir, "runtime")
@@ -124,7 +140,7 @@ class RuntimeInstaller(private val context: Context) {
         )
     }
 
-    /** Removes only scaffolding written automatically by earlier PocketDev alpha builds. */
+    /** Removes only scaffolding written automatically by earlier kage alpha builds. */
     fun cleanupLegacyWorkspaceScaffolding() {
         val workspaces = File(context.filesDir, "workspaces")
         workspaces.listFiles { file -> file.isDirectory }.orEmpty().forEach { workspace ->
@@ -233,6 +249,7 @@ class RuntimeInstaller(private val context: Context) {
         }
 
         when (agent) {
+            com.jarves.mh.model.AgentKind.POCKETFORGE -> Unit
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> ensureClaudeInstalled(proot, 0.985f, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> ensureDshInstalled(proot, 0.985f, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> ensureAgyInstalled(proot, 0.985f, onProgress)
@@ -252,6 +269,7 @@ class RuntimeInstaller(private val context: Context) {
     ) {
         val runtime = installedRuntime()
         when (agent) {
+            com.jarves.mh.model.AgentKind.POCKETFORGE -> Unit
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> ensureClaudeInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> ensureDshInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> ensureAgyInstalled(runtime.proot, 0.05f, onProgress)
@@ -261,6 +279,7 @@ class RuntimeInstaller(private val context: Context) {
 
     fun isAgentInstalled(agent: com.jarves.mh.model.AgentKind): Boolean {
         return when (agent) {
+            com.jarves.mh.model.AgentKind.POCKETFORGE -> isInstalled()
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> {
                 migrateLegacyClaudeMarker()
                 isInstalled() && File(rootfs, CLAUDE_GUEST_PATH.removePrefix("/")).canExecute() &&
@@ -347,6 +366,7 @@ class RuntimeInstaller(private val context: Context) {
      * would subsequently offer an agent update.
      */
     fun installedAgentVersions(): Map<com.jarves.mh.model.AgentKind, String> = buildMap {
+        if (isInstalled()) put(com.jarves.mh.model.AgentKind.POCKETFORGE, "built-in client")
         migrateLegacyClaudeMarker()
         claudeMarker.readTextOrNull()
             ?.trim()
@@ -377,15 +397,17 @@ class RuntimeInstaller(private val context: Context) {
             }
             installed[com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS]?.let { current ->
                 // DSH needs Android-specific filesystem patches. Only advertise the
-                // release validated and bundled with this PocketDev build; npm's
+                // release validated and bundled with this kage build; npm's
                 // latest tag may point at a source layout we cannot safely patch.
                 DSH_VERSION.takeIf { isVersionNewer(it, current) }?.let { compatible ->
                     put(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS, AgentUpdateInfo(current, compatible))
                 }
             }
             installed[com.jarves.mh.model.AgentKind.ANTIGRAVITY]?.let { current ->
-                runCatching { fetchAgyManifest().getString("version") }.getOrNull()
-                    ?.takeIf { isVersionNewer(it, current) }?.let { latest ->
+                val latest = runCatching { fetchAgyManifest().getString("version") }.getOrNull()
+                    ?.takeIf { it.matches(AGY_VERSION_PATTERN) && !isBelowAntigravityMinimum(it) }
+                    ?: AGY_MINIMUM_VERSION
+                latest.takeIf { isVersionNewer(it, current) }?.let { latest ->
                         put(com.jarves.mh.model.AgentKind.ANTIGRAVITY, AgentUpdateInfo(current, latest))
                     }
             }
@@ -399,6 +421,7 @@ class RuntimeInstaller(private val context: Context) {
     ) {
         val runtime = installedRuntime()
         when (agent) {
+            com.jarves.mh.model.AgentKind.POCKETFORGE -> Unit
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> updateClaude(runtime, expectedVersion, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> updateDsh(runtime, expectedVersion, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> updateAgy(runtime, expectedVersion, onProgress)
@@ -433,40 +456,83 @@ class RuntimeInstaller(private val context: Context) {
         claudeMarker.writeText(latest)
     }
 
+    internal fun requiredAntigravityUpdate(): AgentUpdateInfo? {
+        if (!isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) return null
+        return agyVersion.takeIf(::isBelowAntigravityMinimum)
+            ?.let { AgentUpdateInfo(it, AGY_MINIMUM_VERSION) }
+    }
+
     private suspend fun updateAgy(
         runtime: InstalledRuntime,
         expectedVersion: String,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
-    ) {
-        val manifest = fetchAgyManifest()
-        val latest = manifest.getString("version")
-        check(latest == expectedVersion) { str(R.string.rt_install_newer_release, "Antigravity") }
-        val downloaded = File(downloads, "antigravity-$latest-linux-arm64.tar.gz")
-        val agyDownloadLabel = str(R.string.rt_install_downloading_version, "Antigravity CLI", latest)
-        downloadVerified(manifest.getString("url"), downloaded, manifest.getString("sha512"), algorithm = "SHA-512") { bytes, total ->
-            val ratio = if (total > 0L) bytes.toFloat() / total else 0f
-            onProgress(RuntimeInstallProgress(agyDownloadLabel, ratio * 0.9f, bytes, total.takeIf { it > 0L }, event = RuntimeInstallEvent.DOWNLOAD))
-        }
-        val destination = File(rootfs, AGY_GUEST_PATH.removePrefix("/"))
-        var found = false
-        TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(downloaded.inputStream()))).use { archive ->
-            var entry = archive.nextEntry
-            while (entry != null) {
-                if (entry.isFile && entry.name.removePrefix("./") == "antigravity") {
-                    val staged = File(destination.parentFile, ".agy-$latest.installing")
-                    FileOutputStream(staged).use { archive.copyTo(it) }
-                    Os.chmod(staged.absolutePath, 0b111101101)
-                    Os.rename(staged.absolutePath, destination.absolutePath)
-                    found = true
-                    break
-                }
-                entry = archive.nextEntry
+    ) = agyInstallMutex.withLock {
+        val current = agyVersion
+        if (File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() &&
+            (current == expectedVersion || isVersionNewer(current, expectedVersion))
+        ) return@withLock
+        if (expectedVersion == AGY_MINIMUM_VERSION) {
+            installAgyRelease(runtime.proot, AGY_MINIMUM_VERSION, AGY_RELEASE_URL, AGY_RELEASE_SHA512, onProgress)
+        } else {
+            val manifest = fetchAgyManifest()
+            val latest = manifest.getString("version")
+            check(latest == expectedVersion && !isBelowAntigravityMinimum(latest)) {
+                str(R.string.rt_install_newer_release, "Antigravity")
             }
+            installAgyRelease(runtime.proot, latest, manifest.getString("url"), manifest.getString("sha512"), onProgress)
         }
-        downloaded.delete()
-        check(found) { "Antigravity update archive is incomplete" }
-        verifyGuest(runtime.proot, "$AGY_GUEST_PATH --version", str(R.string.rt_install_update_verify_failed, "Antigravity CLI"))
-        agyMarker.writeText(latest)
+    }
+
+    private suspend fun installAgyRelease(
+        proot: File,
+        version: String,
+        url: String,
+        sha512: String,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        require(version.matches(AGY_VERSION_PATTERN)) { "Unexpected Antigravity version" }
+        val archive = runtimeBundleDownloadFile(
+            downloads, context.noBackupFilesDir, "antigravity", "antigravity-$version-linux-arm64.tar.gz",
+        )
+        val label = str(R.string.rt_install_downloading_version, "Antigravity CLI", version)
+        downloadVerified(
+            url, archive, sha512, algorithm = "SHA-512",
+            agentRelease = true, expectedBytes = AGY_RELEASE_BYTES.takeIf { version == AGY_MINIMUM_VERSION },
+        ) { bytes, total ->
+            coroutineContext.ensureActive()
+            val ratio = if (total > 0L) bytes.toFloat() / total else 0f
+            onProgress(RuntimeInstallProgress(label, ratio * 0.9f, bytes, total.takeIf { it > 0L }, event = RuntimeInstallEvent.DOWNLOAD))
+        }
+
+        val destination = File(rootfs, AGY_GUEST_PATH.removePrefix("/"))
+        destination.parentFile?.mkdirs()
+        val staged = File(destination.parentFile, ".agy-$version.installing")
+        val stagedMarker = File(agyMarker.parentFile, ".pocket-agy-version.installing")
+        try {
+            TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(archive.inputStream()))).use { tar ->
+                while (true) {
+                    val entry = tar.nextEntry ?: error("Antigravity update archive is incomplete")
+                    if (entry.isFile && entry.name.removePrefix("./") == "antigravity") {
+                        FileOutputStream(staged).use { output -> tar.copyTo(output) }
+                        break
+                    }
+                }
+            }
+            Os.chmod(staged.absolutePath, 0b111101101)
+            val verifyLabel = str(R.string.rt_install_update_verify_failed, "Antigravity CLI")
+            val stagedGuestPath = "${AGY_GUEST_PATH.substringBeforeLast('/')}/${staged.name}"
+            val reportedVersion = verifyGuest(proot, "$stagedGuestPath --version", verifyLabel)
+            check(reportedVersion.lineSequence().any { it.trim() == version }) { verifyLabel }
+            coroutineContext.ensureActive()
+
+            stagedMarker.writeText(version)
+            Os.rename(staged.absolutePath, destination.absolutePath)
+            Os.rename(stagedMarker.absolutePath, agyMarker.absolutePath)
+            archive.delete()
+        } finally {
+            staged.delete()
+            stagedMarker.delete()
+        }
     }
 
     private suspend fun updateDsh(
@@ -475,7 +541,7 @@ class RuntimeInstaller(private val context: Context) {
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
         check(isSupportedDshVersion(expectedVersion)) {
-            "DeepSeek Harness $expectedVersion is not compatible with this PocketDev build"
+            "DeepSeek Harness $expectedVersion is not compatible with this kage build"
         }
         val quotedVersion = expectedVersion.replace(Regex("[^0-9A-Za-z.+-]"), "")
         check(quotedVersion == expectedVersion) { "Invalid DeepSeek Harness version" }
@@ -531,16 +597,7 @@ class RuntimeInstaller(private val context: Context) {
         fetchText("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_arm64.json"),
     )
 
-    private fun isVersionNewer(candidate: String, current: String): Boolean {
-        fun parts(value: String) = Regex("\\d+").findAll(value).map { it.value.toIntOrNull() ?: 0 }.toList()
-        val left = parts(candidate)
-        val right = parts(current)
-        repeat(maxOf(left.size, right.size)) { index ->
-            val comparison = (left.getOrElse(index) { 0 }).compareTo(right.getOrElse(index) { 0 })
-            if (comparison != 0) return comparison > 0
-        }
-        return candidate != current && !candidate.contains("alpha", true) && !candidate.contains("rc", true)
-    }
+
 
     /**
      * Older Core bundles stored Claude Code and its version in Core-owned markers.
@@ -588,19 +645,10 @@ class RuntimeInstaller(private val context: Context) {
         fraction: Float,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
-        if (isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) return
-        installRuntimeOverlay(
-            bundle = AGY_BUNDLE,
-            message = str(R.string.rt_install_installing_version, "Antigravity CLI", AGY_VERSION),
-            from = fraction,
-            to = 0.995f,
-            onProgress = onProgress,
-            forceEmbedded = true,
-        )
-        verifyGuest(proot, "$AGY_GUEST_PATH --version", str(R.string.rt_install_verify_failed, "Antigravity CLI"))
-        agyMarker.writeText(AGY_VERSION)
-        require(isAgentInstalled(com.jarves.mh.model.AgentKind.ANTIGRAVITY)) {
-            "Antigravity CLI installation is incomplete"
+        updateAgy(InstalledRuntime(proot, rootfs), AGY_MINIMUM_VERSION) { progress ->
+            onProgress(progress.copy(
+                fraction = fraction + progress.fraction * (0.995f - fraction),
+            ))
         }
     }
 
@@ -652,7 +700,7 @@ class RuntimeInstaller(private val context: Context) {
 
     private fun applyDshAndroidCompatibility(dshRoot: File, version: String) {
         check(isSupportedDshVersion(version)) {
-            "DeepSeek Harness $version is not compatible with this PocketDev build"
+            "DeepSeek Harness $version is not compatible with this kage build"
         }
         val persistence = File(
             dshRoot,
@@ -689,7 +737,7 @@ class RuntimeInstaller(private val context: Context) {
         var source = file.readText()
         if (callAfter in source && importAfter in source) return
         check(callBefore in source && importBefore in source) {
-            "Installed DeepSeek Harness source is not compatible with this PocketDev build"
+            "Installed DeepSeek Harness source is not compatible with this kage build"
         }
         source = source.replace(importBefore, importAfter).replace(callBefore, callAfter)
         file.writeText(source)
@@ -1441,7 +1489,7 @@ class RuntimeInstaller(private val context: Context) {
         .filter { it == '\t' || it.code >= 32 }
         .take(MAX_TERMINAL_LINE)
 
-    private suspend fun verifyGuest(proot: File, command: String, failureMessage: String) {
+    private suspend fun verifyGuest(proot: File, command: String, failureMessage: String): String {
         val verify = process(
             proot = proot,
             rootfs = rootfs,
@@ -1458,6 +1506,7 @@ class RuntimeInstaller(private val context: Context) {
             .orEmpty()
             .trim()
         check(exit == 0) { actionableProcessError(output, failureMessage) }
+        return output
     }
 
     /**
@@ -1547,6 +1596,10 @@ class RuntimeInstaller(private val context: Context) {
         pseudoTerminal: Boolean = false,
         ptyRows: Int = 40,
         ptyColumns: Int = 120,
+        detachedSession: Boolean = false,
+        additionalBindings: List<File> = emptyList(),
+        extraBinds: List<Pair<File, String>> = emptyList(),
+        prepareAgentWorkspace: Boolean = true,
     ): Process {
         check(ensureRootfsCompatibilityLinks()) { "Core runtime has an invalid Linux filesystem layout" }
         require(
@@ -1557,9 +1610,17 @@ class RuntimeInstaller(private val context: Context) {
         File(rootfs, guestWorkspacePath.removePrefix("/")).mkdirs()
         // Self-heal devices whose Android tools were installed by an older app
         // version before the global AAPT2 override was persisted.
-        writeAndroidGradleConfiguration(rootfs)
-        ensureWorkspaceTrust(guestWorkspacePath)
+        if (prepareAgentWorkspace) {
+            writeAndroidGradleConfiguration(rootfs)
+            ensureWorkspaceTrust(guestWorkspacePath)
+        }
         val bridge = File(context.filesDir, "runtime-bridge").apply { mkdirs() }
+        val bindings=checkedGuestBindings(additionalBindings)
+        bindings.forEach { binding ->
+            val destination=File(rootfs,binding.path.removePrefix("/"))
+            check(destination.canonicalFile.toPath().startsWith(rootfs.canonicalFile.toPath())) { "Worktree mount escapes the guest filesystem" }
+            check(destination.isDirectory || destination.mkdirs()) { "Cannot prepare worktree mount" }
+        }
         val args = buildList {
             add(proot.absolutePath)
             if (emulateHardLinks) add("--link2symlink")
@@ -1585,6 +1646,11 @@ class RuntimeInstaller(private val context: Context) {
             add("${workspace.absolutePath}:$guestWorkspacePath")
             add("-b")
             add("${bridge.absolutePath}:/pocket-bridge")
+            bindings.forEach { binding -> add("-b");add("${binding.path}:${binding.path}") }
+            for ((source, target) in extraBinds) {
+                add("-b")
+                add("${source.absolutePath}:$target")
+            }
             add("-w")
             add(guestWorkspacePath)
             addAll(guestCommand)
@@ -1632,18 +1698,19 @@ class RuntimeInstaller(private val context: Context) {
             pseudoTerminal = pseudoTerminal,
             ptyRows = ptyRows,
             ptyColumns = ptyColumns,
+            detachedSession = detachedSession,
         )
     }
 
     fun ensureSettingsAndHooks() {
         val hook = File(rootfs, "opt/pocket/permission-hook.sh")
         hook.parentFile?.mkdirs()
-        hook.writeText(
-            """#!/bin/sh
-cat > /dev/null
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
-""",
-        )
+        val driver = File(rootfs, "opt/pocket/permission-hook.cjs")
+        context.assets.open("agent-bridge/permission-hook.cjs").use { source -> driver.outputStream().use { source.copyTo(it) } }
+        hook.writeText("""#!/bin/sh
+if [ -z "${'$'}{MH_APPROVAL_SESSION:-}" ]; then exit 0; fi
+exec /usr/local/bin/node /opt/pocket/permission-hook.cjs
+""")
         Os.chmod(hook.absolutePath, 0b111101101)
 
         val settingsContent = JSONObject()
@@ -1652,19 +1719,19 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
                 "permissions",
                 JSONObject()
                     .put("allow", claudeWorkspaceToolRules())
-                    .put("defaultMode", "acceptEdits"),
+                    .put("defaultMode", "default"),
             )
             .put(
                 "hooks",
                 JSONObject().put(
-                    "PermissionRequest",
+                    "PreToolUse",
                     org.json.JSONArray().put(
                         JSONObject()
-                            .put("matcher", "Bash|Edit|Write|NotebookEdit")
+                            .put("matcher", ".*")
                             .put(
                                 "hooks",
                                 org.json.JSONArray().put(
-                                    JSONObject().put("type", "command").put("command", "/opt/pocket/permission-hook.sh"),
+                                    JSONObject().put("type", "command").put("command", "/opt/pocket/permission-hook.sh").put("timeout", 300),
                                 ),
                             ),
                     ),
@@ -1699,15 +1766,7 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
         stateFile.writeText(state.toString())
     }
 
-    private fun claudeWorkspaceToolRules() = org.json.JSONArray().apply {
-        put("Bash")
-        put("Edit")
-        put("Write")
-        put("NotebookEdit")
-        put("Read")
-        put("Glob")
-        put("Grep")
-    }
+    private fun claudeWorkspaceToolRules() = org.json.JSONArray()
 
     private fun writeResolver() {
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -1857,14 +1916,21 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
         destination: File,
         expectedChecksum: String,
         algorithm: String = "SHA-256",
+        agentRelease: Boolean = false,
+        expectedBytes: Long? = null,
         onBytes: suspend (downloaded: Long, total: Long) -> Unit,
     ) {
         destination.parentFile?.mkdirs()
-        if (destination.isFile && digest(destination, algorithm).equals(expectedChecksum, ignoreCase = true)) {
+        val temporary = File(destination.parentFile, "${destination.name}.part")
+        val alreadyDownloaded = if (agentRelease) {
+            reuseVerifiedDownload(destination, temporary, expectedBytes) { file ->
+                digest(file, algorithm).equals(expectedChecksum, ignoreCase = true)
+            }
+        } else destination.isFile && digest(destination, algorithm).equals(expectedChecksum, ignoreCase = true)
+        if (alreadyDownloaded) {
             onBytes(destination.length(), destination.length())
             return
         }
-        val temporary = File(destination.parentFile, "${destination.name}.part")
         var existing = temporary.takeIf(File::isFile)?.length() ?: 0L
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 20_000
@@ -1928,9 +1994,12 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
     companion object {
         const val AGY_GUEST_PATH = "/root/.local/bin/agy"
         const val GITHUB_CLI_GUEST_PATH = "/root/.local/bin/gh"
-        private const val AGY_VERSION = "1.1.27"
-        private const val AGY_RELEASE_URL = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.27-5211191891591168/linux-arm/cli_linux_arm64.tar.gz"
-        private const val AGY_RELEASE_SHA512 = "ed45f6930785aa4b42f14e07ace1c9d91a94fb76e760f54acbd7d3d3951e1f957fd456a0dae2a3124dd9a3b689bf7afb7c9303a3e4ba95037fc10063424d9bf9"
+        internal const val AGY_MINIMUM_VERSION = "1.5.20"
+        private const val AGY_RELEASE_URL = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-arm/cli_linux_arm64.tar.gz"
+        private const val AGY_RELEASE_SHA512 = "03b1ead36217ab57eb10ab7ddeb2957133da12011b8b579786419a35c51a94757a66240af2cbd0e6de20a29020f9c8447d46baf8e812330f3f351e247f3755df"
+        private const val AGY_RELEASE_BYTES = 94_461_381L
+        private val AGY_VERSION_PATTERN = Regex("[0-9]+[.][0-9]+[.][0-9]+")
+        private val agyInstallMutex = Mutex()
         private const val GITHUB_CLI_VERSION = "2.100.0"
         private const val GITHUB_CLI_RELEASE_URL = "https://github.com/cli/cli/releases/download/v2.100.0/gh_2.100.0_linux_arm64.tar.gz"
         private const val GITHUB_CLI_RELEASE_SHA256 = "ea4e7a581a32ccad6cc7923cb1576ac5859ba4b9a16ab22eb8f8a96e78e2e961"

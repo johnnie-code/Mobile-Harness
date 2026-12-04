@@ -1,0 +1,103 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preOnlineDebugBuild UP-TO-DATE
+> Task :app:generateOnlineDebugBuildConfig UP-TO-DATE
+> Task :app:checkOnlineDebugAarMetadata UP-TO-DATE
+> Task :app:processOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:compileOnlineDebugNavigationResources UP-TO-DATE
+> Task :app:generateOnlineDebugResValues UP-TO-DATE
+> Task :app:mapOnlineDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateOnlineDebugResources UP-TO-DATE
+> Task :app:mergeOnlineDebugResources UP-TO-DATE
+> Task :app:packageOnlineDebugResources UP-TO-DATE
+> Task :app:parseOnlineDebugLocalResources UP-TO-DATE
+> Task :app:createOnlineDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksOnlineDebug UP-TO-DATE
+> Task :app:processOnlineDebugMainManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifest UP-TO-DATE
+> Task :app:processOnlineDebugManifestForPackage UP-TO-DATE
+> Task :app:processOnlineDebugResources UP-TO-DATE
+> Task :app:compileOnlineDebugKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:46:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:47:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:50:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:51:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:52:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/CloudPcSsh.kt:53:35 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/cloudpc/HarnessBridge.kt:80:28 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/runtime/AndroidAppInstaller.kt:51:31 'static field ACTION_INSTALL_PACKAGE: String' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:289:32 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:297:33 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:3626:57 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5032:60 'val Icons.Filled.Launch: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Launch.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5611:52 'val Icons.Filled.Undo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Undo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:5621:52 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/PocketDevApp.kt:6125:44 'val Icons.Filled.NoteAdd: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.NoteAdd.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:484:53 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/main/java/com/jarves/mh/ui/TerminalScreen.kt:487:53 'val Icons.Filled.ArrowForward: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowForward.
+
+> Task :app:javaPreCompileOnlineDebug UP-TO-DATE
+> Task :app:compileOnlineDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleOnlineDebugClassesToRuntimeJar
+> Task :app:bundleOnlineDebugClassesToCompileJar
+
+> Task :app:compileOnlineDebugUnitTestKotlin
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/backup/BackupManagerTest.kt:39:83 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudCliAgentTest.kt:28:35 The corresponding parameter in the supertype 'Dispatcher' is named 'request'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudCliAgentTest.kt:86:35 The corresponding parameter in the supertype 'Dispatcher' is named 'request'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudCliAgentTest.kt:89:41 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudCliAgentTest.kt:90:44 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudCliAgentTest.kt:95:44 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:39:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:40:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:44:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:68:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:69:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:70:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:83:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:84:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:87:36 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcClientTest.kt:88:33 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcHarnessTest.kt:37:35 The corresponding parameter in the supertype 'Dispatcher' is named 'request'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcHarnessTest.kt:59:44 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcHarnessTest.kt:60:41 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcHarnessTest.kt:72:35 The corresponding parameter in the supertype 'Dispatcher' is named 'request'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcSshTest.kt:21:40 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcSshTest.kt:22:40 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcSshTest.kt:48:37 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcSshTest.kt:57:40 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/cloudpc/CloudPcSshTest.kt:58:40 The corresponding parameter in the supertype 'WebSocketListener' is named 'webSocket'. This may cause problems when calling this function with named arguments.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/diagnostics/CrashActivityTest.kt:51:29 'fun <T : Parcelable!> getParcelableExtra(p0: String!): T?' is deprecated. Deprecated in Java.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:12:20 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'String?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:15:42 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/pocketforge/NativePreviewDetachTest.kt:17:24 Java type mismatch: inferred type is 'String?', but 'String' was expected.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/runtime/PhoneCliTest.kt:56:69 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/comma/.comma/station/sessions/ember/c-235a5db2d0/workspace/Mobile-Harness/app/src/test/java/com/jarves/mh/ui/KageScreensTest.kt:62:9 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+
+> Task :app:preOnlineDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileOnlineDebugUnitTest UP-TO-DATE
+> Task :app:compileOnlineDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:mergeOnlineDebugShaders UP-TO-DATE
+> Task :app:compileOnlineDebugShaders NO-SOURCE
+> Task :app:generateOnlineDebugAssets UP-TO-DATE
+> Task :app:prepareBundledAgentAssets UP-TO-DATE
+> Task :app:mergeOnlineDebugAssets UP-TO-DATE
+> Task :app:packageOnlineDebugUnitTestForUnitTest UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestManifest UP-TO-DATE
+> Task :app:generateOnlineDebugUnitTestConfig UP-TO-DATE
+> Task :app:processOnlineDebugJavaRes UP-TO-DATE
+> Task :app:processOnlineDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testOnlineDebugUnitTest
+
+BUILD SUCCESSFUL in 2m 23s
+32 actionable tasks: 5 executed, 27 up-to-date

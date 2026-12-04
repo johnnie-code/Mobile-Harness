@@ -1,0 +1,92 @@
+Build-host ARM64 guest probes. No physical-phone or authenticated private-vendor success claimed.
+
+## opencode-session
+{"type":"step_start","timestamp":1796131582777,"sessionID":"ses_dce375845ffeO1Hms6FXUUWgnm","part":{"id":"prt_231c8f32d001E2ZT1vT0SzKgOy","sessionID":"ses_dce375845ffeO1Hms6FXUUWgnm","messageID":"msg_231c8e7960010IV41g8kA75LPc","type":"step-start"}}
+{"type":"error","timestamp":1796131584609,"sessionID":"ses_dce375845ffeO1Hms6FXUUWgnm","error":{"type":"provider.auth","message":"invalid x-api-key","status":401,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011Chb5iSRkWyp3haiHWQxcm\"}"}}}
+
+## kilo-debug-session
+{"type":"error","timestamp":1796131850155,"sessionID":"ses_dce33cf62ffen9JFMXXMD3ahuv","error":{"name":"APIError","data":{"message":"invalid x-api-key","statusCode":401,"isRetryable":false,"responseHeaders":{"cache-control":"no-store","cf-cache-status":"DYNAMIC","cf-ray":"a63272e63867ad2d-SEA","connection":"keep-alive","content-length":"130","content-security-policy":"default-src 'none'; frame-ancestors 'none'","content-type":"application/json","date":"Tue, 01 Dec 2026 13:30:51 GMT","request-id":"req_011Chb64GwZ26mWUwVbMkpwz","server":"cloudflare","server-timing":"x-originResponse;dur=","x-robots-tag":"none","x-should-retry":"false"},"responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"},\"request_id\":\"req_011Chb64GwZ26mWUwVbMkpwz\"}","metadata":{"url":"https://api.anthropic.com/v1/messages"}}}}
+timestamp=2026-12-01T13:30:49.723Z level=ERROR run=9fac789b message="stream error" providerID=anthropic modelID=claude-sonnet-4-6 session.id=ses_dce33cf62ffen9JFMXXMD3ahuv small=false agent=code mode=primary error.error="AI_APICallError: invalid x-api-key"
+timestamp=2026-12-01T13:30:49.816Z level=ERROR run=9fac789b message=process session.id=ses_dce33cf62ffen9JFMXXMD3ahuv messageID=msg_231cce22f0018W461aD4ldEtm5 error="invalid x-api-key" stack="AI_APICallError: invalid x-api-key\n    at <anonymous> (/$bunfs/root/kilo:514:16367)\n    at async <anonymous> (/$bunfs/root/kilo:514:15361)"
+Error: invalid x-api-key
+
+## clai-session
+clai: OS keychain unavailable (Couldn't access platform storage: Unknown(38)); using restricted-permission plaintext file at /root/.clai/keys.json
+[warn] provider auth failed — trying alternate providers
+[error] error - No provider could stream the request. — anthropic: Authenti...
+No provider could stream the request. — anthropic: Authentication/authorization failed (401). Check the API key with `clai providers` or set the provider env var. Exact provider error: Provider request failed with HTTP 401 — invalid x-api-key — full response: {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011Chb5adCSSJ6dEqCEmYqyD"} — check that the API key is valid (run `clai providers` to inspect)
+
+## kiro-key-session
+Warning: Kiro CLI is running as root. Tools and commands can create root-owned files or change permissions. Restart without sudo unless elevated access is intentional.
+Hide this warning: kiro-cli settings app.warnOnElevatedPrivileges false
+Cannot open directory /local/p4clients/pkgbuild-const/workspace/src/NodeJSOpenssl/build/private/install/ssl/certs to load OpenSSL certificates.
+[sandbox] Sandbox is unavailable. Tool execution may not be isolated.
+Error: Kiro could not load the available models because this account does not have access to them. (code -32000): {"errorType":"ModelRegistryAccessDeniedError","retryErrorType":"CLIENT_ERROR","detail":"AccessDeniedException"}
+
+## freecode-session
+Hello! 👋
+
+## alphacode-session
+
+Error: HTTP 401 (unauthorized): the API key was rejected, expired, or is missing. Run `/login` or `/keys` to refresh credentials.
+
+Upstream says: Anthropic API error (status: 401 Unauthorized): {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011Chb67hdh7ZLFQHo15zjJT"}
+
+Diagnostic detail:
+Anthropic API error (status: 401 Unauthorized): {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011Chb67hdh7ZLFQHo15zjJT"}
+
+Error: HTTP 401 (unauthorized): the API key was rejected, expired, or is missing. Run `/login` or `/keys` to refresh credentials.
+
+Upstream says: Anthropic API error (status: 401 Unauthorized): {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011Chb67hdh7ZLFQHo15zjJT"}
+
+Diagnostic detail:
+Anthropic API error (status: 401 Unauthorized): {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011Chb67hdh7ZLFQHo15zjJT"}
+
+## freebuff-help
+Download complete! Starting Freebuff...
+Usage: freebuff [options] [command]
+
+Freebuff - Free AI coding assistant
+
+Arguments:
+  command                       Command to run: login, or doctor to check this
+                                computer for common problems (choices: "login",
+                                "doctor")
+
+Options:
+  -v, --version                 Print the CLI version
+  --continue [conversation-id]  Continue from a previous conversation
+                                (optionally specify a conversation id)
+  --cwd <directory>             Set the working directory (default: current
+                                directory)
+  --trust-agents                Load this repository's .agents files and
+                                mcp.json without asking (for CI)
+  -h, --help                    Show this help message
+Downloading...Downloading... [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 0% of 49 MBDownloading... [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 1% of 49 MBDownloading... [█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 4% of 49 MBDownloading... [██░░░░░░░░░░░░░░░░░░░░░░░░░░░░] 7% of 49 MBDownloading... [████░░░░░░░░░░░░░░░░░░░░░░░░░░] 13% of 49 MBDownloading... [█████░░░░░░░░░░░░░░░░░░░░░░░░░] 18% of 49 MBDownloading... [███████░░░░░░░░░░░░░░░░░░░░░░░] 23% of 49 MBDownloading... [████████░░░░░░░░░░░░░░░░░░░░░░] 27% of 49 MBDownloading... [██████████░░░░░░░░░░░░░░░░░░░░] 34% of 49 MBDownloading... [████████████░░░░░░░░░░░░░░░░░░] 40% of 49 MBDownloading... [█████████████░░░░░░░░░░░░░░░░░] 43% of 49 MBDownloading... [██████████████░░░░░░░░░░░░░░░░] 48% of 49 MBDownloading... [█████████████████░░░░░░░░░░░░░] 56% of 49 MBDownloading... [██████████████████░░░░░░░░░░░░] 60% of 49 MBDownloading... [███████████████████░░░░░░░░░░░] 63% of 49 MBDownloading... [█████████████████████░░░░░░░░░] 71% of 49 MBDownloading... [████████████████████████░░░░░░] 79% of 49 MBDownloading... [██████████████████████████░░░░] 87% of 49 MBDownloading... [█████████████████████████████░] 95% of 49 MBDownloading... [██████████████████████████████] 100% of 49 MBDownloading... [██████████████████████████████] 100% of 49 MBVerifying download...
+
+## clixad-session
+Not logged in. Run `clixad login` first.
+
+## ob1-task
+
+   ██████╗ ██████╗      ██╗
+  ██╔═══██╗██╔══██╗    ███║
+  ██║   ██║██████╔╝═══ ╚██║
+  ██║   ██║██╔══██╗     ██║
+  ╚██████╔╝██████╔╝     ██║
+   ╚═════╝ ╚═════╝      ╚═╝
+
+  OB-1  free, multi-agent, token-efficient coding agent   ·   v0.3.15
+  ──────────────────────────────────────────────────────────
+  /help commands   ·   /models setup   ·   press / for menu
+
+  OPENAI_API_KEY · api.openai.com
+  model: gpt-4.1 — unknown model (defaults: model-governed output; 16k cap only where required) · output governed by model
+
+solo · auto ›   ✗ Sign-in needed
+    Incorrect API key provided: guest-pr*******alid. You can find your API key at https://platform.openai.com/account/api-keys.
+    Run `ob1 login` to sign back in.
+  ↻ Recovery (auth_failure): Authentication failed (401/403) — saved credentials were rejected. Reconnect the active provider: managed server uses `ob1 login`, Free models use `/free` (keys file), and Custom API uses `/models`.
+  🧭 episode saved: 2026-12-01T13-33-03-128Z-reply-hello
+
+  bye 👋

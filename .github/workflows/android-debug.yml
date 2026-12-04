@@ -1,0 +1,210 @@
+name: Android debug APK
+
+# Builds an installable online debug APK on every push and pull request, so a change can be
+# tried on a device without a local Android SDK. AGP's ambient debug keystore is not used: the
+# build signs with the key the pf5-pf11 builds used, so the APK installs over the app already on
+# the phone instead of demanding an uninstall.
+
+on:
+  push:
+    branches: [dev, main, 'comma/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a signed release (main only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  AGY_BUNDLE: pocketdev-agy-arm64-2026.09.1.tar.zst
+  AGY_SHA256: a659ab9188956fc4721ca86fb21b5118e0e489f47a5e02ae6b4f2fb423659d78
+  RUNTIME_RELEASE: https://github.com/techjarves/Mobile-Harness/releases/download/runtime-2026.09.4
+  EXPECTED_CERT_SHA256: 47:37:1F:C4:3F:EA:F1:43:9E:9D:8B:D9:8F:04:22:E5:A2:D2:2C:8D:A5:08:D3:9A:26:C3:F8:F6:B2:C8:B2:8A
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out with submodules
+        uses: actions/checkout@v5
+        with:
+          # The native proot and shmem sources are submodules; without them cmake fails.
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install the SDK packages the app pins
+        run: |
+          # The runner image already ships the Android SDK and cmdline-tools; installing the
+          # action that bootstraps them fails on this image, so use the preinstalled sdkmanager.
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Reject publishing outside main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref != 'refs/heads/main'
+        run: exit 1
+
+      - name: Install the update-signing debug keystore
+        if: github.event_name != 'pull_request'
+        env:
+          UPDATE_KEYSTORE_BASE64: ${{ secrets.MH_UPDATE_KEYSTORE_BASE64 }}
+          MH_DEBUG_STORE_PASSWORD: ${{ secrets.MH_DEBUG_STORE_PASSWORD }}
+          MH_DEBUG_KEY_ALIAS: ${{ secrets.MH_DEBUG_KEY_ALIAS }}
+          MH_DEBUG_KEY_PASSWORD: ${{ secrets.MH_DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$UPDATE_KEYSTORE_BASE64"
+          test -n "$MH_DEBUG_STORE_PASSWORD"
+          test -n "$MH_DEBUG_KEY_ALIAS"
+          test -n "$MH_DEBUG_KEY_PASSWORD"
+          echo "::add-mask::$MH_DEBUG_STORE_PASSWORD"
+          echo "::add-mask::$MH_DEBUG_KEY_PASSWORD"
+          umask 077
+          STORE="$RUNNER_TEMP/kage-update.keystore"
+          printf '%s' "$UPDATE_KEYSTORE_BASE64" | base64 --decode > "$STORE"
+          {
+            echo "MH_DEBUG_STORE_FILE=$STORE"
+            echo "MH_DEBUG_STORE_PASSWORD=$MH_DEBUG_STORE_PASSWORD"
+            echo "MH_DEBUG_KEY_ALIAS=$MH_DEBUG_KEY_ALIAS"
+            echo "MH_DEBUG_KEY_PASSWORD=$MH_DEBUG_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          FP="$(keytool -list -v -keystore "$STORE" -storepass:env MH_DEBUG_STORE_PASSWORD -alias "$MH_DEBUG_KEY_ALIAS" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'a-f' 'A-F')"
+          test "$FP" = "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')" || {
+            echo '::error::Signing certificate does not match installed Kage'; exit 1; }
+
+      - name: Create isolated PR validation key
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          umask 077
+          STORE="$RUNNER_TEMP/kage-update.keystore"
+          VALIDATION_PASSWORD="$(openssl rand -hex 24)"
+          export VALIDATION_PASSWORD
+          echo "::add-mask::$VALIDATION_PASSWORD"
+          keytool -genkeypair -keystore "$STORE" -storepass:env VALIDATION_PASSWORD -keypass:env VALIDATION_PASSWORD -alias validation -dname 'CN=PR validation only' -keyalg RSA -keysize 2048 -validity 2 > /dev/null 2>&1
+          {
+            echo "MH_DEBUG_STORE_FILE=$STORE"
+            echo "MH_DEBUG_STORE_PASSWORD=$VALIDATION_PASSWORD"
+            echo "MH_DEBUG_KEY_ALIAS=validation"
+            echo "MH_DEBUG_KEY_PASSWORD=$VALIDATION_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Fetch the runtime bundle the build embeds
+        run: |
+          # prepareBundledAgentAssets syncs this file into the APK; it is a release asset,
+          # not tracked by Git. Verified against dist/runtime-bundles/manifest.json.
+          mkdir -p dist/runtime-bundles
+          curl -fL --retry 3 --retry-delay 5 -o "dist/runtime-bundles/$AGY_BUNDLE" "$RUNTIME_RELEASE/$AGY_BUNDLE"
+          echo "$AGY_SHA256  dist/runtime-bundles/$AGY_BUNDLE" | sha256sum -c -
+
+      - name: Unit tests
+        run: ./gradlew testOnlineDebugUnitTest --no-daemon --stacktrace
+
+      - name: Retain unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: |
+            app/build/test-results/testOnlineDebugUnitTest/*.xml
+            app/build/reports/tests/testOnlineDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Assemble the online debug APK
+        run: ./gradlew assembleOnlineDebug --no-daemon --stacktrace
+
+      - name: Verify the APK signer
+        run: |
+          APK="$(ls app/build/outputs/apk/online/debug/*.apk | head -n 1)"
+          SIZE="$(stat -c '%s' "$APK")"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$APK" > /tmp/apk-certs.txt 2>&1 || {
+            cat /tmp/apk-certs.txt; echo "::error::apksigner could not verify $APK"; exit 1; }
+          cat /tmp/apk-certs.txt
+          ACTUAL="$(sed -n 's/.*SHA-256 digest: //p' /tmp/apk-certs.txt | head -n 1 | tr -d ':' | tr 'a-f' 'A-F')"
+          EXPECTED="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'a-f' 'A-F')"
+          echo "::notice::apk $SIZE bytes; signer=$ACTUAL"
+          if [ "${{ github.event_name }}" != pull_request ]; then
+          test "$ACTUAL" = "$EXPECTED" || {
+            echo "::error::APK signer $ACTUAL is not the installed app's key; it will not update in place"
+            exit 1; }
+          echo "signed with the existing update certificate"
+          fi
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_ENV"
+
+      - name: Generate update metadata
+        run: python3 ci/create-update-manifest.py
+
+      - name: Upload release candidate
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kage-release-candidate
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kage-update.keystore"
+
+      - name: Upload APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-harness-online-debug
+          path: app/build/outputs/apk/online/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            app/build/reports/**
+            **/build/reports/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: kage-release-candidate
+          path: release
+      - name: Publish signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(python3 -c 'import json; print("v" + json.load(open("release/mobile-harness-update.json"))["versionName"])')"
+          # Fail instead of overwriting a published version and checksum.
+          gh release create "$TAG" release/mobile-harness-online.apk release/mobile-harness-update.json --repo johnnie-code/Mobile-Harness --target "$GITHUB_SHA" --title "Kage $TAG" --generate-notes --latest

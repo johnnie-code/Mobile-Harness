@@ -1,0 +1,9 @@
+<resources>
+    <string name="skills_enable">Enable</string>
+    <string name="skills_disable">Disable</string>
+    <string name="skills_disabled">Disabled</string>
+<string name="rt_agy_selecting_license">Selecting your Google AI license…</string>
+    
+<string name="rt_agy_account_ineligible">Google says this account can\'t use Antigravity CLI yet: %1$s</string>
+    
+</resources>

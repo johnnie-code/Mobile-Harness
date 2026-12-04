@@ -13,12 +13,21 @@ class AndroidAppInstallReceiver : BroadcastReceiver() {
         if (intent.action != AndroidAppInstaller.ACTION_INSTALL_RESULT) return
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val operationId = intent.getStringExtra(AndroidAppInstaller.EXTRA_OPERATION_ID).orEmpty()
+        val selfUpdate = operationId.startsWith("self-update:")
+        if (selfUpdate) com.jarves.mh.update.UpdateCoordinator.recordInstall(
+            context, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+        )
         val launchAfterInstall = intent.getBooleanExtra(AndroidAppInstaller.EXTRA_LAUNCH_AFTER_INSTALL, true)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val userAction = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             userAction?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            userAction?.let(context::startActivity)
+            val opened = userAction != null && runCatching { context.startActivity(userAction) }.isSuccess
+            if (!opened && selfUpdate) {
+                val message = "Open Kage and retry the update to confirm installation"
+                com.jarves.mh.update.UpdateCoordinator.recordInstall(context, PackageInstaller.STATUS_FAILURE, message)
+                AndroidAppInstaller.publish(AndroidInstallEvent(operationId, context.packageName, false, false, message))
+            }
             return
         }
         if (status != PackageInstaller.STATUS_SUCCESS) {

@@ -1,86 +1,22 @@
-# Testing the in-app updater without publishing to GitHub
+# Testing Kage updates
 
-The in-app updater is wired to a hard-coded manifest URL
-(`BuildConfig.APP_UPDATE_MANIFEST_URL`) that points at the latest GitHub
-release. Debug builds add a Settings entry that overrides this URL so the
-full download / SHA-256 / package / signature / installer flow can be
-exercised against a locally-built APK exposed via a temporary HTTPS
-tunnel. Nothing has to be uploaded to GitHub.
+See [native-self-update.md](native-self-update.md) for signing secrets, the manifest schema, release rules, and Android limits.
 
-## What you need
+The old tunnel-based test channel is no longer accepted: debug is the installed production signing variant, so **every build restricts update manifests and APKs to this fork’s HTTPS releases**. Settings overrides can select a different release manifest under `https://github.com/johnnie-code/Mobile-Harness/releases/`; Cloudflare/ngrok, upstream, and ambient debug signing keys are not accepted. The old local-server helper is not a production update channel.
 
-- A phone with an older debug APK installed.
-- `cloudflared` *or* `ngrok` installed locally for the HTTPS tunnel.
-- The same debug signing key Android Studio uses (the default Android
-  debug keystore is fine — the OTA verifier compares the installed key
-  against the downloaded APK's signer).
+## Automated validation
 
-## 1. Build a newer APK
+Run `./gradlew testOnlineDebugUnitTest`. MockWebServer covers transfer interruption, HTTP Range resume, servers ignoring Range, invalid ranges, and redirect rejection. Fixtures also cover checksum/signers, duplicate suppression, parsing, version edges, durable deferral, and installer callbacks. Tests do not require the production signing key.
 
-First start Cloudflare Tunnel (or ngrok) in one terminal. It can start
-before the local server and will wait for port 8080:
+The PR workflow runs unit tests and assembles an online debug APK with an isolated temporary validation certificate. That APK is **not** an in-place update; it is neither released nor uploaded as an installable artifact. Never uninstall the owner’s app to try it. A trusted non-publishing dispatch (`publish: false`) uses the real secret-provided update key and uploads a device-test artifact.
 
-```bash
-cloudflared tunnel --url http://localhost:8080
-# or: ngrok http 8080
-```
+## Device acceptance (still required)
 
-Copy the HTTPS URL it prints. In another terminal, build and serve the
-newer APK with that URL baked into its manifest:
+1. Keep an installed 1.0.24 build with existing projects, settings and credentials. Run a trusted validation dispatch on the implementation branch after configuring the existing signing key. Download its `mobile-harness-online-debug` artifact; install it **over** 1.0.24 without uninstalling. Verify app data and native runtime still work. This one-time bootstrap is necessary because the old APK’s baked-in channel points upstream.
+2. After the implementation reaches `main`, have a maintainer prepare a genuinely newer release by updating the established versionName and setting versionCode greater than `30`, then publish it. The pipeline uses the source version; it does not choose or bump it. Reopen the bootstrapped app. Allow time for WorkManager/network constraints; the schedule is approximate. The current implementation itself intentionally retains versionCode 30 / versionName 1.0.29.
+3. Verify the ready dialog appears only after download and integrity verification. Choose Later; restart the app and confirm no new unsolicited dialog for that version. The dashboard update entry must still reopen it.
+4. Tap Update now. Deny unknown-app permission, then grant it through Settings and retry. Confirm Android asks for installation; cancel once, retry, then install. Verify the package/signature and all existing app data remain intact.
+5. Interrupt a download by losing network or force-stopping/reopening the app. Check retry/resume and ensure a ready APK is reused rather than downloaded again. Force-stop suppresses Android jobs until the app is opened again.
+6. Check on Android 9/10 and a current Android version, plus the owner’s OEM. After self-replacement, reopening is best effort; use the launcher if Android blocks background activity starts. Review failed-install messages on the dashboard.
 
-```bash
-./scripts/serve-update-server.sh 8080 https://example.trycloudflare.com 4 1.0.3-test
-```
-
-The final two arguments are optional and default to `4` and
-`1.0.3-test`. The script writes generated files to the ignored
-`dist/update-test/` directory.
-
-## 2. Point the debug app at the manifest
-
-On the Moto, open **Settings → Update channel** (debug builds only —
-hidden in release builds).
-
-Paste:
-
-```
-https://<your-tunnel-url>/mobile-harness-update.json
-```
-
-Tap **Use & check**. The updater immediately re-fetches the manifest. The
-"newer version" card should appear on the dashboard.
-
-## 3. Walk the real flow
-
-Trigger the update from the dashboard. The full production path runs:
-
-1. `Install unknown apps` permission check. If missing, the card explains
-   why the install can't proceed and points at system Settings.
-2. Streamed download with live MB / percentage progress.
-3. SHA-256 check against the manifest.
-4. Package name + versionCode + signing certificate verification against
-   the installed app.
-5. Hand-off to Android's installer. The system still shows its final
-   confirmation screen — that's expected and not part of the app.
-
-## 4. Reset
-
-When you're done, tap **Reset** under Update channel. The app falls back
-to the default GitHub manifest URL on the next check.
-
-## Troubleshooting
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Manifest returns 404 | Tunnel points at the wrong port | Confirm Cloudflare/ngrok URL resolves to `localhost:<port>` |
-| Download never starts | Phone can't reach the tunnel | Visit the URL in the phone's browser to verify |
-| "Update package name does not match" | The new APK was signed with a different key | Rebuild the test APK with the same debug keystore |
-| "Downloaded APK failed its SHA-256 verification" | Manifest hash stale | Rerun the script after the rebuild |
-| "Update version does not match its manifest" | APK and manifest version codes differ | Rerun the helper with a version code newer than the installed app |
-| Tunnel URL rejected | Manifest URL doesn't start with `https://` | Cloudflare/ngrok always issue HTTPS — check the full URL was pasted |
-
-## Re-running
-
-The script wipes `dist/update-test/` on every run, so iteration is safe.
-The phone's "Update channel" override persists across reinstalls unless
-you clear app data, so subsequent runs only need a new tunnel URL.
+Do not publish intentionally corrupted or differently signed APKs to the real update channel. Exercise those rejection cases using the automated fixtures.

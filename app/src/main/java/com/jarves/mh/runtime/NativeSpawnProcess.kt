@@ -14,6 +14,7 @@ internal class NativeSpawnProcess private constructor(
     private val stdin: OutputStream,
     private val outputPump: Thread? = null,
 ) : Process() {
+    internal val nativePid: Int get() = pid
     @Volatile private var result: Int? = null
 
     override fun getOutputStream(): OutputStream = stdin
@@ -33,6 +34,11 @@ internal class NativeSpawnProcess private constructor(
         val status = NativeSpawn.waitFor(pid, true)
         if (status == NativeSpawn.STILL_RUNNING) throw IllegalThreadStateException("Process is still running")
         return status.also { result = it }
+    }
+
+    internal fun pauseWorker(paused: Boolean) {
+        check(isAlive) { "Worker process already exited" }
+        check(NativeSpawn.kill(pid, if (paused) 19 else 18) == 0) { "Cannot signal worker process group" }
     }
 
     override fun destroy() {
@@ -60,6 +66,7 @@ internal class NativeSpawnProcess private constructor(
             pseudoTerminal: Boolean = false,
             ptyRows: Int = 40,
             ptyColumns: Int = 120,
+            detachedSession: Boolean = false,
         ): NativeSpawnProcess {
             outputFile.parentFile?.mkdirs()
             if (pseudoTerminal) outputFile.delete()
@@ -71,6 +78,7 @@ internal class NativeSpawnProcess private constructor(
                 pseudoTerminal,
                 ptyRows,
                 ptyColumns,
+                detachedSession,
             )
             check(spawned.size == 3 && spawned[0] > 0) { "Native runtime launch failed" }
             val input = ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.adoptFd(spawned[1]))
@@ -106,6 +114,7 @@ private object NativeSpawn {
         pseudoTerminal: Boolean,
         ptyRows: Int,
         ptyColumns: Int,
+        detachedSession: Boolean,
     ): IntArray
     external fun waitFor(pid: Int, noHang: Boolean): Int
     external fun kill(pid: Int, signal: Int): Int

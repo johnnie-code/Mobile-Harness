@@ -22,6 +22,24 @@ import java.time.Instant
 class AppPreferences(private val context: Context) {
     private val preferences = context.getSharedPreferences("pocket_preferences", Context.MODE_PRIVATE)
 
+    /** Context compaction, kept per chat so a compacted chat stays compacted after a restart. */
+    fun saveCompaction(chatId: String, record: org.json.JSONObject) {
+        preferences.edit().putString("compaction_$chatId", record.toString()).apply()
+    }
+
+    fun loadCompaction(chatId: String): org.json.JSONObject? {
+        val raw = preferences.getString("compaction_$chatId", null) ?: return null
+        return runCatching { org.json.JSONObject(raw) }.getOrNull()
+    }
+
+    fun clearCompaction(chatId: String) {
+        preferences.edit().remove("compaction_$chatId").apply()
+    }
+
+    var compactBudgetTokens: Int
+        get() = preferences.getInt("compact_budget_tokens", 120_000)
+        set(value) { preferences.edit().putInt("compact_budget_tokens", value).apply() }
+
     var onboardingComplete: Boolean
         get() = preferences.getBoolean("onboarding_complete", false)
         set(value) { preferences.edit().putBoolean("onboarding_complete", value).apply() }
@@ -55,6 +73,33 @@ class AppPreferences(private val context: Context) {
     var antigravityEffort: String
         get() = preferences.getString("agent_antigravity_effort", "high") ?: "high"
         set(value) { preferences.edit().putString("agent_antigravity_effort", value).apply() }
+
+    /** Legacy original MCP registry; migrated to the encrypted managed store on access. */
+    var mcpServersJson: String
+        get() = preferences.getString("agent_mcp_servers_json", "").orEmpty()
+        set(value) { preferences.edit().putString("agent_mcp_servers_json", value).apply() }
+
+    fun saveAntigravitySetup(model: String, effort: String) {
+        check(preferences.edit().putString("agent_antigravity_model",model).putString("agent_antigravity_effort",effort).commit()) {"Could not save Antigravity configuration"}
+    }
+
+    /** Models the signed-in account offered on the last `agy models` run, in agy's order. */
+    var antigravityModels: List<String>
+        get() = preferences.getString("agent_antigravity_models", "").orEmpty()
+            .split('\n').map(String::trim).filter(String::isNotEmpty)
+        set(value) { preferences.edit().putString("agent_antigravity_models", value.joinToString("\n")).apply() }
+
+    var antigravityModelsRefreshedMillis: Long
+        get() = preferences.getLong("agent_antigravity_models_refreshed", 0L)
+        set(value) { preferences.edit().putLong("agent_antigravity_models_refreshed", value).apply() }
+
+    fun clearAntigravityModelCache() {
+        preferences.edit()
+            .remove("agent_antigravity_model")
+            .remove("agent_antigravity_models")
+            .remove("agent_antigravity_models_refreshed")
+            .apply()
+    }
 
     var antigravitySignedIn: Boolean
         get() = preferences.getBoolean("agent_antigravity_signed_in", false)
@@ -144,7 +189,7 @@ class AppPreferences(private val context: Context) {
         get() {
             val raw = preferences.getString("selected_dev_stacks", null) ?: return emptySet()
             return runCatching {
-                val arr = JSONArray(raw)
+                val arr = JSONArray(raw ?: "[]")
                 (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.toSet()
             }.getOrDefault(emptySet())
         }
@@ -207,7 +252,7 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    fun saveProvider(profile: ProviderProfile, agent: AgentKind? = null) {
+    fun saveProvider(profile: ProviderProfile, agent: AgentKind? = null, confirmed: Boolean = false) {
         val editor = preferences.edit()
             .putString("provider_kind", profile.kind.name)
             .putString("provider_base_url", profile.baseUrl)
@@ -225,7 +270,24 @@ class AppPreferences(private val context: Context) {
                 .putString("${prefix}openrouter_order", profile.openRouterProviderOrder)
                 .putBoolean("${prefix}openrouter_allow_fallbacks", profile.openRouterAllowFallbacks)
         }
-        editor.apply()
+        if(confirmed) check(editor.commit()) {"Could not persist provider"} else editor.apply()
+    }
+
+    fun saveClaudeCustomHeaders(vault: ApiKeyVault, profile: ProviderProfile) {
+        if (profile.customHeaders.isBlank()) {
+            vault.remove(CLAUDE_CUSTOM_HEADERS_ID)
+        } else {
+            val value = "${profile.resolvedBaseUrl.trim().trimEnd('/')}\n${profile.customHeaders}"
+            vault.put(CLAUDE_CUSTOM_HEADERS_ID, java.util.Base64.getUrlEncoder().encodeToString(value.toByteArray()))
+        }
+    }
+
+    private fun loadClaudeCustomHeaders(vault: ApiKeyVault, baseUrl: String): String {
+        val encoded = vault.get(CLAUDE_CUSTOM_HEADERS_ID) ?: return ""
+        val decoded = runCatching { java.util.Base64.getUrlDecoder().decode(encoded).decodeToString() }
+            .getOrDefault("")
+        val prefix = "${baseUrl.trim().trimEnd('/')}\n"
+        return if (decoded.startsWith(prefix)) decoded.removePrefix(prefix) else ""
     }
 
     fun loadProvider(vault: ApiKeyVault, agent: AgentKind? = null): ProviderProfile {
@@ -274,12 +336,18 @@ class AppPreferences(private val context: Context) {
         } else {
             savedModel
         }
+        val baseUrl = if (useStoredValues) {
+            preferences.getString("${sourcePrefix}base_url", kind.defaultBaseUrl) ?: kind.defaultBaseUrl
+        } else {
+            kind.defaultBaseUrl
+        }
         return ProviderProfile(
             kind = kind,
-            baseUrl = if (useStoredValues) {
-                preferences.getString("${sourcePrefix}base_url", kind.defaultBaseUrl) ?: kind.defaultBaseUrl
+            baseUrl = baseUrl,
+            customHeaders = if (agent == AgentKind.CLAUDE_CODE && kind == ProviderKind.CUSTOM) {
+                loadClaudeCustomHeaders(vault, baseUrl)
             } else {
-                kind.defaultBaseUrl
+                ""
             },
             model = model,
             hasSecret = vault.contains(kind.name),
@@ -324,10 +392,11 @@ class AppPreferences(private val context: Context) {
     }
 
     fun loadProjects(): List<Project> {
-        val raw = preferences.getString("projects_json", null) ?: return emptyList()
+        // Project identity comes only from the native registry, including worker-created projects.
+        val raw = preferences.getString("projects_json", null)
         var needsSave = false
         val list = runCatching {
-            val arr = JSONArray(raw)
+            val arr = JSONArray(raw ?: "[]")
             val usedSlugs = mutableSetOf<String>()
             (0 until arr.length()).map { i ->
                 val obj = arr.getJSONObject(i)
@@ -539,6 +608,7 @@ class AppPreferences(private val context: Context) {
     }
 
     companion object {
+        private const val CLAUDE_CUSTOM_HEADERS_ID = "claude_custom_provider_headers"
         /** Install and update state that describes this phone, not the user's work. */
         val DEVICE_ONLY_KEYS = setOf(
             "runtime_setup_complete",

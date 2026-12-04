@@ -1,5 +1,6 @@
 package com.jarves.mh.ui
 
+import androidx.compose.material.icons.filled.Menu
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Intent
@@ -24,6 +25,7 @@ import com.jarves.mh.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -47,6 +49,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -80,6 +83,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -177,6 +181,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -262,9 +267,9 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.GitHubRepository
-import com.jarves.mh.ui.theme.PocketBlue
-import com.jarves.mh.ui.theme.PocketGreen
 import com.jarves.mh.ui.theme.PocketOrange
+import com.jarves.mh.ui.theme.PocketGreen
+import com.jarves.mh.ui.theme.PocketBlue
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -284,9 +289,12 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ExtendedFloatingActionButton
 
-private enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVector) {
+internal enum class RootScreen(@StringRes val labelRes: Int, val icon: ImageVector) {
     PROJECTS(R.string.tab_projects, Icons.Default.Folder),
     AGENT(R.string.tab_agent, Icons.Default.SmartToy),
+    NEX(R.string.nav_nex, Icons.Default.AutoAwesome),
+    CLOUD_PC(R.string.nav_cloud_pc, Icons.Default.DesktopWindows),
+    ACTIVITY(R.string.nav_activity, Icons.Default.History),
     SETTINGS(R.string.tab_settings, Icons.Default.Settings),
     POCKETFORGE(R.string.tab_pocketforge, Icons.Default.Code),
 }
@@ -299,7 +307,9 @@ private enum class WorkspaceTab(@StringRes val labelRes: Int, val icon: ImageVec
 }
 
 @Composable
-fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
+fun PocketDevApp(viewModel: MainViewModel = com.jarves.mh.pocketforge.PhoneProjectHost.get(
+    LocalContext.current.applicationContext as android.app.Application,
+)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val projectsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -404,11 +414,22 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onSwitchChat = viewModel::switchReadOnlyChat,
             onContinueHere = viewModel::activateReadOnlyProject,
         )
-        state.activeProject != null && state.workspaceVisible -> WorkspaceScreen(
+        else -> KageHome(state, viewModel, projectsListState) { WorkspaceDestination(state, viewModel) }
+
+    }
+}
+
+@Composable
+internal fun WorkspaceDestination(state: AppUiState, viewModel: MainViewModel) {
+    WorkspaceScreen(
             state = state,
-            onBack = viewModel::closeProject,
+            onBack = LocalKageNavigation.current.openDrawer,
             onSend = viewModel::sendPrompt,
             onStop = viewModel::stopTask,
+            onOpenContext = viewModel::openContextSheet,
+            onCloseContext = viewModel::closeContextSheet,
+            onCompact = viewModel::compactConversation,
+            onSetContextBudget = viewModel::setCompactBudget,
             onSteerFollowUp = viewModel::steerQueuedFollowUp,
             onRemoveFollowUp = viewModel::removeQueuedFollowUp,
             onApproval = viewModel::answerApproval,
@@ -468,15 +489,14 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
             onOpenAndroidLogLine = viewModel::openAndroidLogLine,
             onCancelAndroidBuild = viewModel::cancelAndroidBuild,
             onCleanAndroid = viewModel::cleanAndroidProject,
+            sessionHeader = { AgentSessionAccess(state, viewModel) },
             onInstallAndroidTools = { viewModel.installDevStack(DevStack.ANDROID) },
         )
-        else -> RootScreenHost(state, viewModel, projectsListState)
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AntigravityOnboardingScreen(
+internal fun AntigravityOnboardingScreen(
     state: AppUiState,
     currentLanguageCode: String,
     onSetLanguage: (String) -> Unit,
@@ -561,11 +581,11 @@ private fun AntigravityOnboardingScreen(
                     ) { Text(stringResource(R.string.ws_agy_complete_signin)) }
                 }
                 AntigravityAuthStatus.SIGNED_IN -> {
-                    Surface(color = PocketGreen.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp)) {
                         Text(
                             state.antigravityAuth.accountEmail?.let { stringResource(R.string.ws_agy_connected_as, it) } ?: stringResource(R.string.ws_agy_google_connected),
                             Modifier.fillMaxWidth().padding(16.dp),
-                            color = PocketGreen,
+                            color = MaterialTheme.colorScheme.tertiary,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -589,7 +609,7 @@ private fun AntigravityOnboardingScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InitialLanguageSetupScreen(
+internal fun InitialLanguageSetupScreen(
     currentLanguageCode: String,
     themeMode: AppThemeMode = AppThemeMode.DARK,
     onToggleTheme: () -> Unit = {},
@@ -604,7 +624,7 @@ private fun InitialLanguageSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("kage", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -896,7 +916,7 @@ private fun BackgroundTaskSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("kage", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -967,7 +987,7 @@ private fun BackgroundTaskSetupScreen(
                             Text(stringResource(R.string.bg_step_indicator, currentStep + 1, 3), color = MaterialTheme.colorScheme.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                             Text(currentTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        if (currentGranted) Icon(Icons.Default.Check, stringResource(R.string.bg_status_granted), tint = PocketGreen)
+                        if (currentGranted) Icon(Icons.Default.Check, stringResource(R.string.bg_status_granted), tint = MaterialTheme.colorScheme.tertiary)
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(currentDescription, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
@@ -1077,7 +1097,7 @@ private fun PermissionSummaryRow(
         Icon(
             icon,
             null,
-            tint = if (active) MaterialTheme.colorScheme.primary else if (complete) PocketGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (active) MaterialTheme.colorScheme.primary else if (complete) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(12.dp))
@@ -1089,7 +1109,7 @@ private fun PermissionSummaryRow(
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
         )
         when {
-            complete -> Icon(Icons.Default.Check, stringResource(R.string.bg_status_granted), tint = PocketGreen, modifier = Modifier.size(18.dp))
+            complete -> Icon(Icons.Default.Check, stringResource(R.string.bg_status_granted), tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
             active -> Text(stringResource(R.string.bg_status_required), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             else -> Text(stringResource(R.string.bg_status_next), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
@@ -1132,7 +1152,7 @@ private fun getDevStackVisuals(stack: DevStack): DevStackVisuals = when (stack) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RuntimeSetupPromptScreen(
+internal fun RuntimeSetupPromptScreen(
     selectedStacks: Set<DevStack>,
     selectedAgent: AgentKind = AgentKind.CLAUDE_CODE,
     themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -1172,7 +1192,7 @@ private fun RuntimeSetupPromptScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("kage", fontWeight = FontWeight.Bold)
                     }
                 },
                 navigationIcon = {
@@ -1267,15 +1287,15 @@ private fun RuntimeSetupPromptScreen(
                             }
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (compatible) PocketGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
-                                border = BorderStroke(0.5.dp, if (compatible) PocketGreen.copy(alpha = 0.35f) else MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                color = if (compatible) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                                border = BorderStroke(0.5.dp, if (compatible) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             ) {
                                 Text(
                                     text = if (compatible) stringResource(R.string.runtime_setup_status_ready) else stringResource(R.string.runtime_setup_status_unsupported),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (compatible) PocketGreen else MaterialTheme.colorScheme.error,
+                                    color = if (compatible) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                                 )
                             }
                         }
@@ -1421,7 +1441,7 @@ private fun RuntimeSetupPromptScreen(
                             )
                             Text("Ubuntu  ·  Node.js  ·  npm  ·  Git", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         }
-                        Icon(Icons.Default.Check, stringResource(R.string.tools_included), tint = PocketGreen, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Check, stringResource(R.string.tools_included), tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -1436,7 +1456,7 @@ private fun RuntimeSetupPromptScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column {
-                        AgentKind.entries.forEachIndexed { index, agent ->
+                        com.jarves.mh.model.originalAgentKinds.forEachIndexed { index, agent ->
                             AgentChoiceRow(
                                 agent = agent,
                                 title = stringResource(agent.titleRes()),
@@ -1445,7 +1465,7 @@ private fun RuntimeSetupPromptScreen(
                                 selected = selectedAgent == agent,
                                 onClick = { onSelectAgent(agent) },
                             )
-                            if (index != AgentKind.entries.lastIndex) {
+                            if (index != com.jarves.mh.model.originalAgentKinds.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 62.dp),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -1586,6 +1606,7 @@ private fun toolchainDownloadSummary(selected: Set<DevStack>, agent: AgentKind):
         when (agent) {
             AgentKind.CLAUDE_CODE -> CLAUDE_RUNTIME_DOWNLOAD_MB
             AgentKind.DEEPSEEK_HARNESS -> DSH_RUNTIME_DOWNLOAD_MB
+            AgentKind.POCKETFORGE -> 0
             AgentKind.ANTIGRAVITY -> AGY_RUNTIME_DOWNLOAD_MB
         } +
         (if (DevStack.PYTHON in selected) PYTHON_RUNTIME_DOWNLOAD_MB else 0) +
@@ -1675,11 +1696,13 @@ private fun AgentChoiceRow(
     val accent = when (agent) {
         AgentKind.CLAUDE_CODE -> Color(0xFFD97757)
         AgentKind.DEEPSEEK_HARNESS -> Color(0xFF4D6BFE)
+        AgentKind.POCKETFORGE -> PocketBlue
         AgentKind.ANTIGRAVITY -> Color(0xFF4285F4)
     }
     val mark = when (agent) {
         AgentKind.CLAUDE_CODE -> "CC"
         AgentKind.DEEPSEEK_HARNESS -> "DS"
+        AgentKind.POCKETFORGE -> "PF"
         AgentKind.ANTIGRAVITY -> "AG"
     }
     Row(
@@ -1711,13 +1734,13 @@ private fun AgentChoiceRow(
                 if (agent == AgentKind.DEEPSEEK_HARNESS) {
                     Spacer(Modifier.width(7.dp))
                     Surface(
-                        color = PocketOrange.copy(alpha = 0.14f),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             recommendedLabel,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            color = PocketOrange,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1749,10 +1772,11 @@ private fun AgentChoiceRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AgentSwitchSheet(
+internal fun AgentSwitchSheet(
     selected: AgentKind,
     onSelect: (AgentKind) -> Unit,
     onDismiss: () -> Unit,
+    workspaceActions: @Composable () -> Unit = {},
 ) {
     // Resolve text before entering ModalBottomSheet. Dialog windows can expose
     // the activity's base resources instead of our dynamically localized context.
@@ -1760,7 +1784,7 @@ private fun AgentSwitchSheet(
     val sheetTitle = localizedContext.getString(R.string.agent_choose_title)
     val sheetDescription = localizedContext.getString(R.string.agent_choose_desc)
     val recommendedLabel = localizedContext.getString(R.string.agent_recommended)
-    val agentLabels = AgentKind.entries.associateWith { agent ->
+    val agentLabels = com.jarves.mh.model.originalAgentKinds.associateWith { agent ->
         localizedContext.getString(agent.titleRes()) to
             localizedContext.getString(agent.subtitleRes())
     }
@@ -1782,6 +1806,7 @@ private fun AgentSwitchSheet(
                 fontSize = 13.sp,
             )
             Spacer(Modifier.height(16.dp))
+            workspaceActions()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -1789,7 +1814,7 @@ private fun AgentSwitchSheet(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column {
-                    AgentKind.entries.forEachIndexed { index, agent ->
+                    com.jarves.mh.model.originalAgentKinds.forEachIndexed { index, agent ->
                         val labels = agentLabels.getValue(agent)
                         AgentChoiceRow(
                             agent = agent,
@@ -1799,7 +1824,7 @@ private fun AgentSwitchSheet(
                             selected = agent == selected,
                             onClick = { onSelect(agent) },
                         )
-                        if (index != AgentKind.entries.lastIndex) {
+                        if (index != com.jarves.mh.model.originalAgentKinds.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 62.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -1886,7 +1911,7 @@ private fun localizeRuntimeMessage(message: String): String {
         trimmed.equals("Setup complete", ignoreCase = true) -> {
             stringResource(R.string.runtime_msg_setup_complete)
         }
-        trimmed.contains("Resuming Mobile Harness setup", ignoreCase = true) -> {
+        trimmed.contains("Resuming kage setup", ignoreCase = true) -> {
             stringResource(R.string.runtime_msg_resuming_setup)
         }
         trimmed.startsWith("Downloading ") && !trimmed.startsWith("Downloading: ") -> {
@@ -1938,7 +1963,7 @@ private fun RuntimeInstallationScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = KageSpace.md),
             verticalArrangement = Arrangement.Top,
         ) {
             StepDots(0)
@@ -1948,7 +1973,7 @@ private fun RuntimeInstallationScreen(
                     stringResource(R.string.bg_step_indicator, 1, 3),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PocketOrange,
+                    color = MaterialTheme.colorScheme.primary,
                     letterSpacing = 1.1.sp,
                 )
                 Spacer(Modifier.weight(1f))
@@ -1991,34 +2016,9 @@ private fun RuntimeInstallationScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.setup_installation_progress), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text("${(state.startupProgress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { state.startupProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.setup_estimated_time, setupTimeEstimate(state.selectedDevStacks)),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.5.sp,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        state.startupBytes?.let { (downloaded, total) ->
-                            Text(
-                                "${formatMegabytes(downloaded)} / ${formatMegabytes(total)}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.5.sp,
-                            )
-                        }
-                    }
+                    OperationProgress(localizeRuntimeMessage(state.startupMessage),
+                        state.startupBytes?.first, state.startupBytes?.second, state.startupIndeterminate)
+
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -2052,76 +2052,27 @@ private fun StartupLoadingScreen(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
-    val messages = listOf(
-        stringResource(R.string.startup_msg_setting_up),
-        stringResource(R.string.startup_msg_preparing_tools),
-        stringResource(R.string.startup_msg_almost_ready),
-    )
-    var messageIndex by remember(state.startupStage) { mutableIntStateOf(0) }
-    LaunchedEffect(messages) {
-        while (true) {
-            delay(3_000)
-            messageIndex = (messageIndex + 1) % messages.size
-        }
-    }
-    val logoTransition = rememberInfiniteTransition(label = "startup logo")
-    val logoPulse by logoTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_400),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "startup logo pulse",
-    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandMark(
-                Modifier.graphicsLayer {
-                    scaleX = logoPulse
-                    scaleY = logoPulse
-                    alpha = 0.82f + ((logoPulse - 0.96f) / 0.08f) * 0.18f
-                },
-            )
-            Spacer(Modifier.height(22.dp))
-            AnimatedContent(
-                targetState = messages[messageIndex],
-                label = "startup message",
-            ) { message ->
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            AnimatedThinkingDots(dotColor = MaterialTheme.colorScheme.primary)
+            BrandMark()
+            Spacer(Modifier.height(KageSpace.lg))
+            OperationProgress(localizeRuntimeMessage(state.startupMessage), state.startupBytes?.first,
+                state.startupBytes?.second, state.startupIndeterminate)
+
         }
     }
 }
 
 @Composable
 private fun WorkspaceLaunchExperience(state: AppUiState) {
-    val pulseTransition = rememberInfiniteTransition(label = "workspace launch")
-    val glow by pulseTransition.animateFloat(
-        initialValue = 0.18f,
-        targetValue = 0.48f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes { durationMillis = 1_400 },
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "workspace glow",
-    )
     val agentVersion = state.installedAgentVersions[state.agentKind]
-    val agentReady = state.startupMessage.contains("ready", ignoreCase = true) || state.startupProgress >= 0.75f
+    val agentReady = state.startupStage == StartupStage.READY
 
     Text(
         stringResource(R.string.workspace_launch_badge),
@@ -2157,7 +2108,7 @@ private fun WorkspaceLaunchExperience(state: AppUiState) {
                 Box(
                     Modifier
                         .size(58.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = glow), RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
                         .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2184,14 +2135,14 @@ private fun WorkspaceLaunchExperience(state: AppUiState) {
                     )
                 }
                 Surface(
-                    color = PocketGreen.copy(alpha = 0.12f),
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, PocketGreen.copy(alpha = 0.3f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)),
                 ) {
                     Text(
                         if (agentReady) stringResource(R.string.ws_launch_badge_ready) else stringResource(R.string.ws_launch_badge_starting),
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        color = PocketGreen,
+                        color = MaterialTheme.colorScheme.tertiary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.7.sp,
@@ -2254,7 +2205,7 @@ private fun LaunchStatusRow(icon: ImageVector, label: String, status: String, co
             Modifier
                 .size(28.dp)
                 .background(
-                    if (complete) PocketGreen.copy(alpha = 0.11f) else MaterialTheme.colorScheme.surfaceVariant,
+                    if (complete) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.11f) else MaterialTheme.colorScheme.surfaceVariant,
                     RoundedCornerShape(9.dp),
                 ),
             contentAlignment = Alignment.Center,
@@ -2262,7 +2213,7 @@ private fun LaunchStatusRow(icon: ImageVector, label: String, status: String, co
             Icon(
                 if (complete) Icons.Default.Check else icon,
                 contentDescription = null,
-                tint = if (complete) PocketGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (complete) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -2270,7 +2221,7 @@ private fun LaunchStatusRow(icon: ImageVector, label: String, status: String, co
         Text(label, modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Text(
             status,
-            color = if (complete) PocketGreen else MaterialTheme.colorScheme.primary,
+            color = if (complete) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -2391,7 +2342,7 @@ private fun StartupErrorScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("kage", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -2407,7 +2358,7 @@ private fun StartupErrorScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(28.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(KageSpace.lg),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -2421,7 +2372,7 @@ private fun StartupErrorScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                message ?: stringResource(R.string.ws_error_try_again_msg),
+                if(isOffline) "Connect to the internet and try again. Your setup can be retried." else stringResource(R.string.ws_error_try_again_msg),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -2469,12 +2420,17 @@ private fun formatMegabytes(bytes: Long): String = "%.1f MB".format(bytes / 1_04
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RootScreenHost(
+internal fun RootScreenHost(
     state: AppUiState,
     viewModel: MainViewModel,
     projectsListState: LazyListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() },
+    initialDestination: RootScreen = RootScreen.PROJECTS,
+    embedded: Boolean = false,
 ) {
-    var screen by rememberSaveable { mutableStateOf(RootScreen.PROJECTS) }
+    val kageNavigation = LocalKageNavigation.current
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var screen by rememberSaveable(initialDestination) { mutableStateOf(initialDestination) }
     var showQuickTerminal by rememberSaveable { mutableStateOf(false) }
     var openBackup by rememberSaveable { mutableStateOf(false) }
 
@@ -2495,30 +2451,17 @@ private fun RootScreenHost(
     val terminalCurrentCommand by viewModel.terminalCurrentCommand.collectAsStateWithLifecycle()
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (!keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                RootScreen.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = screen == tab,
-                        onClick = { screen = tab },
-                        icon = {
-                            BadgedBox(
-                                badge = { if (tab == RootScreen.SETTINGS && !state.backupFeatureSeen) Badge() },
-                            ) { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) }
-                        },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
-                }
-            }
+            if (!embedded && !keyboardVisible) FloatingPillNavigation(
+                items = RootScreen.entries.map { PillDestination(stringResource(it.labelRes), it.icon) },
+                selectedIndex = screen.ordinal,
+                onSelect = { screen = RootScreen.entries[it] },
+            )
         },
         floatingActionButton = {
-            if (screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
+            if (!embedded && screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
                 ExtendedFloatingActionButton(
                     onClick = { showQuickTerminal = true },
                     icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
@@ -2530,12 +2473,18 @@ private fun RootScreenHost(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (screen) {
+            AnimatedContent(targetState = screen, transitionSpec = {
+                androidx.compose.animation.fadeIn(tween(180)) togetherWith androidx.compose.animation.fadeOut(tween(150))
+            }, label = "Primary destination") { destination ->
+            when (destination) {
+                RootScreen.ACTIVITY -> DeviceDestination("Activity", "Agent Activity")
+                RootScreen.NEX -> NexScreen()
+                RootScreen.CLOUD_PC -> com.jarves.mh.cloudpc.CloudPcScreen()
                 RootScreen.PROJECTS -> ProjectsScreen(
                     state = state,
                     listState = projectsListState,
-                    onOpen = viewModel::openProject,
-                    onCreate = viewModel::createProject,
+                    onOpen = {viewModel.openProject(it);kageNavigation.showChat()},
+                    onCreate = {viewModel.createProject(it);kageNavigation.showChat()},
                     onCreateAndroid = viewModel::createAndroidProject,
                     onCreateQuickProject = viewModel::createQuickProject,
                     onImportZip = viewModel::importZipProject,
@@ -2546,80 +2495,25 @@ private fun RootScreenHost(
                     onDisconnectGitHub = viewModel::disconnectGitHub,
                     onCloneGitHub = viewModel::cloneGitHubRepository,
                     onRenameProject = viewModel::renameProject,
-                    onDeleteProject = viewModel::deleteProject,
+                    onDeleteProject = { id ->
+                        scope.launch {
+                            val result = snackbar.showSnackbar("Delete project?", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
+                            if (result != androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.deleteProject(id)
+                        }
+                    },
                     onSettings = { screen = RootScreen.SETTINGS },
                     onPing = viewModel::pingApi,
                     onToggleTheme = viewModel::toggleTheme,
                     onInstallUpdate = viewModel::installAppUpdate,
                 )
-                RootScreen.AGENT -> AgentScreen(
-                    state = state,
-                    onSaveProvider = { profile, key ->
-                        viewModel.updateProvider(profile, key)
-                    },
-                    onDiscoverModels = viewModel::discoverModels,
-                    onValidateProvider = viewModel::validateProvider,
-                    onPing = viewModel::pingApi,
-                    getSavedApiKey = viewModel::getSavedApiKey,
-                    getSavedApiKeys = viewModel::getSavedApiKeys,
-                    onAddApiKey = viewModel::addApiKey,
-                    onActivateApiKey = viewModel::activateApiKey,
-                    onRemoveApiKey = viewModel::removeApiKey,
-                    onSelectAgent = viewModel::selectAgent,
-                    onInstallAgent = viewModel::installAgent,
-                    onCheckAgentUpdates = viewModel::checkAgentUpdates,
-                    onUpdateAgent = viewModel::updateAgent,
-                    onStartAntigravityLogin = viewModel::startAntigravityLogin,
-                    onSubmitAntigravityCode = viewModel::submitAntigravityCode,
-                    onLogoutAntigravity = viewModel::logoutAntigravity,
-                    onRefreshAntigravityModels = viewModel::refreshAntigravityModels,
-                    onSetAntigravityModel = viewModel::setAntigravityModel,
-                    onSetAntigravityEffort = viewModel::setAntigravityEffort,
-                )
+                RootScreen.AGENT -> OriginalAgentHub(state, viewModel)
+                RootScreen.SETTINGS -> AppWideSettings(state, viewModel)
                 RootScreen.POCKETFORGE -> PocketForgeScreen()
-                RootScreen.SETTINGS -> SettingsScreen(
-                    state = state,
-                    showBackupDot = !state.backupFeatureSeen,
-                    onBackupOpened = {
-                        openBackup = false
-                        viewModel.markBackupFeatureSeen()
-                    },
-                    openBackup = openBackup,
-                    onSaveProvider = { profile, key ->
-                        viewModel.updateProvider(profile, key)
-                    },
-                    onDiscoverModels = viewModel::discoverModels,
-                    onValidateProvider = viewModel::validateProvider,
-                    onSetThemeMode = viewModel::setThemeMode,
-                    onSetLanguage = viewModel::setLanguage,
-                    onPing = viewModel::pingApi,
-                    onClearTerminal = viewModel::clearTerminal,
-                    getSavedApiKey = viewModel::getSavedApiKey,
-                    getSavedApiKeys = viewModel::getSavedApiKeys,
-                    onAddApiKey = viewModel::addApiKey,
-                    onActivateApiKey = viewModel::activateApiKey,
-                    onRemoveApiKey = viewModel::removeApiKey,
-                    onInstallDevStack = viewModel::installDevStack,
-                    onRemoveDevStack = viewModel::removeDevStack,
-                    onInstallAgent = viewModel::installAgent,
-                    onCheckAgentUpdates = viewModel::checkAgentUpdates,
-                    onUpdateAgent = viewModel::updateAgent,
-                    onStartAntigravityLogin = viewModel::startAntigravityLogin,
-                    onSubmitAntigravityCode = viewModel::submitAntigravityCode,
-                    onLogoutAntigravity = viewModel::logoutAntigravity,
-                    onRefreshAntigravityModels = viewModel::refreshAntigravityModels,
-                    onSetAntigravityModel = viewModel::setAntigravityModel,
-                    onSetAntigravityEffort = viewModel::setAntigravityEffort,
-                    initialDebugUpdateManifestUrl = viewModel.debugUpdateManifestUrl(),
-                    onSetDebugUpdateManifestUrl = viewModel::setDebugUpdateManifestUrl,
-                    onClearDebugUpdateManifestUrl = viewModel::clearDebugUpdateManifestUrl,
-                    onRefreshDiagnostics = viewModel::refreshDeveloperDiagnostics,
-                    onStopInactiveProcesses = viewModel::stopInactiveDeveloperProcesses,
-                    onClearRuntimeCache = viewModel::clearDeveloperRuntimeCache,
-                )
             }
         }
     }
+    }
+
     if (showQuickTerminal) {
         QuickTerminalSheet(
             onDismiss = { showQuickTerminal = false },
@@ -2722,7 +2616,7 @@ private fun QuickTerminalSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProviderSetupScreen(
+internal fun ProviderSetupScreen(
     initial: ProviderProfile,
     onboarding: Boolean,
     agentKind: AgentKind = AgentKind.CLAUDE_CODE,
@@ -2745,6 +2639,7 @@ private fun ProviderSetupScreen(
     var baseUrl by rememberSaveable { mutableStateOf(initial.baseUrl.ifBlank { initial.kind.defaultBaseUrl }) }
     var model by rememberSaveable { mutableStateOf(initial.model.ifBlank { initial.kind.defaultModel }) }
     var dshApi by rememberSaveable { mutableStateOf(initial.dshApi.ifBlank { "anthropic-messages" }) }
+    var customHeaders by remember(agentKind, initial.customHeaders) { mutableStateOf(initial.customHeaders) }
     var apiKey by rememberSaveable { mutableStateOf("") }
     var showAgentPicker by rememberSaveable { mutableStateOf(false) }
 
@@ -2815,6 +2710,7 @@ private fun ProviderSetupScreen(
                             selected = it
                             baseUrl = it.defaultBaseUrl
                             model = it.defaultModel
+                            customHeaders = ""
                             apiKey = ""
                         }
                     },
@@ -2829,8 +2725,11 @@ private fun ProviderSetupScreen(
                     model = model,
                     dshApi = dshApi,
                     apiKey = apiKey,
+                    customHeaders = customHeaders,
+                    onCustomHeaders = { customHeaders = it },
                     onBaseUrl = {
                         baseUrl = it
+                        customHeaders = ""
                         if (agentKind == AgentKind.DEEPSEEK_HARNESS && selected == ProviderKind.CUSTOM) {
                             dshApi = inferredDshApiForUrl(it)
                         }
@@ -2841,15 +2740,15 @@ private fun ProviderSetupScreen(
                     hasStoredSecret = initial.kind == selected && initial.hasSecret,
                     onDiscover = {
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onDiscover(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey)
+                        onDiscover(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey)
                     },
                     onValidate = { models ->
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onValidate(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey, models)
+                        onValidate(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey, models)
                     },
                     onSave = {
                         val url = if (selected.fixedBaseUrl) selected.defaultBaseUrl else baseUrl.trim()
-                        onSave(ProviderProfile(selected, url, model.trim(), dshApi = dshApi), apiKey)
+                        onSave(ProviderProfile(selected, url, model.trim(), dshApi = dshApi, customHeaders = customHeaders), apiKey)
                     },
                     onChangeAgent = { showAgentPicker = true },
                     onSkip = onSkip,
@@ -3083,6 +2982,7 @@ private fun providerTitleResource(provider: ProviderKind): Int = when (provider)
     ProviderKind.DEEPSEEK -> R.string.provider_title_deepseek
     ProviderKind.KIMI -> R.string.provider_title_kimi
     ProviderKind.OPENCODE_ZEN -> R.string.provider_title_opencode
+    ProviderKind.OPENCODE_GO -> R.string.provider_title_opencode_go
     ProviderKind.NVIDIA_NIM -> R.string.provider_title_nvidia
     ProviderKind.CUSTOM -> R.string.provider_title_custom
 }
@@ -3095,6 +2995,7 @@ private fun providerSubtitleResource(provider: ProviderKind): Int = when (provid
     ProviderKind.DEEPSEEK -> R.string.provider_subtitle_deepseek
     ProviderKind.KIMI, ProviderKind.CUSTOM -> R.string.provider_subtitle_anthropic_compatible
     ProviderKind.OPENCODE_ZEN -> R.string.provider_subtitle_opencode
+    ProviderKind.OPENCODE_GO -> R.string.provider_subtitle_opencode_go
     ProviderKind.NVIDIA_NIM -> R.string.provider_subtitle_nvidia
 }
 
@@ -3111,6 +3012,7 @@ private fun ProviderChoiceRow(
         ProviderKind.DEEPSEEK -> Color(0xFF4D6BFE)
         ProviderKind.KIMI -> Color(0xFF8B7CF6)
         ProviderKind.OPENCODE_ZEN -> Color(0xFF22C55E)
+        ProviderKind.OPENCODE_GO -> Color(0xFF0EA5E9)
         ProviderKind.NVIDIA_NIM -> Color(0xFF76B900)
         ProviderKind.CUSTOM -> PocketOrange
     }
@@ -3121,6 +3023,7 @@ private fun ProviderChoiceRow(
         ProviderKind.DEEPSEEK -> "DS"
         ProviderKind.KIMI -> "K"
         ProviderKind.OPENCODE_ZEN -> "Z"
+        ProviderKind.OPENCODE_GO -> "GO"
         ProviderKind.NVIDIA_NIM -> "NV"
         ProviderKind.CUSTOM -> "<>"
     }
@@ -3201,6 +3104,8 @@ private fun ProviderCredentialsStep(
     model: String,
     dshApi: String = "anthropic-messages",
     apiKey: String,
+    customHeaders: String,
+    onCustomHeaders: (String) -> Unit,
     onBaseUrl: (String) -> Unit,
     onModel: (String) -> Unit,
     onDshApi: (String) -> Unit = {},
@@ -3401,6 +3306,14 @@ private fun ProviderCredentialsStep(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (agentKind == AgentKind.CLAUDE_CODE && provider == ProviderKind.CUSTOM) {
+                        CustomProviderHeadersField(customHeaders) {
+                            onCustomHeaders(it)
+                            status = null
+                            statusDetails = null
+                            models = emptyList()
+                        }
+                    }
                     if (agentKind == AgentKind.DEEPSEEK_HARNESS && provider in DSH_PROTOCOL_PROVIDERS && !provider.fixedProtocol) {
                         DshApiProtocolPicker(selected = dshApi, onSelected = { onDshApi(it); status = null })
                     }
@@ -3613,7 +3526,8 @@ private fun ProjectsScreen(
     onToggleTheme: () -> Unit,
     onInstallUpdate: () -> Unit,
 ) {
-    var showCreate by rememberSaveable { mutableStateOf(false) }
+    val kageNavigation=LocalKageNavigation.current
+    var showCreate by rememberSaveable { mutableStateOf(kageNavigation.newProject) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
     var showGitDialog by rememberSaveable { mutableStateOf(false) }
     var showGitHubDialog by rememberSaveable { mutableStateOf(false) }
@@ -3631,13 +3545,15 @@ private fun ProjectsScreen(
         if (uri != null) onImportZip(uri)
     }
     LaunchedEffect(state.appUpdate?.versionCode) {
-        if (state.appUpdate != null) showUpdateDialog = true
+        state.appUpdate?.let { update ->
+            if (com.jarves.mh.update.UpdateCoordinator.claimPrompt(context, update.versionCode)) showUpdateDialog = true
+        }
     }
     Scaffold(
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 8.dp),
-                title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text("Mobile Harness", fontWeight = FontWeight.Bold) } },
+                modifier = Modifier,
+                title = { Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(compact = true); Spacer(Modifier.width(9.dp)); Text("kage", fontWeight = FontWeight.Bold) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
@@ -3645,7 +3561,7 @@ private fun ProjectsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -3764,7 +3680,7 @@ private fun ProjectsScreen(
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 ) {
                                     Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Code, null, tint = PocketOrange, modifier = Modifier.size(19.dp))
+                                        Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
@@ -3789,24 +3705,28 @@ private fun ProjectsScreen(
                     }
                 }
             }
+            state.appUpdateError?.let { error ->
+                item { Text(stringResource(R.string.native_update_error, error),
+                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            }
             state.appUpdate?.let { update ->
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable { showUpdateDialog = true },
                         shape = RoundedCornerShape(20.dp),
-                        color = PocketOrange.copy(alpha = 0.11f),
-                        border = BorderStroke(1.dp, PocketOrange.copy(alpha = 0.45f)),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     ) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = CircleShape, color = PocketOrange.copy(alpha = 0.18f), modifier = Modifier.size(46.dp)) {
-                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Download, null, tint = PocketOrange) }
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), modifier = Modifier.size(46.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary) }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Mobile Harness ${update.versionName}", fontWeight = FontWeight.Bold)
+                                Text("kage ${update.versionName}", fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.ws_update_ready), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(stringResource(R.string.ws_update), color = PocketOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(stringResource(R.string.ws_update), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
@@ -3814,50 +3734,8 @@ private fun ProjectsScreen(
             item { Text(stringResource(R.string.projects_your_projects), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             if (projects.isEmpty()) {
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = PocketOrange.copy(alpha = 0.15f),
-                                modifier = Modifier.size(56.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Folder,
-                                        contentDescription = null,
-                                        tint = PocketOrange,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                stringResource(R.string.projects_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                stringResource(R.string.projects_empty_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 20.sp,
-                            )
-                        }
-                    }
+                    HarnessEmptyState(Icons.Default.Folder, stringResource(R.string.projects_empty_title),
+                        stringResource(R.string.an_create_project), { showCreate = true })
                 }
             } else {
                 items(projects, key = { it.id }) { project ->
@@ -3874,74 +3752,23 @@ private fun ProjectsScreen(
             }
         }
     }
-    if (showCreate) AlertDialog(
-        onDismissRequest = { showCreate = false },
-        title = { Text(stringResource(R.string.an_create_project)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ws_project_name)) }, singleLine = true)
-                Text(stringResource(R.string.project_type), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AssistChip(
-                        onClick = { androidTemplate = null },
-                        label = { Text(stringResource(R.string.project_type_general)) },
-                        leadingIcon = { if (androidTemplate == null) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.COMPOSE },
-                        label = { Text(stringResource(R.string.project_type_compose)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.COMPOSE) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                    AssistChip(
-                        onClick = { androidTemplate = AndroidTemplate.XML },
-                        label = { Text(stringResource(R.string.project_type_xml)) },
-                        leadingIcon = { if (androidTemplate == AndroidTemplate.XML) Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                    )
-                }
-                Text(
-                    stringResource(
-                        when (androidTemplate) {
-                            AndroidTemplate.COMPOSE -> R.string.project_type_compose_desc
-                            AndroidTemplate.XML -> R.string.project_type_xml_desc
-                            null -> R.string.project_type_general_desc
-                        },
-                    ),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (androidTemplate != null) {
-                    Text(
-                        stringResource(R.string.an_template_info, 28, 36),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (name.isNotBlank()) {
-                    Text(
-                        stringResource(R.string.ws_terminal_folder, "/workspace/${projectSlug(name)}"),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+    if (showCreate) ModalBottomSheet(onDismissRequest={showCreate=false},containerColor=MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.an_create_project),style=MaterialTheme.typography.titleLarge)
+            OutlinedTextField(name,{name=it},label={Text(stringResource(R.string.ws_project_name))},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
+            Text(stringResource(R.string.project_type),style=MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=androidTemplate==null,onClick={androidTemplate=null},label={Text(stringResource(R.string.project_type_general))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.COMPOSE,onClick={androidTemplate=AndroidTemplate.COMPOSE},label={Text(stringResource(R.string.project_type_compose))})
+                FilterChip(selected=androidTemplate==AndroidTemplate.XML,onClick={androidTemplate=AndroidTemplate.XML},label={Text(stringResource(R.string.project_type_xml))})
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    androidTemplate?.let { onCreateAndroid(name, it) } ?: onCreate(name)
-                    showCreate = false
-                    name = ""
-                    androidTemplate = null
-                },
-                enabled = name.isNotBlank(),
-            ) { Text(stringResource(R.string.ws_create)) }
-        },
-        dismissButton = { TextButton(onClick = { showCreate = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
+            Text(stringResource(when(androidTemplate) {AndroidTemplate.COMPOSE->R.string.project_type_compose_desc;AndroidTemplate.XML->R.string.project_type_xml_desc;null->R.string.project_type_general_desc}),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick={androidTemplate?.let {onCreateAndroid(name,it)} ?: onCreate(name);showCreate=false;name="";androidTemplate=null},enabled=name.isNotBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text(stringResource(R.string.ws_create))}
+        }
+    }
     if (showGitDialog) AlertDialog(
         onDismissRequest = { if (!state.gitCloneRunning) showGitDialog = false },
-        icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
+        icon = { Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.ws_clone_git_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3971,7 +3798,7 @@ private fun ProjectsScreen(
         }
         AlertDialog(
             onDismissRequest = { if (!state.gitCloneRunning) showGitHubDialog = false },
-            icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
+            icon = { Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(state.githubLogin?.let { stringResource(R.string.projects_github_account, it) } ?: stringResource(R.string.projects_connect_github)) },
             text = {
                 when (state.githubAuthStatus) {
@@ -4042,7 +3869,7 @@ private fun ProjectsScreen(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 ) {
                                     Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(if (repository.private) Icons.Default.Key else Icons.Default.Code, null, modifier = Modifier.size(17.dp), tint = PocketOrange)
+                                        Icon(if (repository.private) Icons.Default.Key else Icons.Default.Code, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(9.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(repository.fullName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -4078,8 +3905,11 @@ private fun ProjectsScreen(
         val downloaded = state.appUpdateDownloadedBytes
         val progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
         AlertDialog(
-            onDismissRequest = { if (!installing) showUpdateDialog = false },
-            icon = { Icon(Icons.Default.Download, null, tint = PocketOrange, modifier = Modifier.size(34.dp)) },
+            onDismissRequest = { if (!installing) {
+                com.jarves.mh.update.UpdateCoordinator.defer(context, update.versionCode)
+                showUpdateDialog = false
+            } },
+            icon = { Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) },
             title = { Text(stringResource(R.string.ws_update_to, update.versionName), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4103,7 +3933,7 @@ private fun ProjectsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (installing) Text(stringResource(R.string.ws_update_verified_installing), color = PocketGreen, fontSize = 13.sp)
+                    if (installing) Text(stringResource(R.string.ws_update_verified_installing), color = MaterialTheme.colorScheme.tertiary, fontSize = 13.sp)
                     state.appUpdateError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
                 }
             },
@@ -4120,10 +3950,13 @@ private fun ProjectsScreen(
                         }
                     },
                 ) {
-                    Text(when { !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.ws_download_and_install) })
+                    Text(when { !canInstall -> stringResource(R.string.ws_grant_permission); downloading -> stringResource(R.string.ws_downloading_ellipsis); installing -> stringResource(R.string.tools_installing); else -> stringResource(R.string.native_update_now) })
                 }
             },
-            dismissButton = { if (!installing) TextButton(onClick = { showUpdateDialog = false }) { Text(stringResource(R.string.ws_later)) } },
+            dismissButton = { if (!installing) TextButton(onClick = {
+                com.jarves.mh.update.UpdateCoordinator.defer(context, update.versionCode)
+                showUpdateDialog = false
+            }) { Text(stringResource(R.string.ws_later)) } },
         )
     }
 }
@@ -4154,9 +3987,9 @@ private fun ImportSourceButton(
 @Composable
 private fun ApiStatusChip(state: AppUiState, onSettings: () -> Unit, onPing: () -> Unit) {
     val dotColor = when (state.apiPingStatus) {
-        ApiPingStatus.OK -> PocketGreen
+        ApiPingStatus.OK -> MaterialTheme.colorScheme.tertiary
         ApiPingStatus.FAILED -> MaterialTheme.colorScheme.error
-        ApiPingStatus.PINGING -> PocketOrange
+        ApiPingStatus.PINGING -> MaterialTheme.colorScheme.primary
         ApiPingStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
     }
     val agentTitle = state.agentKind.localizedTitle()
@@ -4203,7 +4036,7 @@ private fun ApiStatusChip(state: AppUiState, onSettings: () -> Unit, onPing: () 
                 modifier = Modifier.size(28.dp),
             ) {
                 if (state.apiPingStatus == ApiPingStatus.PINGING) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketOrange)
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 } else {
                     Icon(
                         Icons.Default.Refresh,
@@ -4227,21 +4060,22 @@ private fun ProjectCard(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var menuOpen by rememberSaveable(project.id) { mutableStateOf(false) }
     var showRename by rememberSaveable(project.id) { mutableStateOf(false) }
     var showDelete by rememberSaveable(project.id) { mutableStateOf(false) }
     var renameText by rememberSaveable(project.id) { mutableStateOf(project.name) }
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onOpen() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Icon(
                     if (project.type == ProjectType.ANDROID) Icons.Default.Android else Icons.Default.Folder,
                     null,
                     Modifier.padding(13.dp),
-                    tint = if (project.type == ProjectType.ANDROID) PocketGreen else PocketOrange,
+                    tint = if (project.type == ProjectType.ANDROID) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -4270,11 +4104,11 @@ private fun ProjectCard(
                 Text(
                     if (project.kind == ProjectKind.QUICK_PROJECT) stringResource(R.string.projects_quick_project) else project.localizedDescription(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                 )
-                Text("/workspace/${project.slug}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                Text("${project.language} · ${project.localizedUpdatedAt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("${project.language} · ${project.localizedUpdatedAt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options)) }
@@ -4379,7 +4213,7 @@ private fun ReadOnlyProjectScreen(
                 isRunning = false,
                 onSend = {},
                 onStop = {},
-                onApproval = {},
+                onApproval = {_,_->},
                 listState = listState,
                 taskStartedAtMillis = null,
                 taskFinishedAtMillis = null,
@@ -4405,9 +4239,13 @@ private fun WorkspaceScreen(
     onBack: () -> Unit,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    onOpenContext: () -> Unit = {},
+    onCloseContext: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    onSetContextBudget: (Int) -> Unit = {},
     onSteerFollowUp: (String) -> Unit,
     onRemoveFollowUp: (String) -> Unit,
-    onApproval: (Boolean) -> Unit,
+    onApproval: (ToolRequest, Boolean) -> Unit,
     onRefreshFiles: () -> Unit,
     onLoadProjectDirectory: (String) -> Unit,
     onCreateWorkspaceEntry: (String, String, Boolean) -> Unit,
@@ -4465,6 +4303,7 @@ private fun WorkspaceScreen(
     onCancelAndroidBuild: () -> Unit,
     onCleanAndroid: () -> Unit,
     onInstallAndroidTools: () -> Unit,
+    sessionHeader: @Composable () -> Unit = {},
 ) {
     // Leaving while a terminal command runs asks whether to stop it or keep it running.
     var confirmLeaveTerminal by rememberSaveable { mutableStateOf(false) }
@@ -4502,6 +4341,7 @@ private fun WorkspaceScreen(
             },
         )
     }
+    val kageNavigation = LocalKageNavigation.current
     val context = LocalContext.current
     val isAndroidProject = state.androidProjectDetected
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -4512,10 +4352,20 @@ private fun WorkspaceScreen(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
         onResult = { uri -> if (uri != null) onExportProject(uri, exportSelection) },
     )
+    val mediaChatKey="${state.activeProject?.id}:${state.activeChatId}"
+    var pendingFilesChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var pendingGalleryChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var pendingCameraChat by rememberSaveable {mutableStateOf<String?>(null)}
+    var mediaError by remember {mutableStateOf<String?>(null)}
+    fun receiveMedia(uris: List<Uri>,owner: String?) {
+        if(uris.isNotEmpty()) {if(owner==mediaChatKey)onAddAttachments(uris) else mediaError="The chat changed before media selection finished. Choose the intended chat and attach again."}
+    }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
-        onResult = onAddAttachments,
+        onResult = {uris -> receiveMedia(uris,pendingFilesChat);pendingFilesChat=null},
     )
+    val galleryLauncher=rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5),onResult={uris -> receiveMedia(uris,pendingGalleryChat);pendingGalleryChat=null})
+    fun openGallery() {runCatching {pendingGalleryChat=mediaChatKey;galleryLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {pendingGalleryChat=null;mediaError="The photo picker couldn’t open. Try Choose files, or enable an Android photo/document picker and retry."}}
     var pendingUploadParent by rememberSaveable { mutableStateOf<String?>(null) }
     val uploadLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -4533,15 +4383,28 @@ private fun WorkspaceScreen(
             pendingCopyPath = null
         },
     )
+    var cameraFailed by remember {mutableStateOf(false)}
     var pendingPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
         onResult = { saved ->
             val uri = pendingPhotoUri?.let(Uri::parse)
             pendingPhotoUri = null
-            if (saved && uri != null) onAddAttachments(listOf(uri))
+            if (saved && uri != null) receiveMedia(listOf(uri),pendingCameraChat)
+            pendingCameraChat=null
         },
     )
+    fun openCamera() {
+        cameraFailed=false
+        runCatching {
+            val uri=createCameraPhotoUri(context);pendingPhotoUri=uri.toString();pendingCameraChat=mediaChatKey;takePhotoLauncher.launch(uri)
+        }.onFailure {pendingPhotoUri=null;pendingCameraChat=null;cameraFailed=true}
+    }
+    if(cameraFailed) AlertDialog(onDismissRequest={cameraFailed=false},title={Text("Camera couldn’t open")},
+        text={Text("Check that a camera app is available and app storage has space. Try again, or choose a photo from your gallery.")},
+        confirmButton={TextButton(onClick={openCamera()},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Try camera again")}},
+        dismissButton={TextButton(onClick={cameraFailed=false;openGallery()},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Choose photos")}})
+    if(mediaError!=null) AlertDialog(onDismissRequest={mediaError=null},title={Text("Attachment needs attention")},text={Text(mediaError.orEmpty())},confirmButton={TextButton(onClick={mediaError=null},modifier=Modifier.heightIn(min=KageSize.control)) {Text("Back to chat")}})
     val unknownAppsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
         onResult = {
@@ -4603,6 +4466,20 @@ private fun WorkspaceScreen(
     }
 
     var selectedTab by rememberSaveable { mutableStateOf(WorkspaceTab.CHAT) }
+    var lastTerminalOpenRequest by rememberSaveable { mutableLongStateOf(0L) }
+    var lastChatOpenRequest by rememberSaveable { mutableLongStateOf(0L) }
+    LaunchedEffect(state.projectTerminalOpenRequest) {
+        if(state.projectTerminalOpenRequest>lastTerminalOpenRequest) {
+            selectedTab=WorkspaceTab.TERMINAL
+            lastTerminalOpenRequest=state.projectTerminalOpenRequest
+        }
+    }
+    LaunchedEffect(state.workspaceChatOpenRequest) {
+        if(state.workspaceChatOpenRequest>lastChatOpenRequest) {
+            selectedTab=WorkspaceTab.CHAT
+            lastChatOpenRequest=state.workspaceChatOpenRequest
+        }
+    }
     var showChats by rememberSaveable { mutableStateOf(false) }
     var showAndroidBuild by rememberSaveable { mutableStateOf(false) }
     val activeChat = state.projectChats.firstOrNull { it.id == state.activeChatId }
@@ -4714,12 +4591,12 @@ private fun WorkspaceScreen(
                 title = {
                     Column(Modifier.fillMaxWidth()) {
                         Text(
-                            state.activeProject?.name.orEmpty(),
+                            kageNavigation.title.ifBlank { activeChat?.title ?: "New chat" },
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.combinedClickable(
-                                onClick = {},
+                                onClick = kageNavigation.rename,
                                 onLongClick = {
                                     Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
                                 },
@@ -4727,7 +4604,7 @@ private fun WorkspaceScreen(
                         )
                         // Agent first so it always stays visible; a long chat title is cut with "…".
                         Text(
-                            "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
+                            "${state.phoneAgentName ?: if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -4735,7 +4612,7 @@ private fun WorkspaceScreen(
                         )
                     }
                 },
-                navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
+                navigationIcon = { IconButton(onClick = kageNavigation.openDrawer) { Icon(Icons.Default.Menu, "Open history") } },
                 actions = {
                     if (isAndroidProject) {
                         IconButton(
@@ -4746,32 +4623,24 @@ private fun WorkspaceScreen(
                             else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
                         }
                     }
-                    IconButton(onClick = { showChats = true }) { Icon(Icons.Default.History, stringResource(R.string.ws_project_chats)) }
+                    IconButton(onClick=kageNavigation.repositories) {Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_github),"GitHub repositories")}
+                    KageAgentMark(kageNavigation.agentId,28)
+                    IconButton(onClick = kageNavigation.search) { Icon(Icons.Default.Search, "Search everything") }
+                    var toolsOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick={toolsOpen=true}) { Icon(Icons.Default.MoreVert,"Chat and project actions") }
+                        DropdownMenu(expanded=toolsOpen,onDismissRequest={toolsOpen=false}) {
+                            DropdownMenuItem(text={Text("Rename chat")},onClick={toolsOpen=false;kageNavigation.rename()})
+                            DropdownMenuItem(text={Text("Pin / unpin chat")},onClick={toolsOpen=false;kageNavigation.pin()})
+                            DropdownMenuItem(text={Text("Projects")},onClick={toolsOpen=false;kageNavigation.projects()})
+                            WorkspaceTab.entries.forEach { tab -> DropdownMenuItem(text={Text(stringResource(tab.labelRes))},onClick={toolsOpen=false;selectedTab=tab;if(tab==WorkspaceTab.FILES)onRefreshFiles();if(tab==WorkspaceTab.TERMINAL)onTerminalOpened()}) }
+                            DropdownMenuItem(text={Text("Delete chat",color=MaterialTheme.colorScheme.error)},onClick={toolsOpen=false;kageNavigation.delete()})
+                        }
+                    }
                     if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
-        },
-        bottomBar = {
-            if (!keyboardVisible) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }.forEach { tab ->
-                    NavigationBarItem(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            selectedTab = tab
-                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                        },
-                        icon = { Icon(tab.icon, stringResource(tab.labelRes)) },
-                        label = { Text(stringResource(tab.labelRes), fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        ),
-                    )
-                }
-            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -4791,18 +4660,10 @@ private fun WorkspaceScreen(
                     agentKind = state.agentKind,
                     pendingAttachments = state.pendingAttachments,
                     onAttach = {
-                        attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))
+                        runCatching {pendingFilesChat=mediaChatKey;attachmentLauncher.launch(arrayOf("image/*", "text/*", "application/json", "application/xml"))}.onFailure {pendingFilesChat=null;mediaError="The document picker couldn’t open. Enable an Android document picker, then try Choose files again."}
                     },
-                    onTakePhoto = {
-                        runCatching {
-                            val uri = createCameraPhotoUri(context)
-                            pendingPhotoUri = uri.toString()
-                            takePhotoLauncher.launch(uri)
-                        }.onFailure {
-                            pendingPhotoUri = null
-                            Toast.makeText(context, context.getString(R.string.chat_camera_unavailable), Toast.LENGTH_LONG).show()
-                        }
-                    },
+                    onTakePhoto = {openCamera()},
+                    onPickImages = {openGallery()},
                     onRemoveAttachment = onRemoveAttachment,
                     onOpenAttachment = onOpenAttachment,
                     onRunInTerminal = { command ->
@@ -4810,6 +4671,17 @@ private fun WorkspaceScreen(
                         onTerminalOpened()
                         onTerminalPrepare(command)
                     },
+                    sessionHeader = sessionHeader,
+                    contextUsage = com.jarves.mh.context.ContextBudget.usage(
+                        state.messages,
+                        budgetTokens = state.compactBudgetTokens,
+                    ),
+                    compaction = state.compaction,
+                    contextSheetOpen = state.contextSheetOpen,
+                    onOpenContext = onOpenContext,
+                    onCloseContext = onCloseContext,
+                    onCompact = onCompact,
+                    onSetContextBudget = onSetContextBudget,
                     queuedFollowUps = state.queuedFollowUps,
                     onSteerFollowUp = onSteerFollowUp,
                     onRemoveFollowUp = onRemoveFollowUp,
@@ -4931,7 +4803,7 @@ private fun ChatSwitcherDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                if (chat.id == activeChatId) Icon(Icons.Default.Check, stringResource(R.string.ws_current), tint = PocketGreen)
+                                if (chat.id == activeChatId) Icon(Icons.Default.Check, stringResource(R.string.ws_current), tint = MaterialTheme.colorScheme.tertiary)
                             }
                         }
                     }
@@ -5103,7 +4975,7 @@ private fun AndroidDashboardScreen(
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Android, null, tint = PocketGreen)
+                                        Icon(Icons.Default.Android, null, tint = MaterialTheme.colorScheme.tertiary)
                                         Spacer(Modifier.width(8.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(stringResource(R.string.build_progress), fontWeight = FontWeight.SemiBold)
@@ -5198,7 +5070,7 @@ private fun AndroidDashboardScreen(
                                 Card {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Android, null, tint = PocketGreen)
+                                            Icon(Icons.Default.Android, null, tint = MaterialTheme.colorScheme.tertiary)
                                             Spacer(Modifier.width(8.dp))
                                             Column(Modifier.weight(1f)) {
                                                 Text(apk.fileName, fontWeight = FontWeight.Bold)
@@ -5297,7 +5169,7 @@ private fun AndroidDashboardScreen(
                                         fontSize = 10.sp,
                                         color = when (line.level) {
                                             AndroidLogLevel.ERROR, AndroidLogLevel.FATAL -> MaterialTheme.colorScheme.error
-                                            AndroidLogLevel.WARNING -> PocketOrange
+                                            AndroidLogLevel.WARNING -> MaterialTheme.colorScheme.primary
                                             else -> MaterialTheme.colorScheme.onSurface
                                         },
                                     )
@@ -5415,8 +5287,8 @@ private fun ProfessionalAndroidOverview(
                             shape = CircleShape,
                             color = when {
                                 state.androidBuildStage == AndroidBuildStage.FAILED -> MaterialTheme.colorScheme.errorContainer
-                                apk?.stale == true -> PocketOrange.copy(alpha = 0.18f)
-                                else -> PocketGreen.copy(alpha = 0.18f)
+                                apk?.stale == true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                else -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
                             },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -5426,7 +5298,7 @@ private fun ProfessionalAndroidOverview(
                                     Icon(
                                         if (state.androidBuildStage == AndroidBuildStage.FAILED || apk?.stale == true) Icons.Default.Warning else Icons.Default.Check,
                                         null,
-                                        tint = if (state.androidBuildStage == AndroidBuildStage.FAILED) MaterialTheme.colorScheme.error else if (apk?.stale == true) PocketOrange else PocketGreen,
+                                        tint = if (state.androidBuildStage == AndroidBuildStage.FAILED) MaterialTheme.colorScheme.error else if (apk?.stale == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
                                         modifier = Modifier.size(28.dp),
                                     )
                                 }
@@ -5444,7 +5316,7 @@ private fun ProfessionalAndroidOverview(
                                 )
                             }
                             estimateText?.let {
-                                Text(it, color = PocketOrange, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -5503,7 +5375,7 @@ private fun ProfessionalAndroidOverview(
                     title = stringResource(R.string.android_build_output),
                     subtitle = buildSummary,
                     trailing = stringResource(R.string.android_view),
-                    tint = PocketOrange,
+                    tint = MaterialTheme.colorScheme.primary,
                     onClick = onToggleRawLog,
                 )
             }
@@ -5548,7 +5420,7 @@ private fun AndroidDashboardSummaryRow(
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
         }
         trailing?.let {
-            Text(it, color = PocketOrange, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(6.dp))
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5562,8 +5434,8 @@ private fun AndroidHealthCheckCard(
     onFix: (AndroidHealthFix) -> Unit,
 ) {
     val tint = when (check.status) {
-        AndroidHealthStatus.PASSED -> PocketGreen
-        AndroidHealthStatus.WARNING -> PocketOrange
+        AndroidHealthStatus.PASSED -> MaterialTheme.colorScheme.tertiary
+        AndroidHealthStatus.WARNING -> MaterialTheme.colorScheme.primary
         AndroidHealthStatus.FAILED -> MaterialTheme.colorScheme.error
         AndroidHealthStatus.RUNNING -> MaterialTheme.colorScheme.primary
     }
@@ -5697,7 +5569,7 @@ private fun FileViewerScreen(
                                 Icon(
                                     if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                                     stringResource(R.string.copy_file_contents),
-                                    tint = if (copied) PocketOrange else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -5716,7 +5588,7 @@ private fun FileViewerScreen(
             when {
                 file.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PocketOrange)
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 file.content == null -> {
@@ -5868,7 +5740,7 @@ private fun FileViewerScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(if (isTargetLine) PocketOrange.copy(alpha = 0.18f) else Color.Transparent)
+                                    .background(if (isTargetLine) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
                                     .padding(vertical = 1.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
@@ -5965,7 +5837,7 @@ private fun FilesTab(
     val hasSelection = files.any { !it.isDirectory && exportSelection.includes(it.path) } ||
         files.any { it.isDirectory && selectionState(it) != ToggleableState.Off }
 
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -6099,7 +5971,7 @@ private fun FilesTab(
                 Icon(
                     if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                     null,
-                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(
@@ -6276,24 +6148,24 @@ private fun FolderActionItems(onNewFile: () -> Unit, onNewFolder: () -> Unit, on
 }
 
 /** Creates an empty file in the app cache for the camera app to write into, shared via FileProvider. */
-private fun createCameraPhotoUri(context: Context): Uri {
+internal fun createCameraPhotoUri(context: Context): Uri {
     val folder = File(context.cacheDir, "camera").apply { mkdirs() }
     // Photos are copied into the project as attachments, so older captures are no longer needed.
     val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
     folder.listFiles()?.filter { it.lastModified() < staleBefore }?.forEach { it.delete() }
-    val file = File(folder, "photo-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.jpg")
+    val file = File.createTempFile("photo-", ".jpg",folder)
     return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
 @Composable
-private fun ChatTab(
+internal fun ChatTab(
     messages: List<ChatMessage>,
     approval: ToolRequest?,
     liveProcess: List<ActivityItem>,
     isRunning: Boolean,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
-    onApproval: (Boolean) -> Unit,
+    onApproval: (ToolRequest, Boolean) -> Unit,
     listState: LazyListState,
     taskStartedAtMillis: Long?,
     taskFinishedAtMillis: Long?,
@@ -6305,12 +6177,21 @@ private fun ChatTab(
     onOpenAttachment: (ChatAttachment) -> Unit,
     onRunInTerminal: (String) -> Unit,
     onTakePhoto: () -> Unit = {},
+    onPickImages: () -> Unit = onAttach,
     queuedFollowUps: List<QueuedFollowUp> = emptyList(),
     onSteerFollowUp: (String) -> Unit = {},
     onRemoveFollowUp: (String) -> Unit = {},
     readOnly: Boolean = false,
     readOnlyBlocked: Boolean = false,
     onContinueHere: () -> Unit = {},
+    sessionHeader: @Composable () -> Unit = {},
+    contextUsage: com.jarves.mh.context.ContextUsage = com.jarves.mh.context.ContextBudget.usage(emptyList()),
+    compaction: com.jarves.mh.context.CompactionRecord? = null,
+    contextSheetOpen: Boolean = false,
+    onOpenContext: () -> Unit = {},
+    onCloseContext: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    onSetContextBudget: (Int) -> Unit = {},
 ) {
     val view = LocalView.current
     // Keep the screen on while the selected agent is working in this chat. Released automatically
@@ -6319,7 +6200,13 @@ private fun ChatTab(
         view.keepScreenOn = isRunning
         onDispose { view.keepScreenOn = false }
     }
-    var prompt by rememberSaveable { mutableStateOf("") }
+    val kageNavigation = LocalKageNavigation.current
+    val draftContext = LocalContext.current
+    val draftStore = remember(draftContext) { com.jarves.mh.data.ChatHistoryStore(draftContext) }
+    var prompt by rememberSaveable(kageNavigation.chatKey) { mutableStateOf(draftStore.text(kageNavigation.chatKey,"draft")) }
+    LaunchedEffect(prompt,kageNavigation.chatKey) { draftStore.put(kageNavigation.chatKey,"draft",prompt) }
+    var dismissedCommandDraft by remember(kageNavigation.chatKey) {mutableStateOf<String?>(null)}
+    val visibleMessages=remember(messages) {messages.filterNot {it.text=="Hi! Tell me what you want to build or change."}}
     val chatScope = rememberCoroutineScope()
     // True while the newest item (message, live panel, or approval card) is on screen.
     val readerAtBottom by remember {
@@ -6328,6 +6215,7 @@ private fun ChatTab(
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
+        sessionHeader()
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -6335,12 +6223,24 @@ private fun ChatTab(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(messages, key = { it.id }) { message ->
+                if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
+                    item(key="greeting") { KageChatGreeting(kageNavigation.agentName,kageNavigation.agentId) { prompt=it } }
+                }
+                compaction?.let { record -> item(key = "compaction-card") { CompactionCard(record) } }
+                itemsIndexed(visibleMessages, key = { _,it -> it.id }) { index,message ->
+                    val previous=visibleMessages.getOrNull(index-1)
+                    val date=message.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    if(previous==null || previous.createdAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()!=date) {
+                        Text(date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                     if (message.workItems.isNotEmpty()) {
                         WorkBlockCard(message)
                     } else {
                         MessageBubble(message, onRunInTerminal, onOpenAttachment)
                     }
+                }
+                if(!readOnly) items(kageNavigation.changes,key={"file-diff-${it.path}"}) {change ->
+                    FileDiffCard(change) {feedback -> prompt=prompt.trimEnd().let {if(it.isBlank()) feedback else "$it\n\n$feedback"}}
                 }
                 if (liveProcess.isNotEmpty() || thinkingActive) {
                     item(key = "live-claude-process") {
@@ -6353,7 +6253,20 @@ private fun ChatTab(
                         )
                     }
                 }
+                if(isRunning) item(key="streaming-control") {RunControlBar(kageNavigation.workerPaused,kageNavigation.runControlBusy,kageNavigation.runControlError,kageNavigation.pauseWorker,onStop,kageNavigation.clearRunError)}
+                if(!isRunning && messages.lastOrNull()?.workItems?.any {it.title=="Task stopped"}==true) item(key="retry-failure") {OutlinedButton(onClick={messages.lastOrNull {it.fromUser}?.let(kageNavigation.retry)},modifier=Modifier.fillMaxWidth()) {Text("Retry last request")}}
                 approval?.let { request -> item { ApprovalCard(request, onApproval) } }
+            }
+            if (contextSheetOpen) {
+                ContextSheet(
+                    usage = contextUsage,
+                    compaction = compaction,
+                    messagesCount = messages.size,
+                    canCompact = com.jarves.mh.context.Compactor.plan(messages).summarise.isNotEmpty(),
+                    onCompact = onCompact,
+                    onSetBudget = onSetContextBudget,
+                    onDismiss = onCloseContext,
+                )
             }
             if (!readerAtBottom) {
                 Surface(
@@ -6476,6 +6389,13 @@ private fun ChatTab(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Column {
+                    var pluginContext by remember(kageNavigation.chatKey) { mutableStateOf<String?>(null) }
+                    ContextMeterRule(contextUsage, onOpenContext)
+                    KageComposerAgent(kageNavigation.agentName, kageNavigation.agentId, isRunning, kageNavigation.pickAgent,kageNavigation.agentState)
+                    if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
+                    ComposerContextTools(kageNavigation.agentId,kageNavigation.projectId,pluginContext,selectPlugin={pluginContext=it},commands={dismissedCommandDraft=null;prompt="/"+if(prompt.isBlank()) "" else " $prompt"},voice={androidx.compose.runtime.key(kageNavigation.chatKey) {HoldToTalk {text -> prompt=prompt.trimEnd().let {if(it.isEmpty()) text else "$it $text"}}}})
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -6487,7 +6407,7 @@ private fun ChatTab(
                             IconButton(
                                 onClick = { attachMenuOpen = true },
                                 enabled = pendingAttachments.size < 5,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AttachFile,
@@ -6503,6 +6423,11 @@ private fun ChatTab(
                                     onClick = { attachMenuOpen = false; onTakePhoto() },
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Choose photos") },
+                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
+                                    onClick = {attachMenuOpen=false;onPickImages()},
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chat_choose_files)) },
                                     leadingIcon = { Icon(Icons.Default.AttachFile, null) },
                                     onClick = { attachMenuOpen = false; onAttach() },
@@ -6512,7 +6437,8 @@ private fun ChatTab(
 
                         BasicTextField(
                             value = prompt,
-                            onValueChange = { prompt = it },
+                            maxLines = 6,
+                            onValueChange = { prompt = it; draftStore.put(kageNavigation.chatKey,"draft",it) },
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 4.dp, vertical = 10.dp)
@@ -6543,7 +6469,7 @@ private fun ChatTab(
                         if (isRunning) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .background(
                                         color = MaterialTheme.colorScheme.error,
                                         shape = CircleShape,
@@ -6563,7 +6489,7 @@ private fun ChatTab(
                         if (!isRunning || canSend) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .background(
                                         color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         shape = CircleShape,
@@ -6572,7 +6498,12 @@ private fun ChatTab(
                                         enabled = canSend,
                                         onClick = {
                                             if (canSend) {
-                                                onSend(prompt)
+                                                val pluginAgent=when(kageNavigation.agentId) {"claude-code"->"claude";"deepseek-harness"->"deepseek";else->kageNavigation.agentId}
+                                                val externalStore=com.jarves.mh.plugins.McpPluginStore(draftContext)
+                                                val externalPlugin=externalStore.list().firstOrNull {it.id==pluginContext && externalStore.enabled(pluginAgent,it)}
+                                                val pluginPrefix=if(pluginContext=="app-tools" && com.jarves.mh.capabilities.AgentToolAccess.enabled(draftContext,pluginAgent)) "[Plugin context: App tools. Discover available tools with mh tools or the configured mobile-harness MCP server.]\n\n" else if(externalPlugin!=null) "[Plugin context: ${externalPlugin.name}, pluginId=${externalPlugin.id}. Discover granted schemas with plugins.tools, then use plugins.call. Only granted tools are available.]\n\n" else ""
+                                                onSend(pluginPrefix + prompt)
+                                                pluginContext=null
                                                 prompt = ""
                                             }
                                         },
@@ -6591,6 +6522,7 @@ private fun ChatTab(
                 }
             }
         }
+    }
     }
 }
 
@@ -7024,6 +6956,7 @@ private fun formatDuration(totalSeconds: Long): String = when {
     else -> stringResource(R.string.ws_duration_s, totalSeconds)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Unit, onOpenAttachment: (ChatAttachment) -> Unit) {
     val displayedText = if (!message.fromUser && message.text == "Hi! Tell me what you want to build or change.") {
@@ -7031,25 +6964,32 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     } else {
         message.text
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+    val nav=LocalKageNavigation.current
+    val clipboard=LocalClipboardManager.current
+    val context=LocalContext.current
+    var actions by remember {mutableStateOf(false)}
+    Column {
+    if(!message.fromUser) Row(Modifier.padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {KageAgentMark(nav.agentId,28);Text(nav.agentName,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick={},onLongClick={actions=true}), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
             color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(if (message.fromUser) .82f else .92f),
+            shape = RoundedCornerShape(topStart=16.dp,topEnd=16.dp,bottomStart=if(message.fromUser) 16.dp else 4.dp,bottomEnd=if(message.fromUser) 4.dp else 16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp,if(message.fromUser) MaterialTheme.colorScheme.primary.copy(alpha=.18f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f)),
+            modifier = Modifier.fillMaxWidth(if (message.fromUser) .88f else 1f),
         ) {
             Column(Modifier.padding(top = 12.dp)) {
-                SelectionContainer {
+                Box {
                     if (message.fromUser) {
                         Text(
                             text = message.text,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )
@@ -7077,6 +7017,14 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
             }
         }
     }
+    DropdownMenu(expanded=actions,onDismissRequest={actions=false}) {
+        DropdownMenuItem(text={Text(message.createdAt.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MMM d · HH:mm")))},enabled=false,onClick={})
+        DropdownMenuItem(text={Text("Copy")},onClick={clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text));actions=false})
+        DropdownMenuItem(text={Text("Share")},onClick={actions=false;context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,message.text),"Share message"))})
+        DropdownMenuItem(text={Text(if(message.fromUser)"Retry" else "Regenerate")},onClick={actions=false;nav.retry(message)})
+    }
+    }
+
 }
 
 @Composable
@@ -7096,7 +7044,7 @@ private fun AttachmentChip(
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.padding(start = 9.dp, end = if (onRemove == null) 10.dp else 3.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(17.dp), tint = PocketOrange)
+            Icon(icon, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(7.dp))
             Column(Modifier.widthIn(max = 180.dp)) {
                 Text(attachment.displayName, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -7111,27 +7059,10 @@ private fun AttachmentChip(
     }
 }
 
-@Composable
-private fun ApprovalCard(request: ToolRequest, onApproval: (Boolean) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, null, tint = PocketOrange)
-                Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.ws_review_action), fontWeight = FontWeight.Bold)
-            }
-            Text(request.explanation)
-            request.affectedPaths.forEach { Text("• $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onApproval(false) }, Modifier.weight(1f)) { Text(stringResource(R.string.ws_reject)) }
-                Button(onClick = { onApproval(true) }, Modifier.weight(1f)) { Text(stringResource(R.string.ws_allow_once)) }
-            }
-        }
-    }
-}
 
 @Composable
 private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ws_project_files), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -7154,7 +7085,7 @@ private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: (
                 Icon(
                     if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                     null,
-                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(entry.name, Modifier.weight(1f))
@@ -7181,7 +7112,7 @@ private fun ChangesTab(
     onKeepFile: (String) -> Unit,
 ) {
     var expandedPath by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -7214,14 +7145,14 @@ private fun ChangesTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text("+${change.additions}", color = PocketGreen)
+                        Text("+${change.additions}", color = MaterialTheme.colorScheme.tertiary)
                         Spacer(Modifier.width(7.dp))
                         Text("-${change.deletions}", color = MaterialTheme.colorScheme.error)
                     }
                     if (expanded) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column(
-                            Modifier.fillMaxWidth().background(Color(0xFF0B0E14)).horizontalScroll(rememberScrollState()),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState()),
                         ) {
                             change.diffLines.forEach { line -> DiffLineRow(line) }
                         }
@@ -7267,15 +7198,15 @@ private fun DiffLineRow(line: DiffLine) {
         DiffLineType.INFO -> "·"
     }
     val background = when (line.type) {
-        DiffLineType.ADDITION -> Color(0xFF123226)
-        DiffLineType.DELETION -> Color(0xFF3A1D22)
+        DiffLineType.ADDITION -> MaterialTheme.colorScheme.tertiaryContainer
+        DiffLineType.DELETION -> MaterialTheme.colorScheme.errorContainer
         else -> Color.Transparent
     }
     val foreground = when (line.type) {
-        DiffLineType.ADDITION -> Color(0xFF83E6B8)
-        DiffLineType.DELETION -> Color(0xFFFFA4A4)
-        DiffLineType.INFO -> Color(0xFF8993A4)
-        DiffLineType.CONTEXT -> Color(0xFFD5DAE3)
+        DiffLineType.ADDITION -> MaterialTheme.colorScheme.onTertiaryContainer
+        DiffLineType.DELETION -> MaterialTheme.colorScheme.onErrorContainer
+        DiffLineType.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+        DiffLineType.CONTEXT -> MaterialTheme.colorScheme.onSurface
     }
     val oldNumber = line.oldLine?.toString().orEmpty().padStart(4)
     val newNumber = line.newLine?.toString().orEmpty().padStart(4)
@@ -7284,8 +7215,7 @@ private fun DiffLineRow(line: DiffLine) {
         modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp, vertical = 2.dp),
         color = foreground,
         fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        style = MaterialTheme.typography.bodySmall,
         softWrap = false,
     )
 }
@@ -7340,7 +7270,7 @@ private fun PreviewTab(ready: Boolean, url: String?) {
                         leadingIcon = {
                             Box(
                                 Modifier.size(8.dp).background(
-                                    if (activeUrl != null) PocketGreen else MaterialTheme.colorScheme.outline,
+                                    if (activeUrl != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
                                     CircleShape,
                                 ),
                             )
@@ -7480,7 +7410,7 @@ private fun BrandMark(modifier: Modifier = Modifier, compact: Boolean = false) {
     ) {
         Icon(
             imageVector = Icons.Default.Terminal,
-            contentDescription = "Mobile Harness",
+            contentDescription = "kage",
             modifier = Modifier.size(iconSize),
             tint = primary,
         )

@@ -111,9 +111,14 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import com.jarves.mh.runtime.readTailText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -228,12 +233,12 @@ internal fun sanitizeTerminalOutput(text: String): String = text
     .replace(ANSI_TERMINAL_SEQUENCE, "")
     .filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
 
-private val ANTIGRAVITY_MODEL_EFFORT = Regex("^(.*)-(low|medium|high)$")
+private val ANTIGRAVITY_MODEL_EFFORT = Regex("^(.*)-(low|medium|high|xhigh)$")
 
 private fun antigravityEffortFromModel(model: String): String? =
     ANTIGRAVITY_MODEL_EFFORT.matchEntire(model)?.groupValues?.get(2)
 
-private fun antigravityModelWithEffort(model: String, effort: String): String? {
+internal fun antigravityModelWithEffort(model: String, effort: String): String? {
     val match = ANTIGRAVITY_MODEL_EFFORT.matchEntire(model) ?: return null
     return "${match.groupValues[1]}-$effort"
 }
@@ -275,7 +280,26 @@ private data class ImportedZipProject(
     val sourceAttachment: ChatAttachment,
 )
 
+private val ANTIGRAVITY_IDLE_AUTH_STATES = setOf(
+    AntigravityAuthStatus.SIGNED_IN,
+    AntigravityAuthStatus.SIGNED_OUT,
+    AntigravityAuthStatus.ERROR,
+)
+
 data class AppUiState(
+    val phoneAgentName: String? = null,
+    val guestAgentId: String? = null,
+    val phoneLoginLabel: String = "Sign-in key",
+    val phoneLoginNeeded: Boolean = false,
+    val phoneInstalling: Boolean = false,
+    val phoneSetupMessage: String? = null,
+    val phoneSetupFailed: Boolean = false,
+    val phoneSetupStage: String = "Checking",
+    val phoneSetupCancelled: Boolean = false,
+    val phoneModels: List<Pair<String,String>> = emptyList(),
+    val phoneSelectedModel: String? = null,
+    val phoneModelPicker: Boolean = false,
+    val phoneCanCancelSetup: Boolean = false,
     val startupStage: StartupStage = StartupStage.CHECKING,
     val startupProgress: Float = 0f,
     val startupMessage: String = "Checking this device…",
@@ -286,6 +310,7 @@ data class AppUiState(
     val startupErrorIsOffline: Boolean = false,
     val showDetailedSetupProgress: Boolean = false,
     val onboardingComplete: Boolean = false,
+    val agentSetupId: String? = null,
     val backgroundSetupComplete: Boolean = false,
     val initialLanguageSelected: Boolean = false,
     val provider: ProviderProfile = ProviderProfile(ProviderKind.ANTHROPIC),
@@ -306,6 +331,7 @@ data class AppUiState(
     val githubMessage: String? = null,
     val githubRepositories: List<GitHubRepository> = emptyList(),
     val githubRepositoriesLoading: Boolean = false,
+    val repositoryContext: RepositoryUiState = RepositoryUiState(),
     val activeProject: Project? = null,
     val workspaceVisible: Boolean = false,
     val readOnlyProject: Project? = null,
@@ -325,7 +351,13 @@ data class AppUiState(
         ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change."),
     ),
     val pendingAttachments: List<ChatAttachment> = emptyList(),
+    /** Context meter state. The numbers are computed from the real transcript, never invented. */
+    val contextSheetOpen: Boolean = false,
+    val compaction: com.jarves.mh.context.CompactionRecord? = null,
+    val compactBudgetTokens: Int = com.jarves.mh.context.ContextUsage.DEFAULT_BUDGET,
     val pendingApproval: ToolRequest? = null,
+    val approvalReplyBusy: Boolean = false,
+    val approvalReplyError: String? = null,
     val changes: List<ChangeItem> = emptyList(),
     val activity: List<ActivityItem> = emptyList(),
     val liveProcess: List<ActivityItem> = emptyList(),
@@ -338,6 +370,9 @@ data class AppUiState(
     val previewReady: Boolean = false,
     val previewUrl: String? = null,
     val isRunning: Boolean = false,
+    val localWorkerPaused: Boolean = false,
+    val runControlBusy: Boolean = false,
+    val runControlError: String? = null,
     val queuedFollowUps: List<QueuedFollowUp> = emptyList(),
     val activeSessionId: String? = null,
     val toastMessage: String? = null,
@@ -345,6 +380,8 @@ data class AppUiState(
     val projectTerminalLiveOutput: String = "",
     val projectTerminalRunning: Boolean = false,
     val projectTerminalCwd: String = "/workspace",
+    val projectTerminalOpenRequest: Long = 0,
+    val workspaceChatOpenRequest: Long = 0,
     val projectTerminalCommand: String? = null,
     val projectTerminalDraft: String? = null,
     val pendingTerminalCommand: String? = null,
@@ -363,6 +400,8 @@ data class AppUiState(
     val agentInstalling: AgentKind? = null,
     val agentMessage: String? = null,
     val agentProgress: Float = 0f,
+    val agentIndeterminate: Boolean = true,
+    val agentInstallFailed: AgentKind? = null,
     val agentDownloadedBytes: Long? = null,
     val agentTotalBytes: Long? = null,
     val agentBytesPerSecond: Long? = null,
@@ -429,8 +468,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.ANTIGRAVITY, projectId, it, id) }
         },
     )
-    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime)
-    private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = agentRegistry.require(_state.value.agentKind).runtime
+    private val pocketforgeRuntime = com.jarves.mh.pocketforge.PocketforgeRuntimeBridge(
+        application, claudeRuntime,
+        conversation = { projectId -> _state.value.activeChatId?.let { preferences.loadAgentConversation(AgentKind.POCKETFORGE, projectId, it) } },
+        saveConversation = { projectId, id -> _state.value.activeChatId?.let { preferences.saveAgentConversation(AgentKind.POCKETFORGE, projectId, it, id) } },
+    )
+    private fun phoneAgentSecret(id: String): String? = vault.get("phone-agent:$id")
+
+    private fun migratePhoneAgentSecrets() {
+        val prefs=getApplication<Application>().getSharedPreferences("agent-setup",0)
+        if(prefs.getBoolean("isolated-keys-v1",false)) return
+        val legacy=vault.get(ProviderKind.ANTHROPIC.name)
+        com.jarves.mh.runtime.PhoneAgents.all.filter {it.requiresKey && it.id !in setOf("copilot","kiro")}.forEach { agent ->
+            (vault.get("phone-agent:${agent.id}") ?: legacy)?.let { key ->
+                vault.put("phone-agent:${agent.id}",key)
+                check(vault.get("phone-agent:${agent.id}")==key) {"Cannot migrate agent credential"}
+            }
+        }
+        check(prefs.edit().putBoolean("isolated-keys-v1",true).commit()) {"Cannot save credential migration"}
+    }
+    private val mimoRuntime = com.jarves.mh.runtime.MimoRuntimeBridge(application, { phoneAgentSecret("mimo") }, claudeRuntime,
+        conversation = { projectId -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).getString("$projectId:$it",null) } },
+        saveConversation = { projectId, remote -> _state.value.activeChatId?.let { application.getSharedPreferences("mimo-conversations",0).edit().putString("$projectId:$it",remote).apply() } })
+    private var phoneSetupJob: Job? = null
+    private val phoneRuntimes: Map<String, com.jarves.mh.runtime.PhoneAgentRuntime> = com.jarves.mh.runtime.PhoneClis.all.associate { cli ->
+        cli.id to com.jarves.mh.runtime.PhoneCliRuntime(application,cli,{ phoneAgentSecret(cli.id) },claudeRuntime)
+    } + ("mimo" to mimoRuntime)
+    private val agentRegistry = AgentRegistry.builtIns(claudeRuntime, dshRuntime, antigravityRuntime, pocketforgeRuntime,
+        phoneRuntimes.map { (id,bridge) -> object: com.jarves.mh.runtime.AgentDriver {
+            override val kind=AgentKind.CLAUDE_CODE
+            override val id=id
+            override val runtime=bridge
+            override val capabilities=bridge.capabilities
+        } })
+    private fun activeRuntime(): com.jarves.mh.runtime.RuntimeBridge = when {
+        _state.value.guestAgentId != null -> agentRegistry.require(_state.value.guestAgentId!!).runtime
+        _state.value.phoneAgentName != null && _state.value.agentKind==AgentKind.POCKETFORGE -> claudeRuntime
+        else -> agentRegistry.require(_state.value.agentKind).runtime
+    }
     private val providerApi = ProviderApiClient(application)
     private fun appUpdater(): AppUpdater = AppUpdater(
         getApplication(),
@@ -454,6 +529,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile private var setupCompletionHandled: Boolean = false
     @Volatile private var githubAuthProcess: Process? = null
     private var githubAuthJob: kotlinx.coroutines.Job? = null
+    private var attemptedAntigravityUpgrade = false
+    private var antigravityModelRefresh: kotlinx.coroutines.Job? = null
     @Volatile private var lastOpenedAntigravityAuthUrl: String? = null
     private var activeRuntimeRequest: RuntimeRetryRequest? = null
     private val pendingFollowUps = java.util.ArrayDeque<QueuedFollowUp>()
@@ -464,7 +541,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Writes are drained into a per-chat batch below so rapid activity frames do not
     // serialize hundreds of obsolete snapshots.
     private val transcriptWrites = Channel<TranscriptWrite>(Channel.UNLIMITED)
-    private val initialAgentKind = AgentKind.fromStored(preferences.agentKind)
+    private val initialAgentKind = AgentKind.fromStored(preferences.agentKind).takeIf { it in com.jarves.mh.model.originalAgentKinds } ?: AgentKind.CLAUDE_CODE
     private val initialPrimaryAgentKind = preferences.primaryAgentKind
         .takeIf(String::isNotBlank)
         ?.let(AgentKind::fromStored)
@@ -495,6 +572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountEmail = preferences.antigravityAccountEmail.takeIf(String::isNotBlank),
             ),
             antigravityModel = preferences.antigravityModel,
+            antigravityModels = preferences.antigravityModels,
             antigravityEffort = preferences.antigravityEffort,
             themeMode = runCatching { com.jarves.mh.ui.theme.AppThemeMode.valueOf(preferences.themeMode.uppercase()) }
                 .getOrDefault(com.jarves.mh.ui.theme.AppThemeMode.DARK),
@@ -526,7 +604,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            com.jarves.mh.update.UpdateCoordinator.observeErrors(getApplication()).collect { error ->
+                _state.update { it.copy(appUpdateError = error) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            com.jarves.mh.update.UpdateCoordinator.observe(getApplication()).collect { update ->
+                _state.update { it.copy(appUpdate = update,
+                    appUpdateStatus = if (update != null) AppUpdateStatus.AVAILABLE else null,
+                    appUpdateError = com.jarves.mh.update.UpdateCoordinator.lastError(getApplication())) }
+            }
+        }
+        viewModelScope.launch {
             AndroidAppInstaller.events.collect { event ->
+                if (event.operationId.startsWith("self-update:")) {
+                    _state.update { it.copy(appUpdateStatus = if (event.success) null else AppUpdateStatus.ERROR,
+                        appUpdateError = if (event.success) null else event.message) }
+                    return@collect
+                }
                 if (event.operationId != pendingAndroidInstallId) return@collect
                 val project = _state.value.activeProject
                 val launchRequested = pendingAndroidInstallLaunch
@@ -590,7 +685,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { antigravityRuntime.events.collect(::onRuntimeEvent) }
         viewModelScope.launch {
             antigravityAuthController.state.collect { auth ->
-                _state.update { it.copy(antigravityAuth = auth) }
+                val previous = _state.value.antigravityAuth
+                val signedIn = auth.status == AntigravityAuthStatus.SIGNED_IN
+                val accountChanged = previous.accountEmail != auth.accountEmail
+                if (!signedIn || accountChanged) antigravityModelRefresh?.cancel()
+                _state.update { current ->
+                    val updated = current.copy(antigravityAuth = auth)
+                    if (signedIn && !accountChanged && previous.status == AntigravityAuthStatus.SIGNED_IN) {
+                        updated
+                    } else {
+                        updated.copy(
+                            antigravityModelsLoading = false,
+                            antigravityModels = if (signedIn) preferences.antigravityModels else emptyList(),
+                            antigravityModel = if (signedIn) preferences.antigravityModel else "",
+                        )
+                    }
+                }
+                if (signedIn && (accountChanged || previous.status != AntigravityAuthStatus.SIGNED_IN)) {
+                    refreshAntigravityModels(quiet = true)
+                }
                 auth.authorizationUrl?.takeIf { it != lastOpenedAntigravityAuthUrl }?.let { url ->
                     lastOpenedAntigravityAuthUrl = url
                     runCatching {
@@ -603,8 +716,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        if (antigravityAuthController.hasOfficialCredential() &&
-            (!preferences.antigravitySignedIn || preferences.antigravityAccountEmail.isBlank())
+        if (!preferences.antigravitySignedIn && antigravityAuthController.hasOfficialCredential() &&
+            installer.requiredAntigravityUpdate() == null
         ) {
             viewModelScope.launch { antigravityAuthController.beginLogin() }
         }
@@ -656,6 +769,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cleanedProjects.size != loadedProjects.size) {
             preferences.saveProjects(cleanedProjects)
             _state.update { it.copy(projects = cleanedProjects) }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            _state.map { current ->
+                current.startupStage == StartupStage.READY &&
+                    current.agentKind == AgentKind.ANTIGRAVITY &&
+                    current.agentInstalling == null && current.agentUpdating == null &&
+                    !current.agentUpdatesChecking && !current.isRunning &&
+                    current.apiPingStatus != ApiPingStatus.PINGING &&
+                    current.antigravityAuth.status in ANTIGRAVITY_IDLE_AUTH_STATES
+            }.distinctUntilChanged().collect { eligible ->
+                if (eligible && !attemptedAntigravityUpgrade) {
+                    attemptedAntigravityUpgrade = true
+                    installer.requiredAntigravityUpdate()?.let { update ->
+                        _state.update { it.copy(agentUpdates = it.agentUpdates + (AgentKind.ANTIGRAVITY to update)) }
+                        updateAgent(AgentKind.ANTIGRAVITY)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            delay(3_000)
+            refreshAntigravityModelsIfStale()
         }
     }
 
@@ -790,7 +928,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openProjectTerminal() {
         val project = _state.value.activeProject ?: return
         if (_state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
-        _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
+        _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project),projectTerminalOpenRequest=System.nanoTime()) }
     }
 
     fun confirmProjectTerminalCommand() {
@@ -804,6 +942,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runProjectTerminalCommand(command: String) {
+        if(_state.value.repositoryContext.mutating) return
         val project = _state.value.activeProject ?: return
         if (_state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
         val startingCwd = _state.value.projectTerminalCwd
@@ -1043,6 +1182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             environment = emptyMap(),
             guestCommand = listOf("/usr/bin/bash", "-lc", script),
             guestWorkspacePath = guestWorkspacePath,
+            additionalBindings = com.jarves.mh.runtime.ParallelRunController.get(getApplication()).terminalBindings(project.id),
         )
         projectTerminalProcess = process
         projectTerminalProjectId = projectId
@@ -1066,6 +1206,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (count > 0) {
                 offset += count
                 output.append(bytes.decodeToString(0, count))
+                if (output.length > MAX_PROJECT_TERMINAL_OUTPUT * 2) output.delete(0, output.length - MAX_PROJECT_TERMINAL_OUTPUT * 2)
                 val visible = sanitizeTerminalOutput(output.toString().substringBefore(marker))
                     .takeLast(MAX_PROJECT_TERMINAL_OUTPUT)
                 if (!autoConfirmed && shouldAutoConfirmPackageCommand(command, visible)) {
@@ -1381,6 +1522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startAndroidGradleTask(task: String, action: AndroidAction) {
+        if(_state.value.repositoryContext.mutating) return
         val project = _state.value.activeProject ?: return
         if (_state.value.androidBuildRunning) return
         if (!installer.isStackInstalled(DevStack.ANDROID)) {
@@ -1481,8 +1623,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     findDebugApk(workspace) ?: error(str(R.string.an_no_debug_apk_found))
                 }
             }.onSuccess { apk ->
+                val vaultWarning = if (apk != null) withContext(Dispatchers.IO) {
+                    runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(apk, project.id, "native", "build") }.exceptionOrNull()?.message
+                } else null
                 val shouldInstallAndRun = apk != null && action == AndroidAction.BUILD_AND_RUN
-                val message = if (apk == null) str(R.string.an_project_cleaned) else str(R.string.an_debug_apk_built)
+                val message = (if (apk == null) str(R.string.an_project_cleaned) else str(R.string.an_debug_apk_built)) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "")
                 val buildCompletedAt = System.currentTimeMillis()
                 withContext(Dispatchers.Main) {
                     _state.update { current ->
@@ -2060,18 +2205,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Keeps both agent bridges mapped to the same workspace root; the active one is used. */
     private fun configureBridgeRoots(projectId: String, rootPath: String) {
+        phoneRuntimes.values.forEach { it.configureProjectRoot(projectId,rootPath) }
         claudeRuntime.configureProjectRoot(projectId, rootPath)
         dshRuntime.configureProjectRoot(projectId, rootPath)
         antigravityRuntime.configureProjectRoot(projectId, rootPath)
+        pocketforgeRuntime.configureProjectRoot(projectId, rootPath)
     }
 
     init {
         viewModelScope.launch { RuntimeSetupController.snapshot.collect(::onSetupSnapshot) }
+        phoneRuntimes.values.forEach { bridge -> viewModelScope.launch { bridge.events.collect(::onRuntimeEvent) } }
         viewModelScope.launch { claudeRuntime.events.collect(::onRuntimeEvent) }
+        viewModelScope.launch { pocketforgeRuntime.events.collect(::onRuntimeEvent) }
         viewModelScope.launch { bootstrap() }
     }
 
     private suspend fun bootstrap() {
+        withContext(Dispatchers.IO) { migratePhoneAgentSecrets() }
         if (!supportsArm64Runtime(android.os.Build.SUPPORTED_ABIS, System.getProperty("os.arch"))) {
             _state.update {
                 it.copy(
@@ -2260,6 +2410,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     installedAgentVersions = installer.installedAgentVersions(),
                 )
             }
+            val chosen=getApplication<Application>().getSharedPreferences("phone-agent-choice",0).getString("id",null)
+            if(chosen!=null) selectOriginalAgent(com.jarves.mh.model.originalAgentKinds.firstOrNull {it.stableId==chosen} ?: AgentKind.CLAUDE_CODE)
             autoPingApi()
             checkForAppUpdate()
         } else {
@@ -2269,15 +2421,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkForAppUpdate(force: Boolean = false) {
         if (!force && System.currentTimeMillis() - preferences.lastAppUpdateCheckMillis < 24L * 60L * 60L * 1000L) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val update = runCatching { appUpdater().check() }.getOrNull()
-            preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
-            if (update != null) {
-                _state.update {
-                    it.copy(appUpdate = update, appUpdateStatus = AppUpdateStatus.AVAILABLE, appUpdateError = null)
-                }
-            }
-        }
+        preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
+        com.jarves.mh.update.UpdateCoordinator.check(getApplication(),
+            if (BuildConfig.DEBUG) preferences.debugUpdateManifestUrl else "")
     }
 
     /** Debug builds only: persist a manifest URL override and re-check immediately. */
@@ -2316,8 +2462,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onSuccess { apk ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING) }
-                runCatching { AndroidAppInstaller.install(getApplication(), apk) }.onFailure { error ->
-                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_installer_start_failed)) }
+                runCatching { AndroidAppInstaller.install(getApplication(), apk, operationId = "self-update:${info.versionCode}") }.onFailure { error ->
+                    val message = error.message ?: str(R.string.vm_installer_start_failed)
+                    com.jarves.mh.update.UpdateCoordinator.installStartFailed(getApplication(), message)
+                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = message) }
                 }
             }.onFailure { error ->
                 _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }
@@ -2357,7 +2505,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val message = if (isOffline) {
             str(R.string.vm_setup_offline)
         } else {
-            error.message?.take(300) ?: str(R.string.vm_setup_generic_error)
+            str(R.string.vm_setup_generic_error)
         }
         _state.update {
             it.copy(
@@ -2369,6 +2517,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun finishOnboarding(profile: ProviderProfile, secret: String) {
+        if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CUSTOM) {
+            preferences.saveClaudeCustomHeaders(vault, profile)
+        }
         vault.put(profile.kind.name, secret)
         val saved = profile.copy(
             hasSecret = secret.isNotBlank() || vault.contains(profile.kind.name),
@@ -2417,13 +2568,136 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(backgroundSetupComplete = true) }
     }
 
-    /** Called from the first-launch setup screen; persists the agent choice for setup and Settings. */
+    fun agentRows(state: AppUiState): List<PhoneAgentRow> = com.jarves.mh.model.originalAgentKinds.map { kind ->
+        PhoneAgentRow(kind.stableId, kind.title, kind.subtitle,
+            if (!state.installedAgentVersions.containsKey(kind)) "Not installed" else if (kind == AgentKind.ANTIGRAVITY && state.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN) "Needs sign-in" else "Installed",
+            selected = state.guestAgentId == null && state.agentKind == kind, enabled = !state.isRunning)
+    }
+
+    fun selectOriginalAgent(kind: AgentKind) {
+        if (state.value.isRunning || kind !in com.jarves.mh.model.originalAgentKinds) return
+        selectAgent(kind)
+        _state.update { it.copy(guestAgentId = null, phoneAgentName = null, phoneLoginNeeded = false) }
+        val store = com.jarves.mh.data.ChatHistoryStore(getApplication<Application>())
+        store.lastAgent = kind.stableId
+        state.value.activeChatId?.let { store.put(it, "agent", kind.stableId) }
+        state.value.activeProject?.let { store.put("project:${it.id}", "agent", kind.stableId) }
+        getApplication<Application>().getSharedPreferences("phone-agent-choice", 0).edit().putString("id", kind.stableId).apply()
+    }
+
+    fun showAgentSetup(id: String) {
+        if (state.value.isRunning) return
+        val kind = com.jarves.mh.model.originalAgentKinds.firstOrNull { it.stableId == id } ?: AgentKind.CLAUDE_CODE
+        selectOriginalAgent(kind)
+        _state.update { it.copy(agentSetupId = kind.stableId) }
+    }
+    fun dismissAgentSetup() { _state.update { it.copy(agentSetupId = null) } }
+
+    fun openAgent(id: String) {
+        if(_state.value.isRunning || _state.value.phoneInstalling || _state.value.agentInstalling!=null) return
+        val cli=com.jarves.mh.runtime.PhoneAgents.all.firstOrNull { it.id==id }
+        val phoneRuntime=phoneRuntimes[id]
+        val discoversModels=phoneRuntime?.capabilities?.contains(com.jarves.mh.runtime.AgentCapability.MODEL_PICKER)==true
+        val cancellable=phoneRuntime?.supportsSetupCancellation==true
+        val kind=if(cli!=null) AgentKind.CLAUDE_CODE else AgentKind.fromStored(id)
+        selectAgent(kind)
+        if(cli==null && kind==AgentKind.POCKETFORGE) {
+            _state.update { it.copy(provider=preferences.loadProvider(vault,AgentKind.CLAUDE_CODE)) }
+        }
+        if(cli==null && kind==AgentKind.DEEPSEEK_HARNESS && _state.value.provider.kind==ProviderKind.CLAUDE) {
+            _state.update { it.copy(provider=ProviderProfile(ProviderKind.DEEPSEEK)) }
+        }
+        val row=agentRows(_state.value).firstOrNull { it.id==id } ?: PhoneAgentRow(id,cli?.name ?: kind.title,cli?.description ?: kind.subtitle,"Installed")
+        val login=if(cli!=null) cli.requiresKey && phoneAgentSecret(id).isNullOrBlank() else if(kind==AgentKind.ANTIGRAVITY) _state.value.antigravityAuth.status!=AntigravityAuthStatus.SIGNED_IN else vault.get(_state.value.provider.kind.name).isNullOrBlank()
+        _state.update { it.copy(phoneAgentName=row.name,guestAgentId=cli?.id,phoneLoginNeeded=login,phoneInstalling=true,
+            phoneModelPicker=discoversModels,phoneCanCancelSetup=cancellable,phoneSetupFailed=false,phoneSetupCancelled=false,phoneSetupStage="Checking",phoneModels=emptyList(),phoneSelectedModel=null,phoneLoginLabel=cli?.loginLabel ?: if(kind==AgentKind.ANTIGRAVITY) "Google authorization code" else if(it.provider.kind==ProviderKind.CLAUDE) "Claude subscription token" else "${it.provider.kind.title} sign-in key",
+            phoneSetupMessage=if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code. Server orchestration remains separate." else null) }
+        getApplication<Application>().getSharedPreferences("phone-agent-choice",0).edit().putString("id",id).apply()
+        phoneSetupJob = viewModelScope.launch {
+            val result=runCatching {
+                run {
+                    val app=getApplication<Application>()
+                    com.jarves.mh.runtime.RuntimeTaskController.stopAction=if(cancellable) ({ phoneSetupJob?.cancel(); Unit }) else null
+                    androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.runtime.RuntimeExecutionService::class.java)
+                        .setAction(com.jarves.mh.runtime.RuntimeExecutionService.ACTION_START)
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_TITLE,"Preparing ${row.name}")
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_CAN_STOP,cancellable)
+                        .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_PROJECT_NAME,row.name))
+                }
+                withContext(Dispatchers.IO) {
+                    val app=getApplication<Application>()
+                    val tools=app.getSharedPreferences("capability-tools",0)
+                    val toolId=cli?.id ?: when(kind) { AgentKind.ANTIGRAVITY->"antigravity"; AgentKind.DEEPSEEK_HARNESS->"deepseek"; else->"claude" }
+                    if(vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN).isNullOrBlank()) vault.put(com.jarves.mh.capabilities.AgentToolAccess.TOKEN,java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString())
+                    tools.edit().putBoolean("enabled",true).putBoolean(toolId,true).apply()
+                    androidx.core.content.ContextCompat.startForegroundService(app,Intent(app,com.jarves.mh.connections.LocalApiService::class.java))
+                    if(cli!=null) phoneRuntimes.getValue(id).install { progress -> _state.update { it.copy(phoneSetupMessage=progress.message,phoneSetupStage=if(progress.stage==com.jarves.mh.runtime.PhoneSetupStage.INSTALLING) "Installing" else "Checking") } }
+                    else installer.ensureAgentInstalled(if(kind==AgentKind.POCKETFORGE) AgentKind.CLAUDE_CODE else kind) { progress -> _state.update { it.copy(
+                        phoneSetupStage="Installing",
+                        phoneSetupMessage=if(progress.event in setOf(com.jarves.mh.runtime.RuntimeInstallEvent.STAGE,com.jarves.mh.runtime.RuntimeInstallEvent.DOWNLOAD)) progress.message else it.phoneSetupMessage) } }
+                    if(discoversModels && !phoneAgentSecret(id).isNullOrBlank()) {
+                        _state.update { it.copy(phoneSetupMessage="Checking ${row.name} models…",phoneSetupStage="Checking") }
+                        val models=checkNotNull(phoneRuntime).discoverModels()
+                        check(models.isNotEmpty()) { "No connected models" }
+                        val selected=models.firstOrNull {it.first==phoneRuntime.selectedModel()}?.first ?: models.first().first
+                        phoneRuntime.selectModel(selected)
+                        _state.update { it.copy(phoneModels=models,phoneSelectedModel=selected) }
+                    }
+                }
+            }
+            run {
+                com.jarves.mh.runtime.RuntimeTaskController.stopAction=null
+                runCatching { getApplication<Application>().startService(Intent(getApplication<Application>(),com.jarves.mh.runtime.RuntimeExecutionService::class.java)
+                    .setAction(if(result.exceptionOrNull() is CancellationException) com.jarves.mh.runtime.RuntimeExecutionService.ACTION_CANCELLED
+                        else if(result.isFailure) com.jarves.mh.runtime.RuntimeExecutionService.ACTION_FAILED else com.jarves.mh.runtime.RuntimeExecutionService.ACTION_COMPLETE)
+                    .putExtra(com.jarves.mh.runtime.RuntimeExecutionService.EXTRA_DETAIL,if(result.isSuccess) "${row.name} preparation finished" else "${row.name} needs attention in Agents")) }
+            }
+            _state.update { it.copy(phoneInstalling=false,installedAgentVersions=installer.installedAgentVersions(),phoneSetupCancelled=result.exceptionOrNull() is CancellationException,phoneSetupFailed=result.isFailure && result.exceptionOrNull() !is CancellationException,phoneSetupMessage=if(result.exceptionOrNull() is CancellationException) "Setup cancelled. Tap the agent to try again." else if(result.isFailure) (result.exceptionOrNull() as? com.jarves.mh.runtime.PhoneAgentSetupException)?.recoveryMessage ?: "${row.name} could not be prepared. Check your connection or sign-in and retry." else if(login) "Sign in to use ${row.name}." else if(kind==AgentKind.POCKETFORGE && cli==null) "Runs locally with Claude Code." else "Ready on this phone") }
+        }
+    }
+
+    fun phoneSetupDiagnostics(): String {
+        val id=_state.value.guestAgentId ?: return "No install log is available for this agent."
+        val names=phoneRuntimes[id]?.diagnosticsFiles.orEmpty()
+        var text=names.mapNotNull { name -> File(getApplication<Application>().cacheDir,name).takeIf {it.isFile}?.let {"$name\n"+it.readTailText(4096)} }.joinToString("\n\n").ifBlank {"No install log has been recorded yet."}
+        (listOfNotNull(phoneAgentSecret(id),vault.get(com.jarves.mh.capabilities.AgentToolAccess.TOKEN))+com.jarves.mh.capabilities.AgentToolAccess.environment(getApplication<Application>(),id).values).filter {it.isNotBlank()}.forEach {text=text.replace(it,"[redacted]")}
+        return text.replace(Regex("\u001B\\[[0-9;]*[A-Za-z]"),"")
+    }
+
+    fun editPhoneAgentLogin() {
+        if(!_state.value.isRunning && !_state.value.phoneInstalling) _state.update {it.copy(phoneLoginNeeded=true,phoneSetupFailed=false,phoneSetupMessage="Enter the API key to use for this agent.")}
+    }
+
+    fun retryPhoneAgentSetup() { openAgent(_state.value.guestAgentId ?: _state.value.agentKind.stableId) }
+    fun cancelPhoneAgentSetup() { phoneSetupJob?.cancel() }
+    fun selectPhoneModel(key: String) {
+        val bridge=_state.value.guestAgentId?.let {phoneRuntimes[it]}
+        if(bridge!=null && _state.value.phoneModels.any {it.first==key}) {
+            bridge.selectModel(key)
+            _state.update {it.copy(phoneSelectedModel=key)}
+        }
+    }
+
+    fun saveAgentLogin(value: String) {
+        val state=_state.value
+        if(state.agentKind==AgentKind.ANTIGRAVITY && state.guestAgentId==null) { submitAntigravityCode(value); return }
+        if(state.guestAgentId!=null) {
+            com.jarves.mh.runtime.savePhoneAgentCredential(state.guestAgentId,value,vault::putConfirmed,vault::get)
+
+        }
+        else updateProvider(state.provider,value.trim())
+        check(if(state.guestAgentId!=null) vault.get("phone-agent:${state.guestAgentId}")==value.trim() else vault.get(state.provider.kind.name)==value.trim()) {"Could not save credential"}
+        _state.update { it.copy(phoneLoginNeeded=false,phoneSetupMessage="Sign-in saved on this phone") }
+        if(state.phoneModelPicker) state.guestAgentId?.let {openAgent(it)}
+    }
+
     fun selectAgent(kind: AgentKind) {
-        if (_state.value.agentKind == kind) return
         if (_state.value.isRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_agent_before_switching)) }
             return
         }
+        _state.update { it.copy(guestAgentId=null,phoneAgentName=null,phoneLoginNeeded=false) }
+        if (_state.value.agentKind == kind) return
         val selectingInitialAgent = !preferences.runtimeSetupComplete
         preferences.agentKind = kind.stableId
         if (selectingInitialAgent) preferences.primaryAgentKind = kind.stableId
@@ -2444,7 +2718,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Installs the other agent on demand (Settings) with live progress, then switches to it. */
     fun installAgent(kind: AgentKind) {
-        if (_state.value.agentInstalling != null) return
+        if (_state.value.agentInstalling != null || _state.value.phoneInstalling) return
         if (_state.value.isRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_agent_before_switching)) }
             return
@@ -2456,6 +2730,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 agentInstalling = kind,
+                agentInstallFailed = null,
                 agentMessage = str(R.string.vm_preparing_named, kind.localizedTitle(getApplication())),
                 agentProgress = 0f,
                 agentDownloadedBytes = null,
@@ -2480,10 +2755,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         } else _state.value.agentBytesPerSecond
                         _state.update { current ->
                             current.copy(
-                                agentMessage = progress.message,
+                                agentMessage = if(progress.event in setOf(com.jarves.mh.runtime.RuntimeInstallEvent.STAGE,com.jarves.mh.runtime.RuntimeInstallEvent.DOWNLOAD)) progress.message else current.agentMessage,
                                 agentProgress = progress.fraction.coerceIn(0f, 1f),
-                                agentDownloadedBytes = bytes ?: current.agentDownloadedBytes,
-                                agentTotalBytes = progress.totalBytes ?: current.agentTotalBytes,
+                                agentIndeterminate = progress.indeterminate,
+                                agentDownloadedBytes = bytes,
+                                agentTotalBytes = progress.totalBytes,
                                 agentBytesPerSecond = speed,
                             )
                         }
@@ -2498,13 +2774,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 current.copy(
                     installedAgentVersions = installer.installedAgentVersions(),
                     agentInstalling = null,
+                    agentInstallFailed = if(result.isFailure) kind else null,
                     agentProgress = 0f,
                     agentDownloadedBytes = null,
                     agentTotalBytes = null,
                     agentBytesPerSecond = null,
                     agentMessage = result.fold(
                         onSuccess = { str(R.string.vm_agent_ready, kind.localizedTitle(getApplication())) },
-                        onFailure = { _ -> result.exceptionOrNull()?.message?.take(200) ?: str(R.string.vm_install_failed_named, kind.localizedTitle(getApplication())) },
+                        onFailure = { _ -> str(R.string.vm_install_failed_named, kind.localizedTitle(getApplication())) + " Check your connection and try again." },
                     ),
                 )
             }
@@ -2530,11 +2807,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateAgent(kind: AgentKind) {
-        val update = _state.value.agentUpdates[kind] ?: return
-        if (_state.value.agentUpdating != null || _state.value.agentInstalling != null || _state.value.isRunning) return
+        val current = _state.value
+        val update = current.agentUpdates[kind] ?: return
+        if (current.agentUpdating != null || current.agentInstalling != null || current.isRunning) return
+        if (kind == AgentKind.ANTIGRAVITY) {
+            if (current.antigravityAuth.status !in ANTIGRAVITY_IDLE_AUTH_STATES ||
+                (current.agentKind == kind && current.apiPingStatus == ApiPingStatus.PINGING)
+            ) return
+            antigravityModelRefresh?.cancel()
+        }
         _state.update {
             it.copy(
                 agentUpdating = kind,
+                antigravityModelsLoading = if (kind == AgentKind.ANTIGRAVITY) false else it.antigravityModelsLoading,
                 agentUpdateMessage = str(R.string.vm_preparing_version, kind.localizedTitle(getApplication()), update.latestVersion),
                 agentUpdateProgress = 0f,
                 agentUpdateIndeterminate = false,
@@ -2587,11 +2872,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     agentUpdateBytesPerSecond = null,
                 )
             }
+            if (result.isSuccess && kind == AgentKind.ANTIGRAVITY) {
+                preferences.antigravityModelsRefreshedMillis = 0L
+                antigravityModelRefresh?.cancel()
+                _state.update { it.copy(antigravityModelsLoading = false) }
+                refreshAntigravityModels(quiet = true)
+            }
         }
     }
 
     fun startAntigravityLogin() {
-        if (_state.value.agentInstalling != null || _state.value.isRunning) return
+        if (_state.value.agentInstalling != null || _state.value.agentUpdating == AgentKind.ANTIGRAVITY ||
+            _state.value.isRunning
+        ) return
         lastOpenedAntigravityAuthUrl = null
         viewModelScope.launch { antigravityAuthController.beginLogin() }
     }
@@ -2621,7 +2914,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAntigravityEffort(effort: String) {
-        if (effort !in setOf("low", "medium", "high")) return
+        if (effort !in setOf("low", "medium", "high", "xhigh")) return
         val current = _state.value
         val matchingModel = antigravityModelWithEffort(current.antigravityModel, effort)
             ?.takeIf { candidate -> current.antigravityModels.isEmpty() || candidate in current.antigravityModels }
@@ -2651,10 +2944,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshAntigravityModels() {
-        if (_state.value.antigravityModelsLoading || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)) return
+    fun refreshAntigravityModels(quiet: Boolean = false) {
+        val auth = _state.value.antigravityAuth
+        if (auth.status != AntigravityAuthStatus.SIGNED_IN || _state.value.antigravityModelsLoading ||
+            _state.value.agentUpdating == AgentKind.ANTIGRAVITY || !installer.isAgentInstalled(AgentKind.ANTIGRAVITY)
+        ) return
         _state.update { it.copy(antigravityModelsLoading = true) }
-        viewModelScope.launch(Dispatchers.IO) {
+        antigravityModelRefresh = viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val runtime = installer.installedRuntime()
                 val workspace = File(getApplication<Application>().filesDir, "workspaces/antigravity-models").apply { mkdirs() }
@@ -2667,18 +2963,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     guestWorkspacePath = "/workspace/antigravity-models",
                     emulateHardLinks = false,
                 )
-                while (process.isAlive) delay(50)
-                check(process.waitFor() == 0) { str(R.string.vm_antigravity_list_models_failed) }
+                try {
+                    val finished = kotlinx.coroutines.withTimeoutOrNull(ANTIGRAVITY_MODELS_TIMEOUT_MS) {
+                        while (process.isAlive) delay(50)
+                        true
+                    } ?: false
+                    check(finished) { str(R.string.vm_antigravity_list_models_failed) }
+                } finally {
+                    if (process.isAlive) process.destroyForcibly()
+                }
+                val exitCode = process.waitFor()
                 val output = (process as? NativeSpawnProcess)?.outputFile?.readTailText(MAX_PROCESS_OUTPUT_BYTES).orEmpty()
-                output.lineSequence()
-                    .map { sanitizeTerminalOutput(it).trim() }
-                    .mapNotNull { line -> line.split(Regex("\\s+"), limit = 2).firstOrNull() }
-                    .filter { it.matches(Regex("[a-z0-9][a-z0-9._-]+")) }
-                    .distinct()
-                    .toList()
+                if (com.jarves.mh.runtime.antigravitySignInCheck(output, exitCode) ==
+                    com.jarves.mh.runtime.AntigravitySignInCheck.SIGNED_OUT
+                ) {
+                    error(str(R.string.vm_antigravity_reconnect))
+                }
+                check(exitCode == 0) { str(R.string.vm_antigravity_list_models_failed) }
+                parseAntigravityModelList(output.lineSequence().map { sanitizeTerminalOutput(it) })
                     .also { check(it.isNotEmpty()) { str(R.string.vm_antigravity_no_models) } }
             }
             withContext(Dispatchers.Main) {
+                val currentAuth = _state.value.antigravityAuth
+                if (!preferences.antigravitySignedIn || currentAuth.status != AntigravityAuthStatus.SIGNED_IN ||
+                    currentAuth.accountEmail != auth.accountEmail
+                ) return@withContext
                 _state.update { current ->
                     result.fold(
                         onSuccess = { models ->
@@ -2692,6 +3001,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val selectedEffort = antigravityEffortFromModel(selected) ?: current.antigravityEffort
                             preferences.antigravityModel = selected
                             preferences.antigravityEffort = selectedEffort
+                            preferences.antigravityModels = models
+                            preferences.antigravityModelsRefreshedMillis = System.currentTimeMillis()
                             current.copy(
                                 antigravityModelsLoading = false,
                                 antigravityModels = models,
@@ -2701,11 +3012,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         onFailure = { error -> current.copy(
                             antigravityModelsLoading = false,
-                            toastMessage = error.message ?: str(R.string.vm_antigravity_models_load_failed),
+                            toastMessage = if (quiet) current.toastMessage
+                            else error.message ?: str(R.string.vm_antigravity_models_load_failed),
                         ) },
                     )
                 }
             }
+        }
+    }
+
+
+
+    /** Refreshes the account's Antigravity models at most once a day in the background. */
+    private fun refreshAntigravityModelsIfStale() {
+        if (!preferences.antigravitySignedIn) return
+        val age = System.currentTimeMillis() - preferences.antigravityModelsRefreshedMillis
+        if (preferences.antigravityModels.isEmpty() || age > ANTIGRAVITY_MODELS_MAX_AGE_MS) {
+            refreshAntigravityModels(quiet = true)
         }
     }
 
@@ -2846,7 +3169,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun discoverModels(profile: ProviderProfile, secret: String): ModelDiscoveryResult {
         val key = secret.ifBlank { vault.get(profile.kind.name).orEmpty() }
-        return providerApi.discoverModels(profile.baseUrl, key, providerProtocolForAgent(profile, _state.value.agentKind))
+        val headers = com.jarves.mh.model.parseCustomProviderHeaders(profile.customHeaders)
+            ?: return ModelDiscoveryResult.Failure(str(R.string.provider_custom_headers_invalid))
+        return providerApi.discoverModels(
+            profile.resolvedBaseUrl, key, providerProtocolForAgent(profile, _state.value.agentKind), headers,
+        )
     }
 
     suspend fun validateProvider(
@@ -2855,14 +3182,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         models: List<com.jarves.mh.network.DiscoveredModel>,
     ): ConnectionValidation {
         val key = secret.ifBlank { vault.get(profile.kind.name).orEmpty() }
+        val headers = com.jarves.mh.model.parseCustomProviderHeaders(profile.customHeaders)
+            ?: return ConnectionValidation.Failure(str(R.string.provider_custom_headers_invalid))
         return providerApi.validate(
-            profile.baseUrl,
+            profile.resolvedBaseUrl,
             profile.model,
             key,
             providerProtocolForAgent(profile, _state.value.agentKind),
             models,
             profile.openRouterProviderOrder,
             profile.openRouterAllowFallbacks,
+            headers,
         )
     }
 
@@ -2873,6 +3203,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun autoPingApi() {
         val profile = _state.value.provider
         if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CLAUDE) return
+        if (_state.value.agentKind == AgentKind.ANTIGRAVITY && installer.requiredAntigravityUpdate() != null) return
         pingApi()
     }
 
@@ -2976,6 +3307,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openProject(project: Project) {
+        if(_state.value.repositoryContext.mutating) return
         val current = _state.value
         if (current.activeProject?.id == project.id) {
             _state.update {
@@ -3164,7 +3496,351 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeToast() = _state.update { it.copy(toastMessage = null) }
 
+    /** Confirm native terminal termination before acknowledging a remote cancellation. */
+    suspend fun stopPhoneJob(projectId: String): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) {
+        phonePreviewStarting?.takeIf { it.projectId == projectId }?.let { return@withContext stopOwnedPreview(it) }
+        val wasRunning = _state.value.activeProject?.id == projectId && _state.value.projectTerminalRunning
+        if (!wasRunning || (projectTerminalProjectId != null && projectTerminalProjectId != projectId)) return@withContext false
+        stopProjectTerminalCommand()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3000
+        while ((_state.value.projectTerminalRunning || projectTerminalProcess?.isAlive == true) &&
+            android.os.SystemClock.elapsedRealtime() < deadline) delay(50)
+        !_state.value.projectTerminalRunning && projectTerminalProcess?.isAlive != true
+    }
+
+    private val phonePreviewStore by lazy {
+        com.jarves.mh.pocketforge.PreviewProcessStore(File(getApplication<Application>().filesDir, "pocketforge-preview/owner.properties"))
+    }
+    private var phonePreviewStarting: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
+    private var phonePreviewDetection: JSONObject? = null
+
+    private fun previewAlive(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean =
+        com.jarves.mh.pocketforge.PreviewProcessIdentity.read(record.identity.pid) == record.identity
+
+    private suspend fun stopOwnedPreview(record: com.jarves.mh.pocketforge.PreviewProcessRecord): Boolean = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+        fun groupPresent(): Boolean = try {
+            android.system.Os.kill(-record.identity.pid, 0); true
+        } catch (error: android.system.ErrnoException) {
+            if (error.errno == android.system.OsConstants.ESRCH) false else throw error
+        }
+        // Revalidate before signalling. A stale journal must never kill a reused PID.
+        val owned = previewAlive(record)
+        if (owned) android.system.Os.kill(-record.identity.pid, 15)
+        val grace = android.os.SystemClock.elapsedRealtime() + 500
+        while (groupPresent() && android.os.SystemClock.elapsedRealtime() < grace) delay(25)
+        if (groupPresent() && previewAlive(record)) android.system.Os.kill(-record.identity.pid, 9)
+        val deadline = android.os.SystemClock.elapsedRealtime() + 3000
+        while (groupPresent() && android.os.SystemClock.elapsedRealtime() < deadline) delay(25)
+        val stopped = !groupPresent()
+        if (stopped && phonePreviewStore.load() == record) phonePreviewStore.clear()
+        stopped
+    }
+
+    private fun phoneBusy(): Boolean = _state.value.let {
+        (it.isRunning && it.agentKind != AgentKind.POCKETFORGE) || it.projectTerminalRunning || it.androidBuildRunning || _isTerminalRunning.value
+    }
+
+    fun phoneWorkerRuntimeInfo(): JSONObject = JSONObject().put("installed", installer.isInstalled())
+        .put("busy", phoneBusy()).put("startupStage", _state.value.startupStage.name)
+
+    suspend fun phoneSnapshot(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, payload: JSONObject) = withContext(Dispatchers.Main.immediate) {
+        val operation = payload.optString("operation")
+        if (operation !in setOf("files.write", "files.delete", "files.rename")) return@withContext
+        check(!phoneBusy()) { "Native execution is busy" }
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, payload.getString("projectId"))
+        val root = projectWorkspaceRoot(project)
+        val paths = listOf(payload.getString("path")) + if (operation == "files.rename") listOf(payload.getString("destination")) else emptyList()
+        withContext(Dispatchers.IO) { ledger.snapshot(key, root, paths) }
+    }
+
+    suspend fun phoneRollback(ledger: com.jarves.mh.pocketforge.DeviceLedger, key: String, projectId: String) = withContext(Dispatchers.Main.immediate) {
+        check(!phoneBusy() && !com.jarves.mh.pocketforge.PocketforgeWorkerService.isRunning.value) { "Stop the worker and native execution before rollback" }
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+        val root = projectWorkspaceRoot(project)
+        withContext(Dispatchers.IO) { ledger.rollback(key, root) }
+        if (_state.value.activeProject?.id == projectId) refreshProjectFiles()
+    }
+
+    suspend fun capturePhoneBuild(projectId: String, agent: String) = withContext(Dispatchers.IO) {
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, projectId)
+        val root = projectWorkspaceRoot(project)
+        val ledger = com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
+        root.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.name !in setOf("node_modules", ".git", ".gradle") }
+            .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.extension in setOf("apk", "aab", "zip", "jar") }
+            .take(50).forEach { ledger.capture(it, projectId, agent, "build") }
+    }
+
+    /** Called only by the serialized foreground worker. All state transitions run on Main. */
+    suspend fun executePhoneProject(payload: JSONObject, gate: suspend (Process?) -> Unit = {}): JSONObject = withContext(Dispatchers.Main.immediate) {
+        gate(null)
+        fun invalid(message: String): Nothing = throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", message)
+        fun required(key: String): String = (payload.opt(key) as? String)?.takeIf { it.isNotBlank() }
+            ?: invalid("$key is required")
+        fun projectJson(p: Project) = JSONObject().put("id", p.id).put("name", p.name)
+            .put("slug", p.slug).put("rootPath", p.rootPath)
+        fun idle() { if (phoneBusy()) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "A native task, terminal, or build is running") }
+        val operation = required("operation")
+        // Reject unsupported operations before requiring a project or touching native state.
+        com.jarves.mh.pocketforge.validateWorkerPayload(payload)
+        if (operation == "capability.list" || operation == "capability.invoke") return@withContext withContext(Dispatchers.IO) {
+            val capabilities = com.jarves.mh.pocketforge.WorkerCapabilities {
+                com.jarves.mh.capabilities.AppCapabilities.get(getApplication())
+            }
+            if (operation == "capability.list") {
+                com.jarves.mh.capabilities.AppCapabilities.get(getApplication()).refreshTools()
+                capabilities.list()
+            } else capabilities.invoke(payload)
+        }
+        if (operation == "list") return@withContext JSONObject()
+            .put("projects", JSONArray(_state.value.projects.map(::projectJson)))
+            .put("activeProjectId", _state.value.activeProject?.id ?: JSONObject.NULL)
+        if (operation == "create") {
+            if (_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Cannot create a project while a chat is running")
+            idle()
+            val name = required("name").trim()
+            if (name.length > 120) invalid("name exceeds 120 characters")
+            createProject(name)
+            return@withContext JSONObject().put("project", projectJson(_state.value.activeProject!!))
+        }
+        val id = required("projectId")
+        val project = com.jarves.mh.pocketforge.resolveWorkerProject(_state.value.projects, id)
+        if (_state.value.agentKind == AgentKind.POCKETFORGE && _state.value.phoneAgentName==null && _state.value.isRunning &&
+            (!pocketforgeRuntime.ownsProject(id) || operation.startsWith("agent.")))
+            throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "PocketForge session owns its active native project; native agents cannot interleave")
+        val result = JSONObject().put("execution", "phone").put("projectId", id)
+        val readOperations = setOf("files.list", "files.read", "preview.status", "preview.request", "agent.status", "agent.stop", "preview.stop")
+        if (operation !in readOperations) idle()
+        val root = projectWorkspaceRoot(project)
+        when (operation) {
+            "open" -> { openProject(project); result.put("project", projectJson(project)) }
+            "files.list", "files.read", "files.write", "files.delete", "files.rename" -> {
+                val path = if (operation == "files.list") payload.optString("path", "") else required("path")
+                val file = com.jarves.mh.pocketforge.workerPath(root, path)
+                withContext(Dispatchers.IO) {
+                    when (operation) {
+                        "files.list" -> {
+                            if (!file.isDirectory) invalid("Not a directory")
+                            result.put("files", JSONArray(file.listFiles().orEmpty().take(2000).map { child ->
+                                com.jarves.mh.pocketforge.workerPath(root, child.relativeTo(root).path)
+                                JSONObject().put("name", child.name).put("path", child.relativeTo(root).path)
+                                    .put("directory", child.isDirectory).put("size", child.length())
+                            }))
+                        }
+                        "files.read" -> {
+                            if (!file.isFile || file.length() > 262144) invalid("File missing or exceeds 256 KiB")
+                            result.put("content", file.readText())
+                        }
+                        "files.delete" -> {
+                            com.jarves.mh.pocketforge.deleteWorkerPath(root, path)
+                            result.put("deleted", true)
+                        }
+                        "files.rename" -> {
+                            com.jarves.mh.pocketforge.renameWorkerPath(root, path, required("destination"))
+                            result.put("renamed", true).put("path", required("destination"))
+                        }
+                        else -> {
+                            val content = payload.opt("content") as? String ?: invalid("content must be a string")
+                            if (content.toByteArray().size > 262144) invalid("Content exceeds 256 KiB")
+                            file.parentFile?.mkdirs()
+                            com.jarves.mh.pocketforge.workerPath(root, path).writeText(content)
+                            result.put("written", true)
+                        }
+                    }
+                }
+                if (operation in setOf("files.read", "files.write", "files.rename")) withContext(Dispatchers.IO) {
+                    val artifact = if (operation == "files.rename") com.jarves.mh.pocketforge.workerPath(root, required("destination")) else file
+                    if (artifact.isFile) runCatching {
+                        com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir)
+                            .capture(artifact, id, payload.optString("agent", "PocketForge"), operation)
+                    }.onFailure { result.put("artifactWarning", it.message) }
+                }
+                if (operation in setOf("files.write", "files.delete", "files.rename") && _state.value.activeProject?.id == id) refreshProjectFiles()
+                result
+            }
+            "terminal", "git", "build" -> {
+                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                var command = required("command")
+                if (operation == "git" && !command.trimStart().startsWith("git ")) invalid("git operation requires a git command")
+                val timeout = payload.optLong("timeoutMs", 60000)
+                if (timeout !in 100..600000) invalid("timeoutMs must be 100..600000")
+                openProject(project)
+                _state.update { it.copy(projectTerminalCwd = projectGuestRoot(project)) }
+                runProjectTerminalCommand(command)
+                var deadline = android.os.SystemClock.elapsedRealtime() + timeout
+                try {
+                    while (_state.value.projectTerminalRunning) {
+                        val gateStart = android.os.SystemClock.elapsedRealtime()
+                        // A null handle here means launch is still pending, not a safe pre-execution boundary.
+                        projectTerminalProcess?.let { gate(it) }
+                        deadline += android.os.SystemClock.elapsedRealtime() - gateStart
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                            stopProjectTerminalCommand()
+                            throw com.jarves.mh.pocketforge.WorkerFailure("TIMEOUT", "Command exceeded ${timeout}ms")
+                        }
+                        val native = projectTerminalProcess as? NativeSpawnProcess
+                        if (native != null && native.outputFile.length() > 4 * 1024 * 1024) {
+                            stopProjectTerminalCommand()
+                            throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exceeded 4 MiB output limit")
+                        }
+                        kotlinx.coroutines.delay(200)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    stopProjectTerminalCommand()
+                    throw e
+                }
+                val line = _state.value.projectTerminalLines.lastOrNull()
+                result.put("exitCode", line?.exitCode ?: -1).put("output", line?.output.orEmpty().takeLast(65536))
+                    .put("truncated", (line?.output?.length ?: 0) > 65536)
+                if (line?.exitCode != 0) throw com.jarves.mh.pocketforge.WorkerFailure("EXECUTION_FAILED", "Command exited with code ${line?.exitCode ?: -1}", result)
+                result
+            }
+            "preview.start" -> {
+                if (!installer.isInstalled()) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Install the native Linux runtime first")
+                val previous = phonePreviewStore.load()
+                if (previous != null && previewAlive(previous)) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Stop the tracked preview before starting another")
+                val port = payload.getInt("port")
+                val occupied = withContext(Dispatchers.IO) {
+                    runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
+                }
+                if (occupied) throw com.jarves.mh.pocketforge.WorkerFailure("BUSY", "Preview port is already occupied")
+                openProject(project)
+                val installed = installer.installedRuntime()
+                val output = File(getApplication<Application>().cacheDir, "preview-launch.log")
+                val process = withContext(Dispatchers.IO) {
+                    installer.process(installed.proot, installed.rootfs, root,
+                        mapOf("HOST" to "127.0.0.1", "HOSTNAME" to "127.0.0.1", "CI" to "true"),
+                        // No job shell/PTY, no terminal history ownership, and no unbounded server log.
+                        listOf("/usr/bin/bash", "-lc", "exec </dev/null >/dev/null 2>&1; " + prepareInteractiveShellCommand(required("command"))),
+                        projectGuestRoot(project), outputFile = output, detachedSession = true) as NativeSpawnProcess
+                }
+                process.outputStream.close()
+                var record: com.jarves.mh.pocketforge.PreviewProcessRecord? = null
+                try {
+                    val identityDeadline = android.os.SystemClock.elapsedRealtime() + 3000
+                    var identity: com.jarves.mh.pocketforge.PreviewProcessIdentity? = null
+                    while (identity == null && process.isAlive && android.os.SystemClock.elapsedRealtime() < identityDeadline) {
+                        identity = com.jarves.mh.pocketforge.PreviewProcessIdentity.read(process.nativePid)
+                        if (identity == null) delay(25)
+                    }
+                    if (identity == null) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Cannot verify detached preview process identity in /proc")
+                    val owned = com.jarves.mh.pocketforge.PreviewProcessRecord(id, port, identity)
+                    record = owned
+                    phonePreviewStarting = owned
+                    phonePreviewStore.save(owned)
+                    // Reap only; job/terminal cleanup must never signal this independent session.
+                    viewModelScope.launch(Dispatchers.IO) { process.waitFor() }
+                    val deadline = android.os.SystemClock.elapsedRealtime() + payload.optLong("timeoutMs", 60000)
+                    phonePreviewDetection = null
+                    while (previewAlive(owned) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        if (phoneLoopbackListening(project, port)) {
+                            val url = "http://127.0.0.1:$port"
+                            _state.update { it.copy(previewReady = true, previewUrl = url) }
+                            return@withContext result.put("url", url).put("port", port).put("running", true)
+                                .put("detection", phonePreviewDetection).put("detached", true)
+                        }
+                        delay(200)
+                    }
+                    throw com.jarves.mh.pocketforge.WorkerFailure(if (previewAlive(owned)) "TIMEOUT" else "EXECUTION_FAILED", "Preview did not answer before startup ended")
+                } catch (error: Throwable) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        val owned = record
+                        if (owned != null) stopOwnedPreview(owned) else {
+                            process.destroy(); delay(400)
+                            if (process.isAlive) process.destroyForcibly()
+                            withContext(Dispatchers.IO) { process.waitFor() }
+                        }
+                    }
+                    throw error
+                } finally { phonePreviewStarting = null }
+            }
+            "preview.status", "preview.stop", "preview.request" -> {
+                val record = phonePreviewStore.load()?.takeIf { it.projectId == id }
+                val port = record?.port
+                val running = record != null && previewAlive(record) && phoneLoopbackListening(project, record.port)
+                if (running && _state.value.activeProject?.id == id) _state.update {
+                    it.copy(previewReady = true, previewUrl = "http://127.0.0.1:$port")
+                }
+                when (operation) {
+                    "preview.stop" -> {
+                        if (record != null && !stopOwnedPreview(record)) throw com.jarves.mh.pocketforge.WorkerFailure("INTERRUPTED", "Preview termination could not be confirmed")
+                        if (record != null) _state.update { it.copy(previewReady = false, previewUrl = null) }
+                        result.put("running", false)
+                    }
+                    "preview.request" -> {
+                        if (!running) invalid("No running preview for this project")
+                        val response = withContext(Dispatchers.IO) { com.jarves.mh.pocketforge.requestWorkerPreview(port!!, required("path")) }
+                        response.keys().forEach { result.put(it, response.get(it)) }; result
+                    }
+                    else -> result.put("running", running).put("port", port ?: JSONObject.NULL)
+                        .put("detection", phonePreviewDetection ?: JSONObject.NULL)
+                        .put("url", if (port != null) "http://127.0.0.1:$port" else JSONObject.NULL)
+                }
+            }
+            "agent.start" -> {
+                if (_state.value.agentKind == AgentKind.POCKETFORGE) throw com.jarves.mh.pocketforge.WorkerFailure("INVALID_INPUT", "Select an installed native agent in the app for worker agent.start; PocketForge uses the separate native-session API")
+                if (payload.has("agent") && payload.optString("agent") != _state.value.agentKind.stableId)
+                    invalid("agent must match the app's selected agent (${_state.value.agentKind.stableId})")
+                if (!installer.isAgentInstalled(_state.value.agentKind)) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Selected agent is not installed")
+                openProject(project)
+                sendPrompt(required("prompt"))
+                if (!_state.value.isRunning) throw com.jarves.mh.pocketforge.WorkerFailure("RUNTIME_UNAVAILABLE", "Agent could not start; check native agent authentication and provider settings")
+                result.put("running", true).put("agent", _state.value.agentKind.stableId)
+            }
+            "agent.status" -> result.put("running", _state.value.activeProject?.id == id && _state.value.isRunning)
+                .put("agent", _state.value.agentKind.stableId).put("output", _state.value.messages.lastOrNull()?.text.orEmpty().takeLast(65536))
+            "agent.stop" -> { if (_state.value.activeProject?.id == id) stopTask(); result.put("running", false) }
+            else -> throw com.jarves.mh.pocketforge.WorkerFailure("UNSUPPORTED", "Unsupported operation: $operation")
+        }
+    }
+
+    /** Android may restrict /proc and PRoot may not ship ss; HTTP fallback is loopback-only. */
+    private suspend fun phoneLoopbackListening(project: Project, port: Int): Boolean = withContext(Dispatchers.IO) {
+        var method: String? = null
+        var binding = "unknown"
+        val sockets = listOf("/proc/net/tcp", "/proc/net/tcp6").flatMap { path ->
+            runCatching { File(path).readLines().drop(1) }.getOrDefault(emptyList())
+        }.map { it.trim().split(Regex("\\s+")) }.filter { fields ->
+            fields.size > 3 && fields[3] == "0A" && fields[1].substringAfter(':').toIntOrNull(16) == port
+        }
+        if (sockets.isNotEmpty()) {
+            method = "proc"
+            binding = if (sockets.all { it[1].substringBefore(':') in setOf("0100007F", "00000000000000000000000001000000") }) "loopback" else "wildcard-or-other"
+        }
+        if (method == null) {
+            val installed = installer.installedRuntime()
+            val output = File(getApplication<Application>().cacheDir, "worker-listener-check")
+            val process = installer.process(installed.proot, installed.rootfs, projectWorkspaceRoot(project), emptyMap(),
+                listOf("/usr/bin/bash", "-lc", "command -v ss >/dev/null && ss -H -ltn 'sport = :$port'"), projectGuestRoot(project), outputFile = output)
+            try {
+                val deadline = System.nanoTime() + 500_000_000L
+                while (process.isAlive && System.nanoTime() < deadline) Thread.sleep(25)
+                if (!process.isAlive && process.waitFor() == 0 && output.isFile && output.length() in 1..65536) {
+                    val addresses = output.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")).getOrNull(3) }
+                    if (addresses.isNotEmpty()) {
+                        method = "ss"
+                        binding = if (addresses.all { it == "127.0.0.1:$port" || it == "[::1]:$port" || it == "::1:$port" }) "loopback" else "wildcard-or-other"
+                    }
+                }
+            } finally { if (process.isAlive) process.destroyForcibly(); output.delete() }
+        }
+        val answers = runCatching {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 300) }
+            val connection = java.net.URL("http://127.0.0.1:$port/").openConnection() as java.net.HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 300; connection.readTimeout = 300
+                connection.responseCode in 100..599
+            } finally { connection.disconnect() }
+        }.getOrDefault(false)
+        if (answers) {
+            phonePreviewDetection = JSONObject().put("method", method ?: "loopback-tcp-http").put("binding", binding)
+            if (binding != "loopback") phonePreviewDetection!!.put("warning", "Preview responds on loopback; exclusive loopback binding could not be verified. Configure the server host as 127.0.0.1.")
+        }
+        answers
+    }
+
     fun createProject(name: String) {
+        if(_state.value.repositoryContext.mutating) return
         if (name.isBlank()) return
         if (_state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) {
             _state.update { it.copy(toastMessage = str(R.string.vm_stop_before_new_project)) }
@@ -3438,7 +4114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun cloneGitRepository(url: String, repositoryName: String?, branch: String?, useGitHubCli: Boolean) {
-        if (_state.value.gitCloneRunning || _state.value.projectImporting || _state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
+        if (_state.value.repositoryContext.mutating || _state.value.gitCloneRunning || _state.value.projectImporting || _state.value.isRunning || _state.value.projectTerminalRunning || _state.value.androidBuildRunning) return
         val normalized = runCatching { validateGitUrl(url) }.getOrElse { error ->
             _state.update { it.copy(toastMessage = error.message ?: str(R.string.vm_invalid_git_url)) }
             return
@@ -3730,19 +4406,182 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun projectGit(project: Project, args: List<String>): com.jarves.mh.runtime.RepositoryCommandResult {
+        val runtime=installer.installedRuntime()
+        val log=File(getApplication<Application>().cacheDir,"repository-${System.nanoTime()}.log")
+        val command=if(args.firstOrNull()=="git") listOf("git","-c","credential.helper=!${RuntimeInstaller.GITHUB_CLI_GUEST_PATH} auth git-credential")+args.drop(1) else args
+        val process=installer.process(runtime.proot,runtime.rootfs,projectWorkspaceRoot(project),
+            githubCliEnvironment()+mapOf("GIT_TERMINAL_PROMPT" to "0"),command,
+            guestWorkspacePath=projectGuestRoot(project),outputFile=log)
+        return try {
+            check(process.waitFor(45,java.util.concurrent.TimeUnit.SECONDS)) {"Git timed out. Check your connection and retry."}
+            com.jarves.mh.runtime.RepositoryCommandResult(process.exitValue(),log.readTailText(MAX_PROCESS_OUTPUT_BYTES))
+        } finally {if(process.isAlive)process.destroyForcibly();log.delete()}
+    }
+
+    fun refreshRepositoryContext(fetch: Boolean = false) {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.mutating || (state.repositoryContext.busy && state.repositoryContext.projectId==project.id) || (fetch && repositoryMutationBlocked(state))) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=if(it.repositoryContext.projectId==project.id)
+            it.repositoryContext.copy(requestId=request,busy=true,error="",operation=if(fetch) "Fetching remote branches…" else "Checking branches…")
+            else RepositoryUiState(project.id,requestId=request,busy=true,operation="Checking branches…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {
+                if(fetch) check(projectGit(project,listOf("git","fetch","--no-tags","origin","refs/heads/*:refs/remotes/origin/*")).exit==0) {"Couldn’t fetch branches. Check GitHub sign-in and connection, then retry."}
+                com.jarves.mh.runtime.RepositoryActions {projectGit(project,it)}.inspect()
+            }}
+            if(_state.value.activeProject?.id==project.id && _state.value.repositoryContext.requestId==request) _state.update {it.copy(repositoryContext=it.repositoryContext.copy(
+                busy=false,branches=result.getOrNull() ?: it.repositoryContext.branches,
+                error=if(result.isFailure) (if(fetch) "Couldn’t fetch remote branches. Check GitHub sign-in and connection, then try again." else "Couldn’t read repository branches. Check that this project is a Git checkout and try again.") else ""))}
+        }
+    }
+
+    internal fun startParallelRun(prompts: List<String>): String? {
+        val state=_state.value
+        val project=state.activeProject ?: return "Open a project before starting parallel tasks."
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy) return "Finish the current run, terminal, build and file review before starting parallel tasks."
+        if(!mimoRuntime.installed() || phoneAgentSecret("mimo").isNullOrBlank()) return "First-time parallel-task setup is unavailable in this version. Previously configured runs can still be used."
+        return runCatching {
+            com.jarves.mh.runtime.ParallelRunController.get(getApplication()).start(project,state.activeChatId,prompts)
+        }.exceptionOrNull()?.let {"Couldn’t start parallel tasks. Check the saved configuration, the saved report and notification permission, then retry."}
+    }
+    internal fun stopParallelTask(task: String?=null) {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        viewModelScope.launch {if(task==null)controller.stopAll(controller.state.value.id) else controller.stop(task)}
+    }
+    internal fun answerParallelPermission(task: String,session: String,approval: String,approved: Boolean) {
+        viewModelScope.launch {com.jarves.mh.runtime.ParallelRunController.get(getApplication()).answer(task,session,approval,approved)}
+    }
+    internal fun reviewParallelTask(task: String, action: com.jarves.mh.runtime.ParallelReviewAction): String? {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val state=_state.value
+        val project=state.activeProject ?: return "Open the source project before reviewing task files."
+        if(project.id!=controller.sourceProjectId) return "Open the source project before reviewing task files."
+        if(project.rootPath!=controller.project()?.rootPath)return "Return to the source project’s original root in Files before reviewing this run."
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy || controller.state.value.active) return "Finish running tasks, terminal commands, builds and unsaved file reviews before this action."
+        _state.update {it.copy(repositoryContext=RepositoryUiState(project.id,busy=true,mutating=true,operation=action.label))}
+        viewModelScope.launch {
+            try {controller.review(task,action)} finally {
+                _state.update {it.copy(repositoryContext=it.repositoryContext.copy(busy=false,mutating=false,operation=""))}
+                refreshProjectFiles()
+            }
+        }
+        return null
+    }
+    internal fun openParallelSource(): Boolean {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val state=_state.value
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy)return false
+        val project=state.projects.firstOrNull {it.id==controller.sourceProjectId} ?: return false
+        if(project.rootPath!=controller.project()?.rootPath)return false
+        openProject(project)
+        return _state.value.activeProject?.id==project.id
+    }
+    internal fun openParallelTaskTerminal(taskId: String): Boolean {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        if(controller.state.value.active || !openParallelSource())return false
+        val tree=controller.state.value.tasks.firstOrNull {it.id==taskId}?.tree ?: return false
+        _state.update {it.copy(projectTerminalCwd=tree.path.path,projectTerminalOpenRequest=System.nanoTime())}
+        return true
+    }
+    internal fun reportParallelRun(): String? {
+        val controller=com.jarves.mh.runtime.ParallelRunController.get(getApplication())
+        val run=controller.state.value
+        if(run.active || run.tasks.isEmpty())return "Finish or stop the tasks before sending their reports."
+        val state=_state.value
+        if(repositoryMutationBlocked(state) || state.repositoryContext.busy)return "Finish the current run, terminal, build and file review before opening the parent chat."
+        val project=state.projects.firstOrNull {it.id==controller.sourceProjectId} ?: return "The source project was removed. Copy the reports from this board instead."
+        val chat=controller.parentChatId ?: return "No parent chat was saved. Copy the reports from this board instead."
+        if(preferences.loadProjectChats(project.id).none {it.id==chat})return "The parent chat was removed. Copy the reports from this board instead."
+        openProject(project);switchChat(chat)
+        if(_state.value.activeProject?.id!=project.id || _state.value.activeChatId!=chat)return "Couldn’t open the saved parent chat. Copy the reports from this board instead."
+        _state.update {it.copy(workspaceChatOpenRequest=System.nanoTime())}
+        val messageId="parallel-report-${run.id}"
+        if(_state.value.messages.none {it.id==messageId}) {
+            val text=buildString {
+                appendLine("Collected parallel task reports · ${run.id}")
+                appendLine("These are the child agents’ reports, without an additional model review. No changes were merged automatically.")
+                run.tasks.forEachIndexed {i,task ->
+                    appendLine("\nTask ${i+1} · ${task.status.name.lowercase()} · ${task.tree?.branch ?: "no worktree"}")
+                    appendLine(task.output.takeLast(16_000).ifBlank {"No assistant report was received. Review the task state and retained files."})
+                    if(task.error.isNotBlank())appendLine("Task needs attention. Open the parallel board for diagnostics.")
+                    if(task.output.length>16_000)appendLine("Earlier output is omitted here; the latest board retains the last 64,000 characters.")
+                }
+            }
+            _state.update {it.copy(messages=it.messages+ChatMessage(id=messageId,fromUser=false,text=text))}
+            persistMessages()
+        }
+        return null
+    }
+
+    private fun repositoryMutationBlocked(state: AppUiState) = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning || state.gitCloneRunning || state.changes.isNotEmpty() || state.openedFile?.dirty==true || state.openedFile?.saving==true
+
+    fun switchRepositoryBranch(branch: String, create: Boolean) {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.busy || state.repositoryContext.projectId!=project.id || repositoryMutationBlocked(state)) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=it.repositoryContext.copy(requestId=request,busy=true,mutating=true,error="",operation=if(create) "Creating branch…" else "Switching branch…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {com.jarves.mh.runtime.RepositoryActions {projectGit(project,it)}.switch(branch,create)}}
+            if(_state.value.repositoryContext.projectId==project.id && _state.value.repositoryContext.requestId==request) {
+                _state.update {it.copy(repositoryContext=it.repositoryContext.copy(busy=false,
+                    mutating=false,branches=result.getOrNull() ?: it.repositoryContext.branches,
+                    error=if(result.isFailure) "Couldn’t switch branches. Review uncommitted files, refresh branches and try again." else ""))}
+                if(result.isSuccess && _state.value.activeProject?.id==project.id) {
+                    _state.update {it.copy(openedFile=null,messages=it.messages+ChatMessage(fromUser=false,text="Branch changed to ${result.getOrThrow().current}. Verify the current workspace before continuing."))}
+                    persistMessages()
+                    refreshProjectFiles()
+                    if(pendingFollowUps.isNotEmpty()) startNextFollowUp()
+                }
+            }
+        }
+    }
+
+    fun loadRepositoryReferences() {
+        val state=_state.value
+        val project=state.activeProject ?: return
+        if(state.repositoryContext.mutating || (state.repositoryContext.busy && state.repositoryContext.projectId==project.id)) return
+        val request=System.nanoTime()
+        _state.update {it.copy(repositoryContext=(if(it.repositoryContext.projectId==project.id) it.repositoryContext else RepositoryUiState(project.id))
+            .copy(requestId=request,busy=true,error="",operation="Loading issues and pull requests…"))}
+        viewModelScope.launch {
+            val result=withContext(Dispatchers.IO) {runCatching {
+                val remote=projectGit(project,listOf("git","remote","get-url","origin"))
+                check(remote.exit==0)
+                val repo=com.jarves.mh.network.githubRepositorySlug(remote.output.trim())
+                val (exit,output)=runGitHubCli(listOf("api","repos/$repo/issues?state=open&sort=updated&per_page=100","--jq", "map({number,title,body:((.body // \"\")[0:500]),html_url} + (if has(\"pull_request\") then {pull_request:{}} else {} end))"), timeoutSeconds=45)
+                check(exit==0)
+                repo to com.jarves.mh.network.GitHubPromptReference.parsePages(JSONArray().put(JSONArray(output)))
+            }}
+            if(_state.value.activeProject?.id==project.id && _state.value.repositoryContext.requestId==request) _state.update {it.copy(repositoryContext=it.repositoryContext.copy(
+                busy=false,repository=result.getOrNull()?.first.orEmpty(),references=result.getOrNull()?.second.orEmpty(),referencesLoaded=result.isSuccess,
+                error=if(result.isFailure) "Couldn’t load GitHub issues. Check this project's origin, GitHub sign-in and connection, then try again." else ""))}
+        }
+    }
+
+    fun promptRepositoryReference(reference: com.jarves.mh.network.GitHubPromptReference) {
+        val state=_state.value
+        if(state.repositoryContext.projectId!=state.activeProject?.id || reference !in state.repositoryContext.references) return
+        sendPrompt(reference.prompt(state.repositoryContext.repository))
+    }
+
     private fun githubCliEnvironment(): Map<String, String> = mapOf(
         "GH_PROMPT_DISABLED" to "1",
         "GH_NO_UPDATE_NOTIFIER" to "1",
         // Android PRoot has no Secret Service. This keeps the official gh-owned
-        // credential in PocketDev's private Linux home instead of exporting it.
+        // credential in kage's private Linux home instead of exporting it.
         "BROWSER" to "/bin/false",
     )
 
-    private fun runGitHubCli(arguments: List<String>): Pair<Int, String> {
+    private fun runGitHubCli(arguments: List<String>, timeoutSeconds: Long? = null): Pair<Int, String> {
         check(installer.isGitHubCliInstalled()) { str(R.string.vm_github_cli_missing) }
         val runtime = installer.installedRuntime()
         val outputFile = File(getApplication<Application>().cacheDir, "github-cli-${System.nanoTime()}.log")
         val workspace = File(getApplication<Application>().filesDir, "workspaces/github-auth").apply { mkdirs() }
+        var running: Process? = null
         return try {
             val process = installer.process(
                 runtime.proot,
@@ -3753,9 +4592,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 guestWorkspacePath = "/workspace/github-auth",
                 outputFile = outputFile,
             )
+            running=process
+            if(timeoutSeconds!=null) check(process.waitFor(timeoutSeconds,java.util.concurrent.TimeUnit.SECONDS)) {"GitHub request timed out"}
             val exit = process.waitFor()
             exit to sanitizeTerminalOutput(outputFile.readTailText(MAX_PROCESS_OUTPUT_BYTES)).trim()
         } finally {
+            running?.takeIf {it.isAlive}?.destroyForcibly()
             outputFile.delete()
         }
     }
@@ -3908,13 +4750,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         _state.update { it.copy(projectExportRunning = true) }
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val root = projectWorkspaceRoot(project)
                     val rootPath = root.canonicalFile.toPath()
-                    val output = getApplication<Application>().contentResolver.openOutputStream(uri)
-                        ?: error(str(R.string.vm_export_location_failed))
-                    output.buffered().use { stream ->
+                    val archive = File(getApplication<Application>().cacheDir, "${project.slug}.zip")
+                    archive.outputStream().buffered().use { stream ->
                         ZipOutputStream(stream).use { zip ->
                             zip.putNextEntry(ZipEntry("${project.slug}/"))
                             zip.closeEntry()
@@ -3950,6 +4792,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                         }
                     }
+                    try {
+                        val output = getApplication<Application>().contentResolver.openOutputStream(uri)
+                            ?: error(str(R.string.vm_export_location_failed))
+                        output.use { destination -> archive.inputStream().use { it.copyTo(destination) } }
+                        vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(archive, project.id, "native", "project.export") }.exceptionOrNull()?.message
+                    } finally { archive.delete() }
                 }
             }
             _state.update {
@@ -3957,7 +4805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     projectExportRunning = false,
                     projectExportSucceededAtMillis = result.getOrNull()?.let { System.currentTimeMillis() },
                     toastMessage = result.fold(
-                        onSuccess = { str(R.string.export_success, "${project.slug}.zip") },
+                        onSuccess = { str(R.string.export_success, "${project.slug}.zip") + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "") },
                         onFailure = { error -> str(R.string.export_failed, error.message ?: str(R.string.unknown_error)) },
                     ),
                 )
@@ -3987,10 +4835,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Opens the context sheet. Reading only; nothing is compacted until the user taps the button. */
+    fun openContextSheet() { _state.update { it.copy(contextSheetOpen = true) } }
+
+    fun closeContextSheet() { _state.update { it.copy(contextSheetOpen = false) } }
+
+    fun setCompactBudget(tokens: Int) {
+        val safe = tokens.coerceIn(10_000, 1_000_000)
+        preferences.compactBudgetTokens = safe
+        _state.update { it.copy(compactBudgetTokens = safe) }
+    }
+
+    /**
+     * Compacts the older turns of this chat into one note. The transcript is not touched: the agent is
+     * sent the note plus the kept turns, and the card in the chat expands back to the note.
+     */
+    fun compactConversation() {
+        val current = _state.value
+        val chatId = current.activeChatId ?: ""
+        val next = com.jarves.mh.context.Compactor.record(chatId, current.messages)
+            ?: return
+        val merged = com.jarves.mh.context.Compactor.merge(current.compaction, next)
+        preferences.saveCompaction(chatId, org.json.JSONObject().apply {
+            put("id", merged.id)
+            put("atMillis", merged.atMillis)
+            put("summarisedIds", org.json.JSONArray(merged.summarisedIds))
+            put("summarisedCount", merged.summarisedCount)
+            put("summary", merged.summary)
+            put("tokensBefore", merged.tokensBefore)
+            put("tokensAfter", merged.tokensAfter)
+        })
+        _state.update { it.copy(compaction = merged, contextSheetOpen = false) }
+    }
+
     fun switchChat(chatId: String) {
         val current = _state.value
         val project = current.activeProject ?: return
-        if (current.isRunning || current.activeChatId == chatId) return
+        if (current.isRunning || current.repositoryContext.mutating || current.activeChatId == chatId) return
         val chat = current.projectChats.firstOrNull { it.id == chatId } ?: return
         persistMessages()
         val saved = preferences.loadMessages(project.id, chat.id)
@@ -4004,6 +4885,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 taskFinishedAtMillis = null,
                 pendingApproval = null,
                 pendingAttachments = emptyList(),
+                compaction = null,
+                contextSheetOpen = false,
             )
         }
     }
@@ -4148,6 +5031,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) return
         _state.update { it.copy(openedFile = opened.copy(saving = true, conflict = false)) }
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val file = safeWorkspaceFile(project, opened.path) ?: error("unsafe_path")
@@ -4172,6 +5056,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } finally {
                         temporary.delete()
                     }
+                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.save") }.exceptionOrNull()?.message
                     true
                 }
             }
@@ -4180,7 +5065,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(openedFile = it.openedFile?.copy(saving = false, conflict = true))
                 }
                 result.isSuccess -> {
-                    _state.update { it.copy(toastMessage = str(R.string.file_saved)) }
+                    _state.update { it.copy(toastMessage = str(R.string.file_saved) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "")) }
                     invalidateFolderMetadata(project.id, listOf(opened.path))
                     refreshProjectFiles()
                     loadOpenedFile(project, opened.path)
@@ -4556,19 +5441,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.activeProject ?: return
         val resolver = getApplication<Application>().contentResolver
         viewModelScope.launch {
+            var vaultWarning: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val file = safeWorkspaceFile(project, path) ?: error(str(R.string.fm_protected))
                     resolver.openOutputStream(destination, "wt")?.use { output ->
                         file.inputStream().buffered().use { it.copyTo(output) }
                     } ?: error(str(R.string.fm_protected))
+                    vaultWarning = runCatching { com.jarves.mh.pocketforge.DeviceLedger.at(getApplication<Application>().filesDir).capture(file, project.id, "native", "files.export") }.exceptionOrNull()?.message
                     file.name
                 }
             }
             _state.update {
                 it.copy(
                     toastMessage = result.fold(
-                        onSuccess = { name -> str(R.string.fm_saved_copy, name) },
+                        onSuccess = { name -> str(R.string.fm_saved_copy, name) + (vaultWarning?.let { " · Vault capture failed: $it" } ?: "") },
                         onFailure = { error -> str(R.string.fm_failed, error.message ?: str(R.string.vm_unknown_error)) },
                     ),
                 )
@@ -4599,7 +5486,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val (added, errors) = result
             _state.update { state ->
-                state.copy(
+                if(state.activeProject?.id!=project.id || state.activeChatId!=chatId) state.copy(toastMessage="Chat changed while files were being copied. Return to the original chat and attach again.")
+                else state.copy(
                     pendingAttachments = state.pendingAttachments + added,
                     toastMessage = errors.firstOrNull() ?: if (uris.size > remaining) plural(R.plurals.vm_more_files_can_be_added, remaining, remaining) else null,
                 )
@@ -4702,6 +5590,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendPrompt(prompt: String) {
+        if(_state.value.repositoryContext.mutating) {
+            _state.value.activeProject?.let {queueFollowUp(it,prompt,_state.value.pendingAttachments)}
+            _state.update {it.copy(toastMessage="Message queued while the branch changes. If the change fails, review the branch and use the queued message’s Steer action.")}
+            return
+        }
+        if(_state.value.phoneAgentName!=null && (_state.value.phoneInstalling || (_state.value.phoneLoginNeeded && _state.value.agentKind!=AgentKind.ANTIGRAVITY))) {
+            _state.update { it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,phoneSetupMessage=if(it.phoneInstalling) "Installation is still running…" else "Complete setup to start") }; return
+        }
         val project = state.value.activeProject ?: return
         if (_state.value.agentKind == AgentKind.ANTIGRAVITY &&
             _state.value.antigravityAuth.status != AntigravityAuthStatus.SIGNED_IN) {
@@ -4768,6 +5664,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startPrompt(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        com.jarves.mh.runtime.prepareAgentSession({ startPromptChecked(project,prompt,attachments) }) {
+            if(state.value.isRunning) onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Could not prepare the agent request. Check agent setup and owner instructions, then retry."))
+            else _state.update {it.copy(agentSetupId=it.guestAgentId ?: it.agentKind.stableId,toastMessage="Could not read agent configuration. Check setup and retry.")}
+        }
+    }
+
+    private fun startPromptChecked(project: Project, prompt: String, attachments: List<ChatAttachment>) {
+        val planContext = runCatching {
+            com.jarves.mh.plans.ChatPlanStore(getApplication<Application>()).load(project.id, state.value.activeChatId.orEmpty()).prompt()
+        }.getOrElse {
+            _state.update { it.copy(toastMessage = "Couldn’t read this chat’s plan. Open Plan and retry loading before sending.") }
+            return
+        }
         // requestText is sent to the agent, so it stays English; the chat title is user-facing.
         val requestText = prompt.trim().ifBlank { "Please review the attached files." }
         updateActiveChatTitle(prompt.trim().ifBlank { str(R.string.md_chat_title_attachments) })
@@ -4777,6 +5686,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 messages = it.messages + ChatMessage(fromUser = true, text = prompt.trim(), attachments = attachments),
                 pendingAttachments = emptyList(),
                 isRunning = true,
+                localWorkerPaused = false, runControlBusy = false, runControlError = null,
                 activity = listOf(ActivityItem(str(R.string.vm_understanding_request), str(R.string.vm_preparing_safe_plan), false)) + it.activity,
                 liveProcess = listOf(ActivityItem("Think", requestPlanningSummary(requestText, it.agentKind), false)),
                 liveThinking = true,
@@ -4789,8 +5699,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         touchProject(project.id)
         persistMessages()
-        val history = state.value.messages // includes all messages up to now
-        val runtimePrompt = if (attachments.isEmpty()) requestText else buildString {
+        // What the agent is sent: compacted turns removed, the compaction note first. The transcript the
+        // user sees keeps every message.
+        val activeChat = state.value.activeChatId ?: ""
+        val history = com.jarves.mh.context.Compactor.historyFor(
+            state.value.messages,
+            state.value.compaction ?: preferences.loadCompaction(activeChat)?.let { stored ->
+                com.jarves.mh.context.CompactionRecord(
+                    id = stored.optString("id"),
+                    chatId = activeChat,
+                    atMillis = stored.optLong("atMillis"),
+                    summarisedIds = (0 until stored.optJSONArray("summarisedIds")!!.length()).map { stored.optJSONArray("summarisedIds")!!.getString(it) },
+                    summarisedCount = stored.optInt("summarisedCount"),
+                    summary = stored.optString("summary"),
+                    tokensBefore = stored.optInt("tokensBefore"),
+                    tokensAfter = stored.optInt("tokensAfter"),
+                )
+            },
+        )
+        val instructionStore = com.jarves.mh.instructions.AgentContextStore(getApplication<Application>())
+        val instructionAgent = state.value.guestAgentId ?: state.value.agentKind.stableId
+        val instructionContext = instructionStore.prompt(instructionAgent, project.id)
+        val instructionSources = instructionStore.sources(instructionAgent, project.id)
+        if (instructionSources.isNotEmpty()) _state.update { it.copy(liveProcess = it.liveProcess + instructionSources.map { (source, _) -> ActivityItem("Instructions", source, true) }) }
+        val runtimePrompt = instructionContext + planContext + if (attachments.isEmpty()) requestText else buildString {
             appendLine(requestText)
             appendLine()
             appendLine("<attached_files>")
@@ -4804,28 +5736,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeRuntimeRequest = RuntimeRetryRequest(
             runtime = activeRuntime(),
             project = project,
-            prompt = runtimePrompt,
+            prompt = runCatching { com.jarves.mh.connections.ProjectMemory(
+                com.jarves.mh.connections.WorkspaceRecords.at(getApplication<Application>().filesDir)
+            ).context(project.id) }.getOrDefault("Project memory could not be loaded; continue using the project files.") + "\n\n" + runtimePrompt,
             history = history,
             provider = state.value.provider,
         )
         viewModelScope.launch {
             activeRuntimeRequest?.let { request ->
-                request.runtime.startSession(
+                com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                     request.project.id,
                     request.project.slug,
                     request.project.kind,
                     request.prompt,
                     request.history,
                     request.provider,
-                )
+                ); Unit }, failed={ onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(), "Agent could not start. Open setup and retry.")) })
             }
         }
     }
 
-    fun answerApproval(approved: Boolean) {
-        val request = state.value.pendingApproval ?: return
-        viewModelScope.launch { activeRuntime().respondToApproval(request, approved) }
+    fun answerApproval(request: ToolRequest, approved: Boolean) = answerApprovalChoice(request,approved,false)
+    fun answerApprovalForSession(request: ToolRequest) = answerApprovalChoice(request,true,true)
+    private fun answerApprovalChoice(request: ToolRequest, approved: Boolean, forSession: Boolean) {
+        val snapshot=state.value
+        if(snapshot.pendingApproval != request || !snapshot.isRunning || snapshot.approvalReplyBusy)return
+        val runtime=activeRuntime()
+        _state.update {it.copy(approvalReplyBusy=true,approvalReplyError=null)}
+        viewModelScope.launch {
+            try {
+                if(forSession)runtime.respondToApprovalForSession(request) else runtime.respondToApproval(request,approved)
+            } catch(e: CancellationException) {throw e}
+            catch(e: Exception) {
+                _state.update {if(it.pendingApproval?.approvalId==request.approvalId)it.copy(approvalReplyBusy=false,approvalReplyError=e.message ?: "Your decision could not be sent. Retry or Stop the run.")else it}
+            }
+        }
     }
+
+    fun setLocalWorkerPaused(paused: Boolean) {
+        val snapshot = _state.value
+        val session = snapshot.activeSessionId ?: return
+        if (!snapshot.isRunning || snapshot.runControlBusy) return
+        val runtime = activeRuntime()
+        _state.update { it.copy(runControlBusy = true, runControlError = null) }
+        viewModelScope.launch {
+            try {
+                runtime.setSessionPaused(session, paused)
+                _state.update { if (it.activeSessionId == session && it.isRunning) it.copy(localWorkerPaused = paused, runControlBusy = false) else it }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _state.update { if (it.activeSessionId == session && it.isRunning) it.copy(runControlBusy = false, runControlError = e.message ?: "The local worker could not be signalled. Retry or Stop the run.") else it }
+            }
+        }
+    }
+
+    fun dismissRunControlError() = _state.update { it.copy(runControlError = null) }
 
     fun stopTask() {
         if (!_state.value.isRunning) return
@@ -4836,6 +5801,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startNextFollowUp() {
+        if(_state.value.repositoryContext.mutating) return
         val next = if (pendingFollowUps.isEmpty()) null else pendingFollowUps.removeFirst()
         if (next == null) {
             _state.update { it.copy(queuedFollowUps = emptyList()) }
@@ -5024,6 +5990,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     activeSessionId = event.sessionId,
                     activity = current.activity.mapIndexed { index, item -> if (index == 0) item.copy(isComplete = true) else item },
                 )
+                is RuntimeEvent.AssistantSnapshot -> {
+                    val timeline = if (current.liveThinking) finishWorkSegment(current) else current
+                    val message = timeline.messages.firstOrNull { it.id == event.messageId }
+                    timeline.copy(messages = if (message == null) timeline.messages + ChatMessage(id = event.messageId, fromUser = false, text = event.text)
+                        else timeline.messages.map { if (it.id == event.messageId) it.copy(text = event.text) else it })
+                }
                 is RuntimeEvent.AssistantDelta -> {
                     val timeline = if (current.liveThinking || current.liveProcess.any { !isNoisyRuntimeItem(it) }) {
                         finishWorkSegment(current)
@@ -5126,14 +6098,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 is RuntimeEvent.ToolRequested -> appendWorkItem(current.copy(
                     pendingApproval = event.request,
+                    approvalReplyBusy = false, approvalReplyError = null,
                     activity = listOf(ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false)) + current.activity,
                 ), ActivityItem(str(R.string.vm_waiting_approval), event.request.explanation, false))
                 is RuntimeEvent.ToolApproved -> appendWorkItem(current.copy(
-                    pendingApproval = null,
+                    pendingApproval = current.pendingApproval?.takeUnless {it.approvalId==event.approvalId},
+                    approvalReplyBusy = if(current.pendingApproval?.approvalId==event.approvalId) false else current.approvalReplyBusy,
+                    approvalReplyError = if(current.pendingApproval?.approvalId==event.approvalId) null else current.approvalReplyError,
                     activity = listOf(ActivityItem(str(R.string.vm_applying_approved), str(R.string.vm_editing_project_files), false)) + current.activity,
                 ), ActivityItem(str(R.string.vm_action_approved), str(R.string.vm_agent_continuing, current.agentKind.localizedTitle(getApplication())), false))
                 is RuntimeEvent.ToolRejected -> appendWorkItem(current.copy(
-                    pendingApproval = null,
+                    pendingApproval = current.pendingApproval?.takeUnless {it.approvalId==event.approvalId},
+                    approvalReplyBusy = if(current.pendingApproval?.approvalId==event.approvalId) false else current.approvalReplyBusy,
+                    approvalReplyError = if(current.pendingApproval?.approvalId==event.approvalId) null else current.approvalReplyError,
                 ), ActivityItem(str(R.string.vm_action_rejected), str(R.string.vm_agent_continue_without, current.agentKind.localizedTitle(getApplication()))))
                 is RuntimeEvent.ToolCompleted -> {
                     // Bridges fill empty tool results with English placeholders; translate for display.
@@ -5191,6 +6168,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val finishedAt = System.currentTimeMillis()
                     attachTaskDuration(finishWorkSegment(current, finishedAt), finishedAt).copy(
                         isRunning = false,
+                        localWorkerPaused = false, runControlBusy = false, runControlError = null,
+                        pendingApproval = null, approvalReplyBusy = false, approvalReplyError = null,
                         activeSessionId = null,
                         activity = listOf(ActivityItem(str(R.string.vm_task_completed), str(R.string.vm_agent_finished, current.agentKind.localizedTitle(getApplication())))) +
                             current.activity.map { if (!it.isComplete) it.copy(isComplete = true) else it },
@@ -5209,8 +6188,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         finishedAt,
                     ).copy(
                         isRunning = false,
+                        localWorkerPaused = false, runControlBusy = false, runControlError = null,
                         activeSessionId = null,
                         pendingApproval = null,
+                        approvalReplyBusy = false, approvalReplyError = null,
                         toastMessage = displayReason.takeIf {
                             event.reason.contains("user not found", true) ||
                                 event.reason.contains("API key", true) ||
@@ -5249,7 +6230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun retryWithNextApiKey(event: RuntimeEvent.SessionFailed): Boolean {
         val current = _state.value
-        if (current.agentKind == AgentKind.ANTIGRAVITY) return false
+        if (current.guestAgentId!=null || current.agentKind in setOf(AgentKind.ANTIGRAVITY, AgentKind.POCKETFORGE)) return false
         if (!current.isRunning || current.activeSessionId != event.sessionId) return false
         if (!isApiKeyFailure(event.reason)) return false
         val request = activeRuntimeRequest ?: return false
@@ -5268,14 +6249,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(300)
-            request.runtime.startSession(
+            com.jarves.mh.runtime.launchAgentSession(start={ request.runtime.startSession(
                 request.project.id,
                 request.project.slug,
                 request.project.kind,
                 request.prompt,
                 request.history,
                 request.provider,
-            )
+            ); Unit }, failed={onRuntimeEvent(RuntimeEvent.SessionFailed(state.value.activeSessionId ?: java.util.UUID.randomUUID().toString(),"Agent could not restart. Open setup and retry."))})
         }
         return true
     }
@@ -5408,6 +6389,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        private const val ANTIGRAVITY_MODELS_MAX_AGE_MS = 24 * 60 * 60_000L
+        private const val ANTIGRAVITY_MODELS_TIMEOUT_MS = 90_000L
         /** A long-running agent can poll a managed command hundreds of times. Keep the chat
          * responsive by retaining the latest useful steps instead of composing an unbounded list. */
         private const val MAX_VISIBLE_WORK_ITEMS = 32
@@ -5440,4 +6423,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val TEST_OPENROUTER_BASE_URL = "https://openrouter.ai/api"
         private const val TEST_OPENROUTER_MODEL = "stealth/ox-alpha"
     }
+}
+
+internal fun parseAntigravityModelList(lines: Sequence<String>): List<String> {
+    val id = Regex("[a-z0-9][a-z0-9._-]*[a-z0-9]")
+    val inParentheses = Regex("\\(([a-z0-9][a-z0-9._-]*[a-z0-9])\\)")
+    return lines.mapNotNull { raw ->
+        val line = raw.trim().trimStart('*', '-', '•', '>', '·', ' ', '\t').trim()
+        if (line.isEmpty() || line.endsWith(":") || line.startsWith("error", ignoreCase = true)) return@mapNotNull null
+        inParentheses.find(line)?.groupValues?.get(1)?.takeIf { it.contains('-') }
+            ?: line.split(Regex("\\s+"), limit = 2).first().takeIf { token ->
+                id.matches(token) && token.contains('-')
+            }
+    }.distinct().toList()
 }

@@ -16,6 +16,16 @@ class PocketforgeSettings(context: Context) {
         context.applicationContext.getSharedPreferences("pocketforge_settings", Context.MODE_PRIVATE)
     private val vault = ApiKeyVault(context.applicationContext)
 
+    init {
+        // pf5/dev used the same encrypted vault entry and a different preference file.
+        if (!preferences.contains(KEY_ENDPOINT)) {
+            val legacy = context.getSharedPreferences("pocketforge", Context.MODE_PRIVATE)
+            legacy.getString("base_url", null)?.takeIf { it.isNotBlank() }?.let {
+                preferences.edit().putString(KEY_ENDPOINT, it.trim().trimEnd('/').removeSuffix("/mcp").removeSuffix("/api")).apply()
+            }
+        }
+    }
+
     var endpoint: String
         get() = preferences.getString(KEY_ENDPOINT, null)?.takeIf { it.isNotBlank() }
             ?: PocketforgeClient.DEFAULT_ENDPOINT

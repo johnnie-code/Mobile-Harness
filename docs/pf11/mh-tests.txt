@@ -1,0 +1,1 @@
+PASS: mh list, invoke, structured errors, malformed JSON, missing token and HTTP auth rejection

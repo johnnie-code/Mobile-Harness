@@ -1533,7 +1533,7 @@ private fun AgentAntigravityCard(
                 OutlinedButton(
                     onClick = onTest,
                     enabled = state.apiPingStatus != ApiPingStatus.PINGING,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min=48.dp),
                     shape = RoundedCornerShape(13.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
                 ) {
@@ -1998,7 +1998,7 @@ private fun AgentProviderCard(
                 onClick = onValidate,
                 enabled = (apiKey.isNotBlank() || selectedKind == ProviderKind.CUSTOM) && !isDiscovering && !isValidating &&
                     (selectedKind == ProviderKind.CLAUDE || (baseUrl.isNotBlank() && model.isNotBlank())),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min=48.dp),
                 shape = RoundedCornerShape(13.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
             ) {
@@ -2026,7 +2026,7 @@ private fun AgentProviderCard(
                 OutlinedButton(
                     onClick = onTest,
                     enabled = state.apiPingStatus != ApiPingStatus.PINGING && !isValidating,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min=48.dp),
                     shape = RoundedCornerShape(13.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
                 ) {

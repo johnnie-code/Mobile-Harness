@@ -1870,7 +1870,7 @@ private fun RuntimeInstallationScreen(
             Spacer(Modifier.height(10.dp))
             WorkbenchHeading("Setting things up", stringResource(R.string.setup_build_workspace), "", Icons.Default.Download)
             Spacer(Modifier.height(4.dp))
-            Box(Modifier.fillMaxWidth().height(42.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min=42.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
                     localizeRuntimeMessage(state.startupMessage),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3842,7 +3842,7 @@ private fun ImportSourceButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(46.dp),
+        modifier = modifier.heightIn(min=48.dp),
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 10.dp),
     ) {

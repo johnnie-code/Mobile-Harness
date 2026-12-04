@@ -64,9 +64,10 @@ internal fun commaCurrentGroup(state: AppUiState): String? = when {
 
 @Composable
 internal fun CommaHomeBoard(state: AppUiState, entries: List<HistoryEntry>, open: (HistoryEntry) -> Unit,
-    resume: () -> Unit, create: () -> Unit, routines: () -> Unit) {
+    resume: () -> Unit, create: () -> Unit, routines: () -> Unit, send: (String) -> Unit, agent: String, pickAgent: () -> Unit) {
     val currentGroup = commaCurrentGroup(state)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tasks", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -99,6 +100,22 @@ internal fun CommaHomeBoard(state: AppUiState, entries: List<HistoryEntry>, open
         }
         item { OutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Start a conversation") } }
     }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    Surface(Modifier.fillMaxWidth().padding(16.dp),shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+        Column {
+            androidx.compose.foundation.text.BasicTextField(prompt,{prompt=it},
+                modifier=Modifier.fillMaxWidth().padding(16.dp).heightIn(min=56.dp,max=160.dp),
+                textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),
+                decorationBox={field -> Box { if(prompt.isEmpty()) Text("What would you like to do?",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant);field() }})
+            Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick=create) {Icon(Icons.Outlined.Add,"New conversation or project")}
+                TextButton(onClick=pickAgent,modifier=Modifier.weight(1f)) {Text(agent,style=MaterialTheme.typography.bodySmall);Icon(Icons.Outlined.ExpandMore,null,Modifier.size(16.dp))}
+                IconButton(onClick={val text=prompt;prompt="";send(text)},enabled=prompt.isNotBlank()&&!state.isRunning&&!state.projectTerminalRunning&&!state.androidBuildRunning) {Icon(Icons.Outlined.ArrowUpward,"Send new task")}
+            }
+        }
+    }
+    }
+
 }
 
 @Composable

@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +30,7 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
+    val navigate:(String)->Unit={},
     val changes:List<com.jarves.mh.model.ChangeItem> = emptyList(),
     val approveSession:(com.jarves.mh.model.ToolRequest)->Unit={},val approvalBusy:Boolean=false,val approvalError:String?=null,
     val workerPaused:Boolean=false,val runControlBusy:Boolean=false,val runControlError:String?=null,val pauseWorker:(Boolean)->Unit={},val clearRunError:()->Unit={},
@@ -37,7 +40,7 @@ internal data class KageNavigation(
 )
 internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 
-@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class,ExperimentalLayoutApi::class)
 @Composable
 internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState:LazyListState,initialDestination:String="Overview",initialDrawerOpen:Boolean=false,restoreLastChat:Boolean=true,workspace:@Composable () ->Unit) {
     val context=LocalContext.current
@@ -107,6 +110,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
+        navigate={destination=it},
         changes=state.changes,approveSession=viewModel::answerApprovalForSession,approvalBusy=state.approvalReplyBusy,approvalError=state.approvalReplyError,
         workerPaused=state.localWorkerPaused,runControlBusy=state.runControlBusy,runControlError=state.runControlError,pauseWorker=viewModel::setLocalWorkerPaused,clearRunError=viewModel::dismissRunControlError,
         detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories();viewModel.refreshRepositoryContext()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
@@ -119,8 +123,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
     BackHandler(drawer.isOpen) {closeDrawer()}
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(modifier=Modifier.fillMaxHeight().fillMaxWidth(.85f),drawerShape=RoundedCornerShape(topEnd=24.dp,bottomEnd=24.dp),drawerContainerColor=MaterialTheme.colorScheme.surface) {
-            CommaNavigationIndex(destination, navigate={destination=it;closeDrawer()}, search={search=true;closeDrawer()}, create={addSheet=true;closeDrawer()})
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { CommaNavigationIndex(destination, navigate={destination=it;closeDrawer()}, search={search=true;closeDrawer()}, create={addSheet=true;closeDrawer()}) }
             Text(BuildConfig.VERSION_NAME,Modifier.padding(24.dp),style=MaterialTheme.typography.bodySmall)
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
@@ -138,7 +141,10 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(if(motion) 220 else 0)) togetherWith fadeOut(tween(if(motion) 120 else 0))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="NEX"})
+                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="NEX"},send={text ->
+                        if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()
+                        destination="Chat";viewModel.sendPrompt(text)
+                    },agent=nav.agentName,pickAgent={picker=true})
                     else if(screen=="Inbox") Column {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                             TextButton(onClick={search=true}) {Text("Search conversations")}
@@ -148,7 +154,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                             items(entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)},key={it.project.id+it.chat.id}) {entry ->
                                 Column {
                                     CommaTaskCard(entry.title,entry.project.name,if(entry.pinned) "Pinned" else "",{open(entry)})
-                                    Row {
+                                    FlowRow {
                                         TextButton(onClick={renameEntry=entry;titleDraft=entry.title}) {Text("Rename")}
                                         TextButton(onClick={changeFlag(entry,"pinned",!entry.pinned)}) {Text(if(entry.pinned) "Unpin" else "Pin")}
                                         TextButton(onClick={changeFlag(entry,"archived",!showArchived)}) {Text(if(showArchived) "Restore" else "Archive")}

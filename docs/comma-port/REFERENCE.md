@@ -35,3 +35,9 @@ Component inventory: shell/sidebar/navigation and header; task board/list/card; 
 ## Capture policy
 
 Capture only actual upstream components with their own fixtures, and label Storybook captures as component/app-composition references. Do not draw substitute HTML mockups and call them reference screenshots. A full authenticated local web client would additionally require the repository's Docker backend/mail/model stack; it has not been run at this checkpoint. Do not claim device fidelity or pixel identity before direct inspection.
+
+## Captured checkpoint
+
+`reference/home-tasks-light.png`, `reference/chat-light.png`, `reference/composer-light.png` and `reference/navigation-light.png` were captured from the upstream Storybook iframe routes listed in STAGE_1.md at 390×844 CSS pixels and visually inspected. The chat fixture includes a permission card and PDF attachments; the composer fixture is empty. These are genuine upstream component captures, with visible development resize controls. HomeLayout initially rendered blank while Vite processed dependencies; no blank HomeLayout image is offered as evidence. The full authenticated app remains source-derived.
+
+Measured default light semantic values (Chromium CSS resolution converted via an sRGB canvas): primary #ffffff; secondary #fafafa; tertiary/window #f5f5f6; primary text #1a1b1d; secondary #494c50; tertiary #5b5e62; primary border #dfe0e2; secondary border #f0f1f2. Dark aliases remain source-derived at this checkpoint. The reference service was stopped before Gradle/JVM rendering to keep within this sandbox's 4 GB memory limit.

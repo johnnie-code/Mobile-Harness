@@ -3,6 +3,8 @@ package com.jarves.mh.ui
 import com.jarves.mh.ui.WorkbenchCard as Card
 
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.DataUsage
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Intent
@@ -5875,9 +5877,6 @@ internal fun ChatTab(
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         sessionHeader()
-        Box(Modifier.weight(1f)) {KageComposerAgent(kageNavigation.agentName,kageNavigation.agentId,isRunning,kageNavigation.pickAgent,kageNavigation.agentState)}
-            TextButton(onClick=onOpenContext) {Text("Context")}
-        }
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

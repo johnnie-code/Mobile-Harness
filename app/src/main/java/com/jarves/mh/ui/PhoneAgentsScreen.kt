@@ -133,6 +133,9 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
         }
         if(preferencesSection=="Index") {
             item {
+                KageListItem("Models","Agents, providers and model access",Icons.Default.SmartToy,onClick={nav.navigate("Agents")})
+                KageListItem("Devices & computers","Remote Cloud PC and SSH",Icons.Default.Computer,onClick={nav.navigate("Cloud PC")})
+                KageListItem("Activity","Agent and device events",Icons.Default.History,onClick={nav.navigate("Activity")})
                 KageListItem("Connection","Server address, access key and device identity",Icons.Default.Cloud,onClick={preferencesSection="Connection"})
                 HorizontalDivider()
                 KageListItem("Appearance","Theme and display preferences",Icons.Default.Palette,onClick={preferencesSection="Appearance"})

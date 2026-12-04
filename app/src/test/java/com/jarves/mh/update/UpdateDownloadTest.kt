@@ -102,4 +102,41 @@ class UpdateDownloadTest {
         assertThrows(IllegalArgumentException::class.java) { store.download(info.copy(sha256 = "0".repeat(64))) { _, _ -> } }
         assertTrue(directory.listFiles()!!.isEmpty())
     }
+    @Test fun progressUsesContentLengthAndExactTransferredBytes() {
+        val partial = temporary.newFile()
+        val values = mutableListOf<Pair<Long,Long>>()
+        server.enqueue(MockResponse().setBody("a".repeat(200_000)))
+        UpdateTransfer().download(server.url("/apk").toString(),partial,200_000) { bytes,total -> values.add(bytes to total) }
+        assertEquals(0L to 200_000L, values.first())
+        assertEquals(200_000L to 200_000L, values.last())
+        assertTrue(values.size > 2)
+        assertTrue(values.zipWithNext().all { (a,b) -> b.first > a.first && b.second == 200_000L })
+        assertEquals(200_000L,partial.length())
+    }
+
+    @Test fun missingOrDisagreeingContentLengthCannotPretendToBeDeterminate() {
+        for(response in listOf(MockResponse().setBody("abc"), MockResponse().setChunkedBody("abcdef",2))) {
+            server.enqueue(response)
+            assertThrows(IllegalArgumentException::class.java) {
+                UpdateTransfer().download(server.url("/apk").toString(),temporary.newFile(),6) { _,_ -> fail("Must reject headers before reporting progress") }
+            }
+        }
+    }
+
+    @Test fun cancelClosesAnActiveResponseAndRetryResumes() {
+        val partial = temporary.newFile()
+        val cancelled = UpdateCancellation()
+        val body = "a".repeat(200_000)
+        server.enqueue(MockResponse().setBody(body).throttleBody(8192, 10, java.util.concurrent.TimeUnit.MILLISECONDS))
+        assertThrows(IOException::class.java) {
+            UpdateTransfer().download(server.url("/apk").toString(),partial,body.length.toLong(),cancelled) { bytes,_ -> if(bytes>0)cancelled.cancel() }
+        }
+        server.takeRequest()
+        val offset = partial.length()
+        assertTrue(offset in 1 until body.length.toLong())
+        server.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range","bytes $offset-${body.length-1}/${body.length}").setBody(body.substring(offset.toInt())))
+        UpdateTransfer().download(server.url("/apk").toString(),partial,body.length.toLong()) { _,_ -> }
+        assertEquals(body,partial.readText())
+    }
+
 }

@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                 KageTheme(mode = state.themeMode) {
                     LaunchedEffect(Unit) {
                         androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
                         vm.checkAppUpdateOnLaunch()
                     }
                     PocketDevApp(vm)

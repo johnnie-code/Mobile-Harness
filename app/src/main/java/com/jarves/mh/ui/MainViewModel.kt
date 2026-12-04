@@ -2412,7 +2412,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var launchUpdateChecked = false
     private var updateCheckJob: kotlinx.coroutines.Job? = null
     private var updateDownloadCancellation: com.jarves.mh.update.UpdateCancellation? = null
-    private var preparedUpdateApk: java.io.File? = null
 
     /** Called after the first rendered frame; ViewModel survives activity recreation. */
     fun checkAppUpdateOnLaunch() {
@@ -2465,10 +2464,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The first action downloads only. Installation always requires a second explicit action. */
     fun downloadAppUpdate() {
         val info = _state.value.appUpdate ?: return
-        if (_state.value.appUpdateStatus == AppUpdateStatus.DOWNLOADING) return
+        if (UpdatePresentation.action(_state.value.appUpdateStatus) != UpdateAction.DOWNLOAD) return
         val cancellation = com.jarves.mh.update.UpdateCancellation()
         updateDownloadCancellation = cancellation
-        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.DOWNLOADING, appUpdateDownloadedBytes = 0,
+        _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.DOWNLOAD), appUpdateDownloadedBytes = 0,
             appUpdateTotalBytes = info.sizeBytes, appUpdateError = null, appUpdateVisible = true) }
         viewModelScope.launch {
             try {
@@ -2478,11 +2477,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (updateDownloadCancellation === cancellation) {
-                    preparedUpdateApk = apk
-                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY) }
+                    _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.VERIFIED)) }
                 }
             } catch (error: Exception) {
-                if (updateDownloadCancellation === cancellation) _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR,
+                if (updateDownloadCancellation === cancellation) _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.DOWNLOAD_FAILED),
                     appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }
             }
         }
@@ -2492,7 +2490,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cancellation = updateDownloadCancellation
         updateDownloadCancellation = null // Fence callbacks from the cancelled request before closing its socket.
         cancellation?.cancel()
-        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.AVAILABLE, appUpdateError = null) }
+        _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.CANCEL_DOWNLOAD), appUpdateError = null) }
     }
 
     // Compatibility callback for older entry points: open the shared flow, never auto-install.
@@ -2500,8 +2498,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun prepareAppUpdateInstall(launch: (java.io.File) -> Unit) {
         val info = _state.value.appUpdate ?: return
+        if (_state.value.appUpdateStatus !in setOf(AppUpdateStatus.READY, AppUpdateStatus.PERMISSION_REQUIRED)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
-            _state.update { it.copy(appUpdateStatus = AppUpdateStatus.PERMISSION_REQUIRED) }; return
+            _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.NEED_PERMISSION)) }; return
         }
         viewModelScope.launch {
             try {
@@ -2510,18 +2509,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     check(appUpdater().verifiedCached(info)) { "The downloaded APK is no longer valid. Download it again." }
                     appUpdater().download(info) { _, _ -> }
                 }
-                preparedUpdateApk = apk
-                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING, appUpdateError = null) }
+                _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.INSTALL), appUpdateError = null) }
                 com.jarves.mh.update.UpdateCoordinator.beginInstall(getApplication())
                 launch(apk)
             } catch (error: Exception) {
-                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY, appUpdateError = error.message ?: "Could not open installer") }
+                _state.update { it.copy(appUpdateStatus = if (error is IllegalStateException) AppUpdateStatus.ERROR else AppUpdateStatus.READY, appUpdateError = error.message ?: "Could not open installer") }
             }
         }
     }
 
     fun appUpdateInstallerReturned() {
-        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY) }
+        _state.update { it.copy(appUpdateStatus = UpdateTransitions.next(it.appUpdateStatus, UpdateEvent.INSTALL_RETURNED)) }
     }
 
     fun dismissAppUpdateError() {
@@ -6435,6 +6433,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        updateDownloadCancellation?.cancel()
         stopAndroidLogcat()
         super.onCleared()
     }

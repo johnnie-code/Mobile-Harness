@@ -22,7 +22,13 @@ internal class UpdateDownloadStore(
         }.onFailure { file.delete() }.isSuccess
     }
 
-    fun download(info: AppUpdateInfo, progress: (Long, Long) -> Unit): File = synchronized(lock) {
+    /** Installation must never cause a network transfer, even if the cache disappeared. */
+    fun verifiedFile(info: AppUpdateInfo): File? = synchronized(lock) {
+        if (verifiedCached(info)) target(info) else null
+    }
+
+    fun download(info: AppUpdateInfo, cancellation: UpdateCancellation? = null, progress: (Long, Long) -> Unit): File = synchronized(lock) {
+        cancellation?.check()
         require(info.versionCode > 0 && info.sha256.matches(Regex("[0-9a-fA-F]{64}")) && info.sizeBytes > 0)
         check(directory.isDirectory || directory.mkdirs()) { "Cannot create update directory" }
         val target = target(info)
@@ -36,7 +42,7 @@ internal class UpdateDownloadStore(
                 return@synchronized target
             }
             target.delete()
-            transfer.download(info.apkUrl, partial, info.sizeBytes, progress)
+            transfer.download(info.apkUrl, partial, info.sizeBytes, cancellation, progress)
             require(UpdateIntegrity.matches(partial, info.sizeBytes, info.sha256)) { "Update checksum mismatch" }
             verifyApk(partial, info.versionCode)
             check(partial.renameTo(target)) { "Cannot prepare update APK" }

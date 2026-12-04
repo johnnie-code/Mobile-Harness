@@ -70,13 +70,18 @@ class AppUpdater(
         verifyApk = ::verifyApk,
     )
 
-    fun download(info: AppUpdateInfo, progress: (Long, Long) -> Unit): File {
+    fun download(info: AppUpdateInfo, cancellation: UpdateCancellation? = null, progress: (Long, Long) -> Unit): File {
         UpdateMetadata.requireOwnedUrl(info.apkUrl)
         require(UpdateMetadata.newer(info.versionCode, installedVersion())) { "Update is no longer newer" }
-        return store().download(info, progress)
+        return store().download(info, cancellation, progress)
     }
 
     internal fun verifiedCached(info: AppUpdateInfo): Boolean = store().verifiedCached(info)
+
+    internal fun preparedApk(info: AppUpdateInfo): File {
+        UpdateMetadata.requireOwnedUrl(info.apkUrl)
+        return store().verifiedFile(info) ?: error("The downloaded APK is no longer valid. Download it again.")
+    }
 
     @Suppress("DEPRECATION")
     private fun verifyApk(apk: File, expectedVersionCode: Long) {

@@ -162,6 +162,8 @@ fun SettingsScreen(
     initialDebugUpdateManifestUrl: String = "",
     onSetDebugUpdateManifestUrl: (String) -> Unit = {},
     onClearDebugUpdateManifestUrl: () -> Unit = {},
+    onCheckAppUpdate: () -> Unit = {},
+    appUpdateCheckMessage: String? = null,
     onRefreshDiagnostics: () -> Unit = {},
     onStopInactiveProcesses: () -> Unit = {},
     onClearRuntimeCache: () -> Unit = {},
@@ -283,6 +285,11 @@ fun SettingsScreen(
                 }
             }
             if (group == "Automation") item { ConnectionsContent(automationOnly = true, snackbarHostState = snackbar) }
+            if (group == "About") item {
+                Text("About & updates", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onCheckAppUpdate) { Text("Check for app updates") }
+                appUpdateCheckMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             if (group == "About") item { Text("kage · " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleLarge) }
             if (group == "Appearance") item {
                 SettingsAccordion(

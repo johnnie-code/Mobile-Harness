@@ -70,7 +70,13 @@ class MainActivity : ComponentActivity() {
                 LocalActivityResultRegistryOwner provides this,
             ) {
                 KageTheme(mode = state.themeMode) {
+                    LaunchedEffect(Unit) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
+                        vm.checkAppUpdateOnLaunch()
+                    }
                     PocketDevApp(vm)
+                    com.jarves.mh.ui.CommaUpdateHost(state, vm)
                 }
             }
         }

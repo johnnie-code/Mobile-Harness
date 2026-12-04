@@ -68,20 +68,21 @@ githubAuthStatus=if(repositories)GitHubAuthStatus.CONNECTED else GitHubAuthStatu
     }
     @Test fun landing() { render(destination="Overview"); shot("landing") }
     @Test fun projects() { render(destination="Projects"); shot("projects") }
-    @Test fun chat() { render(destination="Chat"); shot("chat") }
+    @Test fun chat() { render(destination="Chat",empty=false); shot("chat") }
     @Test fun agents() { render(destination="Agents"); shot("agents") }
     @Test fun settings() { render(destination="Settings"); shot("settings") }
     @Test fun files() { render(); compose.onNodeWithContentDescription("Chat and project actions").performClick(); compose.onAllNodesWithText("Files",substring=false).onLast().performClick(); compose.waitForIdle(); shot("files") }
     @Test fun diffs() { render(); compose.onNodeWithContentDescription("Chat and project actions").performClick(); compose.onAllNodesWithText("Changes",substring=false).onLast().performClick(); compose.waitForIdle(); shot("diffs") }
     @Test fun terminal() { render(); compose.onNodeWithContentDescription("Chat and project actions").performClick(); compose.onAllNodesWithText("Terminal",substring=false).onLast().performClick(); compose.waitForIdle(); shot("terminal") }
-    @Test fun builds() { render(); compose.onNodeWithText("Build",substring=false).performScrollTo().performClick(); compose.waitForIdle(); shot("builds") }
-    @Test fun areasKeepTheActiveWorkspaceOneTapAway() {
+    @Test fun builds() { render(); compose.onNodeWithContentDescription("Chat and project actions").performClick(); compose.onNodeWithText("Build",substring=false).performClick(); compose.waitForIdle(); shot("builds") }
+    @Test fun navigationIndexKeepsSettingsAndActiveConversationReachable() {
         render(destination="Overview")
-        compose.onNodeWithText("Tools",substring=false).performClick()
-        compose.onNodeWithText("Set up. Connect.\nAutomate.").assertExists()
-        compose.onNodeWithText("Resume workspace").performClick()
-        compose.onNodeWithContentDescription("Back to projects").assertExists()
-        compose.onNodeWithText("Files",substring=false).assertExists()
+        compose.onNodeWithContentDescription("Open navigation").performClick()
+        listOf("Home","Inbox","Tasks","Drive","Plugins","Settings").forEach {compose.onNode(hasText(it,substring=false) and hasClickAction()).assertExists()}
+        compose.onNodeWithText("Settings",substring=false).performClick()
+        compose.onNodeWithContentDescription("Resume conversation").performClick()
+        compose.onNodeWithContentDescription("Chat and project actions").performClick()
+        listOf("Files","Changes","Terminal","Build").forEach {compose.onNodeWithText(it,substring=false).assertExists()}
     }
     @Test fun projectCreationAndEveryImportAreGroupedInOneSheet() {
         render(destination="Projects")

@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +30,7 @@ import com.jarves.mh.model.*
 import kotlinx.coroutines.launch
 
 internal data class KageNavigation(
+    val navigate:(String)->Unit={},
     val changes:List<com.jarves.mh.model.ChangeItem> = emptyList(),
     val approveSession:(com.jarves.mh.model.ToolRequest)->Unit={},val approvalBusy:Boolean=false,val approvalError:String?=null,
     val workerPaused:Boolean=false,val runControlBusy:Boolean=false,val runControlError:String?=null,val pauseWorker:(Boolean)->Unit={},val clearRunError:()->Unit={},
@@ -37,7 +40,7 @@ internal data class KageNavigation(
 )
 internal val LocalKageNavigation=staticCompositionLocalOf { KageNavigation() }
 
-@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class,ExperimentalLayoutApi::class)
 @Composable
 internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState:LazyListState,initialDestination:String="Overview",initialDrawerOpen:Boolean=false,restoreLastChat:Boolean=true,workspace:@Composable () ->Unit) {
     val context=LocalContext.current
@@ -107,6 +110,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         }
     }
     val nav=KageNavigation(
+        navigate={destination=it},
         changes=state.changes,approveSession=viewModel::answerApprovalForSession,approvalBusy=state.approvalReplyBusy,approvalError=state.approvalReplyError,
         workerPaused=state.localWorkerPaused,runControlBusy=state.runControlBusy,runControlError=state.runControlError,pauseWorker=viewModel::setLocalWorkerPaused,clearRunError=viewModel::dismissRunControlError,
         detailVisibility={nestedDetail=it},repositories={repositoryProjectAtOpen=state.activeProject?.id.orEmpty();repositoryPicker=true;viewModel.refreshGitHubRepositories();viewModel.refreshRepositoryContext()},openDrawer={scope.launch {drawer.open()}},showChat={destination="Chat"},openChat={resumeChat()},pickAgent={picker=true},search={query="";search=true},
@@ -115,82 +119,66 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
         retry={message -> val prompt=if(message.fromUser)message.text else state.messages.takeWhile {it.id!=message.id}.lastOrNull {it.fromUser}?.text; if(!prompt.isNullOrBlank()&&!state.isRunning)viewModel.sendPrompt(prompt)},
         newProject=destination=="New project",title=current?.title.orEmpty(),chatKey=state.activeChatId.orEmpty(),agentId=selectedAgent?.id?:"claude",agentName=selectedAgent?.name?:"Claude Code",agentState=selectedAgent?.state?:"Needs sign-in",projectId=state.activeProject?.id.orEmpty(),
     )
-    BackHandler(destination!="Chat" && !drawer.isOpen) {resumeChat()}
+    BackHandler(destination !in setOf("Chat","Overview") && !drawer.isOpen) {destination="Overview"}
     BackHandler(drawer.isOpen) {closeDrawer()}
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(modifier=Modifier.fillMaxHeight().fillMaxWidth(.85f),drawerShape=RoundedCornerShape(topEnd=24.dp,bottomEnd=24.dp),drawerContainerColor=MaterialTheme.colorScheme.surface) {
-            Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                KageAgentMark("kage",40);Column(Modifier.weight(1f)){Text("kage",style=MaterialTheme.typography.titleLarge);Text("Personal workspace",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                IconButton(onClick={destination="Settings";closeDrawer()}) {Icon(Icons.Default.Settings,"Settings")}
-            }
-            FilledTonalButton(onClick={addSheet=true},modifier=Modifier.padding(horizontal=16.dp).fillMaxWidth().heightIn(min=48.dp)) {Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Create new")}
-            Surface(onClick={query="";search=true},shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.padding(16.dp).fillMaxWidth()) {
-                Row(Modifier.padding(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {Icon(Icons.Default.Search,null);Text("Search everything",color=MaterialTheme.colorScheme.onSurfaceVariant)}
-            }
-            LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) {
-                val visible=entries.filter {if(showArchived)store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)}
-                if(visible.isEmpty())item {KageEmptyState("A fresh start","Your conversations will appear here.")}
-                val groups=visible.groupBy {if(it.pinned)"Pinned" else historyGroup(it.chat.updatedAtMillis)}
-                listOf("Pinned","Today","Yesterday","Previous 7 days","Older").forEach {group ->
-                    groups[group]?.let {rows ->
-                        item(key="header-$group") {Text(if(showArchived)"Archived · $group" else group,Modifier.padding(horizontal=12.dp,vertical=8.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                        items(rows,key={it.project.id+it.chat.id}) {entry ->
-                            var menu by remember {mutableStateOf(false)}
-                            Box(Modifier.combinedClickable(onClick={open(entry)},onLongClick={menu=true})) {
-                                KageListItem(entry.title,entry.project.name,selected=entry.chat.id==state.activeChatId,onClick={open(entry)},trailing={IconButton(onClick={menu=true}) {Icon(Icons.Default.MoreHoriz,"Actions for ${entry.title}")}})
-                                DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                                    DropdownMenuItem(text={Text("Rename")},onClick={menu=false;renameEntry=entry;titleDraft=entry.title})
-                                    DropdownMenuItem(text={Text(if(entry.pinned)"Unpin" else "Pin")},onClick={menu=false;changeFlag(entry,"pinned",!entry.pinned)})
-                                    DropdownMenuItem(text={Text(if(showArchived)"Restore" else "Archive")},onClick={menu=false;changeFlag(entry,"archived",!showArchived)})
-                                    DropdownMenuItem(text={Text("Delete",color=MaterialTheme.colorScheme.error)},onClick={menu=false;changeFlag(entry,"deleted",true)})
-                                }
-                            }
-                        }
-                    }
-                }
-                item {KageListItem("Overview","Projects, saved prompts and readiness",Icons.Default.Dashboard,onClick={destination="Overview";closeDrawer()})}
-                item {KageListItem("NEX","Connections and workspace tools",Icons.Default.AutoAwesome,onClick={destination="NEX";closeDrawer()})}
-                item {KageListItem("Activity","Recent agent and device events",Icons.Default.History,onClick={destination="Activity";closeDrawer()})}
-                item {Text("Projects",Modifier.padding(12.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                state.projects.forEach {project ->
-                    val chats=entries.filter {it.project.id==project.id && store.visible(it.chat.id)}
-                    item(key="project-${project.id}") {KageListItem(project.name,"${chats.size} chats",Icons.Default.Folder,onClick={expandedProject=if(expandedProject==project.id)"" else project.id},trailing={Icon(Icons.Default.ExpandMore,null)})}
-                    if(expandedProject==project.id)items(chats,key={"project-chat-${project.id}-${it.chat.id}"}) {entry ->Box(Modifier.padding(start=16.dp)) {KageListItem(entry.title,onClick={open(entry)})}}
-                }
-            }
+            Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) { CommaNavigationIndex(destination, navigate={destination=it;closeDrawer()}, search={search=true;closeDrawer()}, create={addSheet=true;closeDrawer()}) }
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                listOf("Agents" to Icons.Default.SmartToy,"Cloud PC" to Icons.Default.DesktopWindows,"Settings" to Icons.Default.Settings).forEach {(label,icon) ->IconButton(onClick={destination=label;closeDrawer()}) {Icon(icon,label)}}
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={destination="Projects";closeDrawer()}) {Text("Projects")}
-                TextButton(onClick={showArchived=!showArchived}) {Text(if(showArchived)"History" else "Archived")}
-                Spacer(Modifier.weight(1f));Text(BuildConfig.VERSION_NAME,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            NavigationDrawerItem(label={Text("Settings")},selected=destination=="Settings",icon={Icon(Icons.Outlined.Settings,null)},onClick={destination="Settings";closeDrawer()},modifier=Modifier.padding(12.dp),shape=RoundedCornerShape(8.dp))
+            Text(BuildConfig.VERSION_NAME,Modifier.padding(horizontal=24.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall)
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }) {
         CompositionLocalProvider(LocalKageNavigation provides nav) {
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
-                if(showKageBottomBar(destination, state.activeChatId != null, nestedDetail || phoneConsents.isNotEmpty() || parallelBoard || addSheet || picker || search || repositoryPicker || renameEntry != null || drawer.isOpen, WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0)) {
-                    Column {
-                        if(state.activeProject!=null && destination!="Chat") Surface(onClick={resumeChat()},color=MaterialTheme.colorScheme.secondaryContainer) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Icon(if(state.isRunning)Icons.Default.PlayArrow else Icons.Default.SubdirectoryArrowRight,null)
-                                Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)) {Text(if(state.isRunning)"Live workspace" else "Resume workspace",style=MaterialTheme.typography.labelLarge);Text(state.activeProject.name,style=MaterialTheme.typography.bodySmall)}
-                                Icon(Icons.Default.ArrowForward,null)
-                            }
-                        }
-                        WorkNavigation(destination) {destination=it}
-                    }
-                }
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
                 KageOfflineBanner()
+                if(destination!="Chat") CommaRouteHeader(commaRoutes.firstOrNull {it.destination==destination}?.title ?: destination, nav.openDrawer) {
+                    if(state.activeProject!=null) IconButton(onClick={resumeChat()}) {Icon(Icons.Outlined.ChatBubbleOutline,"Resume conversation")}
+                    if(destination=="Projects") IconButton(onClick={destination="NEX"}) {Icon(Icons.Outlined.Inventory2,"NEX collections")}
+                    IconButton(onClick={addSheet=true}) {Icon(Icons.Outlined.Add,"Create new")}
+                }
                 Box(Modifier.weight(1f)) {
                 AnimatedContent(destination,transitionSpec={fadeIn(tween(if(motion) 220 else 0)) togetherWith fadeOut(tween(if(motion) 120 else 0))},label="Kage destination") {screen ->
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
-                    } else if(screen=="Overview") WorkLanding(state,navigate={destination=it},resume={resumeChat()})
+                    } else if(screen=="Overview") CommaHomeBoard(state,entries.filter {store.visible(it.chat.id)},::open,::resumeChat,{addSheet=true},{destination="Automation"},send={text ->
+                        if(state.activeProject==null)viewModel.createProject("Chats") else viewModel.createChat()
+                        destination="Chat";viewModel.sendPrompt(text)
+                    },agent=nav.agentName,pickAgent={picker=true})
+                    else if(screen=="Inbox") Column {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            TextButton(onClick={search=true}) {Text("Search conversations")}
+                            TextButton(onClick={showArchived=!showArchived}) {Text(if(showArchived) "Show inbox" else "Archived")}
+                        }
+                        LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            items(entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)},key={it.project.id+it.chat.id}) {entry ->
+                                Column {
+                                    CommaTaskCard(entry.title,entry.project.name,if(entry.pinned) "Pinned" else "",{open(entry)})
+                                    FlowRow {
+                                        TextButton(onClick={renameEntry=entry;titleDraft=entry.title}) {Text("Rename")}
+                                        TextButton(onClick={changeFlag(entry,"pinned",!entry.pinned)}) {Text(if(entry.pinned) "Unpin" else "Pin")}
+                                        TextButton(onClick={changeFlag(entry,"archived",!showArchived)}) {Text(if(showArchived) "Restore" else "Archive")}
+                                        IconButton(onClick={changeFlag(entry,"deleted",true)}) {Icon(Icons.Outlined.Delete,"Delete ${entry.title}")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else if(screen=="Drive") Column {
+                        Text("Project files",Modifier.padding(16.dp),style=MaterialTheme.typography.titleMedium)
+                        Text("Choose a workspace, then open Files from its conversation actions.",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodyMedium)
+                        WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})
+                    }
+                    else if(screen=="Plugins") Column {
+                        TextButton(onClick={destination="Connections"}) {Text("Integrations & marketplace")}
+                        Box(Modifier.weight(1f)) { PluginsScreen(nav.agentId,pluginAgentTargets()) {destination="Overview"} }
+                    }
+                    else if(screen in setOf("Automation","Connections")) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        ConnectionsContent(automationOnly=screen=="Automation")
+                    }
                     else if(screen=="Tools") ToolDirectory {destination=it}
                     else if(screen=="Library") WorkbenchScreen(state,open={viewModel.openProject(it);destination="Chat"},navigate={destination=it},resume={resumeChat()})
                     else RootScreenHost(state,viewModel,projectsListState,when(screen){"Agents"->RootScreen.AGENT;"Cloud PC"->RootScreen.CLOUD_PC;"Settings"->RootScreen.SETTINGS;"NEX"->RootScreen.NEX;"Activity"->RootScreen.ACTIVITY;else->RootScreen.PROJECTS},embedded=true)

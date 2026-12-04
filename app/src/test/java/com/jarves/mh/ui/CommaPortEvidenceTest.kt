@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.jarves.mh.data.AppPreferences
 import com.jarves.mh.model.*
 import com.jarves.mh.ui.theme.AppThemeMode
@@ -48,9 +49,13 @@ class CommaPortEvidenceTest {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,if(large)2f else 1f)) {
                 KageTheme(if(dark)AppThemeMode.DARK else AppThemeMode.LIGHT) {
-                    Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(24.dp)) // Fixture-only reserved platform status-bar space.
+                        Box(Modifier.weight(1f)) { Surface(Modifier.fillMaxSize()) {
                         KageHome(state,model,rememberLazyListState(),initialDestination=destination,restoreLastChat=false) { WorkspaceDestination(state,model) }
                         CommaUpdateHost(state,model)
+                        }}
+                        Spacer(Modifier.height(12.dp)) // Fixture-only reserved gesture area.
                     }
                 }
             }
@@ -81,7 +86,7 @@ class CommaPortEvidenceTest {
     @Test fun homeAt200PercentKeepsSendAndNavigationReachable() {render("Overview",large=true);compose.onNodeWithContentDescription("Create new").assertIsDisplayed();compose.onNodeWithContentDescription("Home").assertIsDisplayed();shot("home-large")}
     @Test fun chatAt200PercentKeepsComposerAndContextReachable() {render("Chat",large=true);compose.onNodeWithContentDescription("Chat and project actions").assertIsDisplayed();compose.onNodeWithContentDescription("Dictate message").assertIsDisplayed();shot("chat-large")}
     @Test fun updateProgressUsesByteCountsAndOffersCancel() {render("Overview",update=true);compose.onNodeWithText("25% · 30.0 MB of 120.0 MB").assertIsDisplayed();compose.onNodeWithText("Cancel",substring=false).assertIsDisplayed();shot("update-progress")}
-    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Settings").performClick();compose.onNodeWithText("Settings",substring=false).assertIsDisplayed();shot("navigation-large")}
+    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Settings").performClick();compose.onAllNodesWithText("Settings",substring=false).onLast().assertIsDisplayed();shot("navigation-large")}
     @Test fun inboxDarkCapture() {render("Inbox",dark=true);compose.onNodeWithContentDescription("Inbox actions").assertIsDisplayed();shot("inbox-dark")}
     @Test fun appsDarkCapture() {render("Apps",dark=true);compose.onNodeWithText("No apps yet").assertIsDisplayed();shot("apps-dark")}
     @Test fun settingsDarkCapture() {render("Settings",dark=true);compose.onNodeWithText("Router settings").assertExists();shot("settings-dark")}

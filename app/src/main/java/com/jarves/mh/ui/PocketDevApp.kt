@@ -4282,8 +4282,8 @@ private fun WorkspaceScreen(
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     PhoneCircle(Icons.Default.KeyboardArrowDown,"Back to Home",{kageNavigation.navigate("Overview")})
-                    Spacer(Modifier.weight(1f))
-                    PhoneCircle(Icons.Default.BubbleChart,"Switch agent",kageNavigation.pickAgent)
+                    Spacer(Modifier.weight(2.5f))
+                    PhoneCircle(Icons.Default.BubbleChart,"Switch agent",kageNavigation.pickAgent,assistant=true)
                     Spacer(Modifier.weight(1f))
                     PhoneCircle(Icons.Default.Language,"Open web preview",{selectedTab=WorkspaceTab.PREVIEW})
                     Spacer(Modifier.width(8.dp))
@@ -4307,7 +4307,7 @@ private fun WorkspaceScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(if(selectedTab==WorkspaceTab.CHAT)PaddingValues(bottom=padding.calculateBottomPadding())else padding)) {
             when (selectedTab) {
                 WorkspaceTab.CHAT -> ChatTab(
                     state.messages,
@@ -5886,7 +5886,7 @@ internal fun ChatTab(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start=24.dp,end=24.dp,top=64.dp,bottom=16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if(messages.isEmpty() || (messages.size==1 && messages.first().text=="Hi! Tell me what you want to build or change.")) {
@@ -6001,7 +6001,7 @@ internal fun ChatTab(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 if (queuedFollowUps.isNotEmpty()) {
                     Column(
@@ -6045,7 +6045,7 @@ internal fun ChatTab(
                 var showComposerTools by remember { mutableStateOf(false) }
                 if(prompt!=dismissedCommandDraft) ComposerCommandPalette(prompt,choose={command -> prompt=ComposerCommands.expand(command,prompt)},dismiss={dismissedCommandDraft=prompt},edit={prompt=it})
                 Column {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(0.dp)) {
                     var attachMenuOpen by remember {mutableStateOf(false)}
                     Box {
                         PhoneCircle(Icons.Default.Add,stringResource(R.string.chat_attach_files),{attachMenuOpen=true})
@@ -6537,7 +6537,7 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     }
     Row(Modifier.fillMaxWidth().combinedClickable(onClick={},onLongClick={actions=true}), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = if(MaterialTheme.colorScheme.background.red<.3f) Color(0xFF333437) else MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(.94f),
         ) {

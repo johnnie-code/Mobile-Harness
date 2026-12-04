@@ -138,7 +138,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
             Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),snackbarHost={KageSnackbar(snackbar)},bottomBar={
                 if(destination in setOf("Overview","Inbox","Apps","Settings")) Column {
                     if(destination=="Overview")PhoneStatusBar(taskFilter){taskFilter=it}
-                    PhoneBottomNavigation(destination,entries.any {store.flag(it.chat.id,"unread")},state.githubLogin?.firstOrNull()?.uppercase()?:"K",navigate={destination=it},assistant={resumeChat()})
+                    PhoneBottomNavigation(destination,entries.any {store.flag(it.chat.id,"unread")},state.githubLogin?.firstOrNull()?.uppercase()?:"K",navigate={if(it=="Inbox")showArchived=false;destination=it},assistant={resumeChat()})
                 } else Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }) {padding ->Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding().consumeWindowInsets(WindowInsets.statusBars)) {
                 if(destination !in setOf("Overview","Inbox","Apps","Settings","Chat")) KageOfflineBanner()
@@ -152,7 +152,7 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                     if(screen=="Chat") {
                         if(state.activeProject!=null)workspace() else Column {KageTopBar("Chat",navigation={IconButton(onClick=nav.openDrawer){Icon(Icons.Default.Menu,"Open history")}});KageChatGreeting(nav.agentName,nav.agentId){viewModel.createProject("Chats")}}
                     } else if(screen=="Overview") PhoneHome(state,current,taskFilter,search={search=true},create={addSheet=true},filterAction={taskFiltersOpen=true},archive={showArchived=true;destination="Inbox"},connections={destination="Connections"},resume={resumeChat()})
-                    else if(screen=="Apps") PhoneApps(state.projects.filter {it.name!="Chats"},open={viewModel.openProject(it);destination="Chat"},create={addSheet=true})
+                    else if(screen=="Apps") PhoneApps(state.projects,open={viewModel.openProject(it);destination="Chat"},create={addSheet=true})
                     else if(screen=="Settings") PhoneSettings(state,navigate={destination=it},archive={showArchived=true;destination="Inbox"},signOut=viewModel::disconnectGitHub)
                     else if(screen.startsWith("Settings detail:")) androidx.compose.runtime.key(screen) {RestoredSettings(state,viewModel,screen.substringAfter(":")){destination="Settings"}}
                     else if(screen=="Inbox") Column {
@@ -169,10 +169,14 @@ internal fun KageHome(state:AppUiState,viewModel:MainViewModel,projectsListState
                             }
                         }
                         LazyColumn(contentPadding=PaddingValues(horizontal=17.dp,vertical=14.dp)) {
-                            item {Text(if(showArchived)"Archived conversations" else "Recent",Modifier.padding(bottom=12.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                            items(entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)},key={it.project.id+it.chat.id}) {entry ->
-                                PhoneTaskRow(entry.title,if(entry.chat.id==state.activeChatId)phoneCurrentTaskFilter(state)?:PhoneTaskFilter.REVIEW else PhoneTaskFilter.REVIEW,phoneRelativeTime(entry.chat.updatedAtMillis),store.flag(entry.chat.id,"unread"),{open(entry)},{entryActions=entry})
+                            val visible=entries.filter {if(showArchived) store.flag(it.chat.id,"archived")&&!store.flag(it.chat.id,"deleted") else store.visible(it.chat.id)}
+                            visible.groupBy {phoneHistoryDateLabel(it.chat.updatedAtMillis)}.forEach {(date,group)->
+                                item(key="date-$date") {Text(date,Modifier.padding(bottom=12.dp,top=if(date==visible.firstOrNull()?.let {phoneHistoryDateLabel(it.chat.updatedAtMillis)})0.dp else 16.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                                items(group,key={it.project.id+it.chat.id}) {entry ->
+                                    PhoneTaskRow(entry.title,if(entry.chat.id==state.activeChatId)phoneCurrentTaskFilter(state)else if(store.flag(entry.chat.id,"unread"))PhoneTaskFilter.REVIEW else null,phoneRelativeTime(entry.chat.updatedAtMillis),store.flag(entry.chat.id,"unread"),{open(entry)},{entryActions=entry})
+                                }
                             }
+                            if(visible.isEmpty())item {Text(if(showArchived)"No archived conversations"else "Your inbox is empty",style=MaterialTheme.typography.bodyMedium)}
                         }
                     }
                     else if(screen=="Drive") Column {

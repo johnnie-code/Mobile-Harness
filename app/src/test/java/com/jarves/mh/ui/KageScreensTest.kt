@@ -158,18 +158,18 @@ class KageScreensTest {
     }
     @Test fun githubMenuFiltersConnectedAccountRepositories() {
         render(repositories=true)
-        compose.onNodeWithContentDescription("GitHub repositories").performClick()
+        compose.onNodeWithContentDescription("Chat and project actions").performClick()
+        compose.onNodeWithText("GitHub repositories",substring=false).performClick()
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
         compose.onNodeWithText("sample-owner/notes").assertExists();shot("12-github-repositories")
         compose.onNodeWithText("Find repository").performTextReplacement("reading")
         compose.onNodeWithText("sample-owner/notes").assertDoesNotExist()
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
     }
-    @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Connection").assertIsDisplayed();shot("06-settings")
-        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher("onscreen scroll area") {it.boundsInRoot.left>=0f && it.boundsInRoot.right>0f}).performScrollToNode(hasText("All settings"))
-        compose.onNodeWithText("All settings").assertIsDisplayed();shot("13-settings-agent-workspace")
-        compose.onNodeWithText("All settings").performClick()
-        compose.onNodeWithText("Your workspace, your way").assertExists();shot("14-restored-settings")
+    @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Router settings").assertIsDisplayed();shot("06-settings")
+        compose.onNodeWithText("About & updates",substring=false).performScrollTo().assertIsDisplayed();shot("13-settings-agent-workspace")
+        compose.onNodeWithText("About & updates",substring=false).performClick()
+        compose.onNodeWithText("kage · " + com.jarves.mh.BuildConfig.VERSION_NAME).assertExists();shot("14-restored-settings")
     }
     @Test fun pluginsShowRealSchemasAndPerAgentGrants() {
         val context=RuntimeEnvironment.getApplication()

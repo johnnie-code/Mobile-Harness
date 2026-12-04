@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -43,12 +45,23 @@ import java.time.LocalTime
 @Composable internal fun PhoneGlass(modifier:Modifier=Modifier, selected:Boolean=false, content:@Composable ()->Unit) {
     val dark=MaterialTheme.colorScheme.background.red<.3f
     val base=if(dark) Color(0xFF262729) else Color(0xFFEDEDEF)
-    Box(modifier.clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(if(selected) base.copy(alpha=.95f) else base,if(selected) base else base.copy(alpha=.8f))))
-        .border(1.dp,if(dark)Color(0xFF4B4C4F)else Color(0xFFD3D3D5),RoundedCornerShape(50)).padding(3.dp),contentAlignment=Alignment.Center) {content()}
+    Box(modifier.clip(RoundedCornerShape(50)).background(Brush.verticalGradient(listOf(if(dark)Color(0xFF3D3E40)else Color(0xFFF9F9FA),base,base,if(dark)Color(0xFF303133)else Color(0xFFE4E4E6))))
+        .border(1.dp,if(dark)Color(0xFF555659)else Color(0xFFD3D3D5),RoundedCornerShape(50)).padding(3.dp),contentAlignment=Alignment.Center) {content()}
 }
 
-@Composable internal fun PhoneCircle(icon:ImageVector,description:String,onClick:()->Unit,modifier:Modifier=Modifier) {
-    PhoneGlass(modifier.size(48.dp)) {IconButton(onClick=onClick,modifier=Modifier.fillMaxSize()) {Icon(icon,description,Modifier.size(25.dp))}}
+@Composable internal fun PhoneAssistantMark(modifier:Modifier=Modifier) {
+    val foreground=MaterialTheme.colorScheme.onSurface
+    val hole=MaterialTheme.colorScheme.surfaceVariant
+    Canvas(modifier.size(24.dp)) {
+        drawCircle(foreground,radius=size.minDimension*.42f)
+        drawCircle(hole,radius=size.minDimension*.24f,center=center+androidx.compose.ui.geometry.Offset(size.width*.23f,size.height*.23f))
+        drawCircle(foreground,radius=size.minDimension*.11f,center=center+androidx.compose.ui.geometry.Offset(size.width*.25f,size.height*.25f))
+    }
+}
+@Composable internal fun PhoneCircle(icon:ImageVector,description:String,onClick:()->Unit,modifier:Modifier=Modifier,assistant:Boolean=false) {
+    Box(modifier.size(48.dp).clickable(role=Role.Button,onClick=onClick).semantics {contentDescription=description},contentAlignment=Alignment.Center) {
+        PhoneGlass(Modifier.size(36.dp)) {if(assistant)PhoneAssistantMark(Modifier.size(22.dp))else Icon(icon,null,Modifier.size(22.dp))}
+    }
 }
 
 @Composable internal fun PhoneBottomNavigation(destination:String,unread:Boolean,initial:String,navigate:(String)->Unit,assistant:()->Unit) {
@@ -61,14 +74,14 @@ import java.time.LocalTime
                         .selectable(selected=selected,role=Role.Tab,onClick={navigate(route)}).semantics {contentDescription=label},contentAlignment=Alignment.Center) {
                         if(route=="Settings") Surface(shape=CircleShape,color=Color(0xFF3B7BFA),modifier=Modifier.size(26.dp)) {Box(contentAlignment=Alignment.Center){Text(initial,color=Color.White,fontSize=14.sp)}}
                         else Box {
-                            Icon(icon,null,Modifier.size(25.dp))
+                            Icon(if(selected&&route=="Overview")Icons.Filled.Home else if(selected&&route=="Inbox")Icons.Filled.Inbox else icon,null,Modifier.size(23.dp))
                             if(route=="Inbox"&&unread) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Color(0xFF3B7BFA),CircleShape))
                         }
                     }
                 }
             }
         }
-        PhoneGlass(Modifier.size(52.dp)) {IconButton(onClick=assistant) {Icon(Icons.Outlined.BubbleChart,"Open assistant",Modifier.size(27.dp))}}
+        PhoneGlass(Modifier.size(52.dp)) {IconButton(onClick=assistant) {Box(Modifier.semantics {contentDescription="Open assistant"}){PhoneAssistantMark()}}}
     }
 }
 
@@ -85,9 +98,12 @@ internal fun phoneGreeting(hour:Int,name:String):String {
     return "$salutation${if(name.isBlank()) "" else ", $name"}."
 }
 @Composable internal fun PhoneStatusIcon(filter:PhoneTaskFilter) {
-    val icon=when(filter){PhoneTaskFilter.RUNNING->Icons.Outlined.Autorenew;PhoneTaskFilter.REVIEW->Icons.Outlined.MarkUnreadChatAlt;PhoneTaskFilter.DONE->Icons.Outlined.CheckCircle;PhoneTaskFilter.FAILED->Icons.Outlined.Cancel}
+    val icon=when(filter){PhoneTaskFilter.RUNNING->Icons.Outlined.Autorenew;PhoneTaskFilter.REVIEW->Icons.Outlined.Feedback;PhoneTaskFilter.DONE->Icons.Outlined.CheckCircle;PhoneTaskFilter.FAILED->Icons.Outlined.Cancel}
     val color=when(filter){PhoneTaskFilter.RUNNING->MaterialTheme.colorScheme.onSurfaceVariant;PhoneTaskFilter.REVIEW->Color(0xFFEAC441);PhoneTaskFilter.DONE->Color(0xFF38AF7F);PhoneTaskFilter.FAILED->Color(0xFFDA555C)}
-    Icon(icon,null,Modifier.size(22.dp),tint=color)
+    if(filter==PhoneTaskFilter.RUNNING)Canvas(Modifier.size(16.dp)) {
+        val radius=size.minDimension*.38f
+        repeat(12){i->val angle=i*Math.PI/6;val unit=androidx.compose.ui.geometry.Offset(kotlin.math.cos(angle).toFloat(),kotlin.math.sin(angle).toFloat());drawLine(color.copy(alpha=.2f+.8f*i/11),center+unit*(radius*.62f),center+unit*radius,strokeWidth=1.6.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+    } else Icon(icon,null,Modifier.size(16.dp),tint=color)
 }
 @Composable internal fun PhoneStatusBar(selected:PhoneTaskFilter,select:(PhoneTaskFilter)->Unit) {
     PhoneGlass(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=2.dp)) {
@@ -137,11 +153,11 @@ internal fun phoneGreeting(hour:Int,name:String):String {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun PhoneTaskRow(title:String,filter:PhoneTaskFilter,time:String,unread:Boolean,open:()->Unit,actions:()->Unit) {
+@Composable internal fun PhoneTaskRow(title:String,filter:PhoneTaskFilter?,time:String,unread:Boolean,open:()->Unit,actions:()->Unit) {
     Row(Modifier.fillMaxWidth().combinedClickable(onClick=open,onLongClick=actions).heightIn(min=56.dp).padding(vertical=8.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         if(unread)Box(Modifier.padding(top=7.dp).size(7.dp).background(Color(0xFF3B7BFA),CircleShape))
-        Box(Modifier.padding(top=2.dp)){PhoneStatusIcon(filter)}
-        Text(title,Modifier.weight(1f),fontSize=14.sp,lineHeight=21.sp)
+        Box(Modifier.padding(top=2.dp)){if(filter!=null)PhoneStatusIcon(filter)else Icon(Icons.Outlined.ChatBubbleOutline,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+        Text(title,Modifier.weight(1f),fontSize=13.sp,lineHeight=20.sp)
         if(time.isNotBlank())Text(time,Modifier.padding(top=3.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -160,11 +176,10 @@ internal fun phoneRelativeTime(timestamp:Long,now:Long=System.currentTimeMillis(
     Column(Modifier.fillMaxSize()) {
         PhoneTitle("Apps")
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        if(projects.isEmpty())Column(Modifier.fillMaxWidth().padding(horizontal=30.dp,vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        if(projects.isEmpty())Column(Modifier.fillMaxWidth().clickable(onClick=create).semantics {contentDescription="Build an app"}.padding(horizontal=30.dp,vertical=28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.GridView,null,Modifier.size(24.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("No apps yet",Modifier.padding(top=8.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
             Text("Ask Kage to build an app. Your project workspaces appear here.",Modifier.padding(top=3.dp),fontSize=12.sp,lineHeight=17.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-            TextButton(onClick=create){Text("Build an app")}
         } else LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(projects,key={it.id}){project->Surface(onClick={open(project)},shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically) {Icon(Icons.Outlined.Widgets,null);Column(Modifier.weight(1f).padding(horizontal=12.dp)){Text(project.name,fontSize=15.sp);Text(project.language,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)};Icon(Icons.Outlined.ChevronRight,null)}
@@ -214,4 +229,11 @@ private data class PhoneSettingsItem(val label:String,val icon:ImageVector,val d
             }
         }}
     }
+}
+
+internal fun phoneHistoryDateLabel(timestamp:Long,now:Long=System.currentTimeMillis()):String {
+    val zone=java.time.ZoneId.systemDefault()
+    val date=java.time.Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+    val today=java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return when(date){today->"Today";today.minusDays(1)->"Yesterday";else->date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))}
 }

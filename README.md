@@ -77,7 +77,12 @@ Before the next published release, a maintainer must update the established vers
   </tr>
 </table>
 
-<p align="center"><strong>ARM64 Android 9+</strong><br />Direct APK installation · No root required · No ADB pairing</p>
+<p align="center">
+  <strong>ARM64 Android 9+</strong><br />
+  <sub>Direct APK installation · No root required · No USB or wireless ADB pairing</sub>
+</p>
+
+<br />
 
 ## Capabilities
 

@@ -352,7 +352,7 @@ fun TerminalScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(vertical = 4.dp)
                     .border(1.dp, if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
                 color = terminalBg,
                 shape = RoundedCornerShape(20.dp),
@@ -410,6 +410,13 @@ fun TerminalScreen(
 
                         }
                     }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+
+            Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
+                    Text(if(isRunning) "SEND TO PROCESS" else "COMMAND",style=MaterialTheme.typography.labelSmall)
                     run {
                         // While a process is running, keep the input surface visually
                         // empty until the user types. A permanent prompt/cursor here
@@ -467,6 +474,7 @@ fun TerminalScreen(
                                 .focusRequester(inputFocusRequester)
                                 .heightIn(min=48.dp).semantics {contentDescription="Terminal command input"},
                             singleLine = false,
+                            maxLines = 4,
                             visualTransformation = prefixVisualTransformation,
                             cursorBrush = SolidColor(promptGreen),
                             textStyle = androidx.compose.ui.text.TextStyle(
@@ -484,10 +492,11 @@ fun TerminalScreen(
                             ),
                         )
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                        TextButton(onClick={submitCommand()},enabled=commandInput.text.isNotEmpty()) {Text(if(isRunning) "Send input ↵" else "Run command ↵")}
+                    }
                 }
             }
-
             TextButton(
                 onClick = { followOutput = !followOutput },
                 modifier = Modifier.align(Alignment.End).padding(end = 14.dp),

@@ -1,94 +1,61 @@
-# Kage workbench redesign
+# Kage 1.0.32 — structural workspace redesign
 
-> Release integration: the owner subsequently authorized merging PR #18 into dev and publishing **1.0.31 / code 32**, upgrading the installed 1.0.30 / code 31. The original review evidence below describes the version-30 redesign candidate. The release integration preserves all of it, plus dev’s updater and explicit dev-publication workflow. Final release evidence will be recorded separately. No main changes or signing changes are authorized.
+This replaces the rejected 1.0.31 organization. Base: dev `0061eae5b05087073a3e1b18cfb02bf2da515c64`; package `com.jarves.mh`; version 1.0.32 / code 33. Main, signing configuration, updater verification, runtime implementation and existing data formats are unchanged.
 
-## Scope and base
+## Information architecture and task flows
 
-This redesign targets **dev**, the installed Kage line, `com.jarves.mh`, **1.0.29 / versionCode 30**. Work began from native-update PR head `dcf6e50873b81abac23f2281b4d4b1f4487331a8`. The final redesign was rebased onto updated dev **`0cfd9bd2d698b441b7f0d3561e3c28d57df56b0c`**, which includes the native updater/workflow integration and the owner's Settings wrapping and Terminal follow/pause changes. PR #18 targets dev only.
+Four areas replace Overview / Agents / Settings / Chat navigation:
 
-No version bump, release, tag, merge, signing change, updater change, runtime change, or migration of existing projects/settings is part of this PR. Build configuration and CI publishing gates are unchanged from that dev base. Test APKs belong to the validation workflow's temporary artifacts.
+- **Work:** a current-work landing page, with an explicit live/continue entry followed by new-work and tooling actions.
+- **Library:** project collection first; Add opens one sheet for quick/new projects, ZIP, Git URL and GitHub. Favorites, sorting, personal prompts and readiness remain available.
+- **Tools:** a directory grouped into compute/intelligence and capture/operations, linking Agents, Cloud PC, NEX and Activity.
+- **You:** a category directory for connection, appearance, agent workspace, advanced settings and About/updates.
 
-## Product additions
+Outside the workspace, a persistent strip returns directly to the current project. Inside it, Chat / Files / Review / Terminal / Preview / Build are visible in a scrollable section strip. The project name and chat title form a persistent context header. History, search, pinning, rename, delete and GitHub remain reachable. Modal, keyboard, detail and Cloud PC navigation rules are retained.
 
-- **Overview** is the new landing destination. It shows the current conversation, changed-file and queued-follow-up counts, and entry points into projects and setup. Chat remains one tap away; history, archived chats, project management, Cloud PC, NEX and Activity remain in the drawer.
-- **Project favorites, search and sorting** help larger workspaces. Stars are independent metadata; filtering matches all search words across name, description and language, and sorting offers recent activity or name. Removing a project does not rewrite any other project's metadata.
-- **Prompt library** stores up to 100 personal prompts with editable titles and bodies. Three built-in starters help plan, review and debug. The composer’s Prompts action inserts a selected prompt into the current draft without sending it. Overview also offers copy, edit and confirmed delete.
-- **Readiness** gathers actual local runtime, installed-agent and GitHub state with configuration links. It deliberately does not present local installation as proof of remote account health.
-- **Terminal output search** filters completed commands and sanitized visible output, case-insensitively and literally. It leaves the underlying history, live process, input and interrupt actions intact.
+## Main surfaces: what actually changed
 
-Favorites/prompts live in `files/workbench/presentation.json`, with a versioned format, bounded inputs, atomic replacement, and refusal to overwrite corrupt/future data. The UI only updates after a successful save. Existing preferences, chat indexes, encrypted credentials, project files and runtime state are untouched. The existing backup format does not include this new optional presentation directory; copy prompts you need to keep outside this installation. In-place upgrade retains the directory.
+| Surface | Classification | Structural difference from 1.0.31 | Retained controls |
+| --- | --- | --- | --- |
+| Landing | New composition | Three numbered work stages replace stacked hero/project cards and landing tabs. One primary current-work action; project/prompt/tool routes are separate. | Resume, projects, prompts, readiness, drawer/history/search |
+| Projects | Reorganized | Collection and search come first; creation/import choices move from the top of the scrolling list into an Add sheet. | Quick/new/Android templates, ZIP, Git URL, GitHub, rename/delete, update prompts; favorites/sorting via library sheet |
+| Chat/composer | Reorganized | Persistent project header and section strip; agent/context controls move above the transcript; a two-column starter chooser replaces four large stacked cards; the draft precedes its context-tool tray. | Attachments/camera/gallery, speech, commands, plans, skills/plugins, approval, queue/steer, stop/pause, message actions |
+| Files | Reorganized | Source/path header, loaded-path search and compact utility row replace the repeated hero hierarchy. Search can reveal already-loaded descendants of collapsed folders without changing expansion state. | Tree, folder actions, edit/view, export selection, upload/share/rename/delete |
+| Diffs | New selection pattern | A file selector and one automatically opened patch replace the accordion stack. Selection safely falls back when a file disappears. | Per-file and whole-task keep/undo, diff rows, chat hunk feedback |
+| Builds | Reorganized | A source-to-phone pipeline, open output by default and pinned primary action replace a large inline action card and closed output. | Health/logcat, issues, clean/force rebuild, install/run, share/save APK, app details |
+| Terminal | New input/output arrangement | Command entry is pinned below independently scrolling output, with explicit Run command / Send input. Multiline entry is bounded to four visible lines. | History, helper keys, live output, interrupt/stop, literal output filter, pause/follow |
+| Agents/providers | Reorganized | Vertical roster with installation state replaces compressed three-way tabs; provider choice moves to a sheet. Account/model/endpoint configuration follows the selected agent. | All three agents, install/update, keys, endpoint/protocol, model discovery, account auth, validation, MCP |
+| Settings | New index flow | A category index replaces landing tabs and stacked forms; categories open focused forms. About & updates is directly reachable. | Connection/device identity, appearance, instructions/skills/plugins/phone controls, advanced settings, backup/runtime/diagnostics, update channel |
 
-## Design system
+The project cards, tree-row mechanics, transcript message bodies, provider credential fields, file editor, health checks and logcat controls are retained within these arrangements. They are not claimed as independently redesigned widgets.
 
-The app uses an indigo identity, slate surfaces, and mint success accents. Both themes explicitly define primary/secondary/tertiary containers and their foregrounds. Theme-aware semantic roles replace fixed dark-theme accents in legacy screens, including log and editor panels. Errors retain distinct text and color.
+## Essentially unchanged in this pass
 
-- **Type:** 30/38 sp primary headlines, 22/28 sp section titles, 16/24 and 14/20 sp body text, captions raised to at least 12 sp where previously hardcoded below that size. All remain `sp`, honoring Android font scale.
-- **Spacing:** 4, 8, 12, 16, 24 and 32 dp rhythm; panels use 20 dp padding and 12 dp internal gaps.
-- **Shape/elevation:** 20–24 dp outlined panels, rounded sheets, 12 dp icon wells. Low tonal elevation and explicit outlines separate nested content without heavy shadows.
-- **Iconography:** Material icons and consistent tinted icon wells; decorative icons have no extra TalkBack announcement. Actions retain descriptions and text labels.
-- **Motion:** brief 180–220 ms transitions and selected-state tint changes; new navigation and destination transitions respect the system animation setting. No new perpetual animation is introduced.
-- **Adaptive behavior:** wrapping section chips, scrollable bottom navigation at large font sizes, vertically stacked primary project and Cloud PC machine actions, minimum button heights, wrapping project titles/descriptions, scrollable setup/dialog content, and a larger bounded composer. Existing keyboard/inset behavior is preserved.
+First-run language/runtime/provider onboarding, runtime installation and recovery, credential/authentication semantics, owner-instruction/skill/plugin editors, NEX collection interiors, Activity, automation, PocketForge and Cloud PC interiors retain the 1.0.31 layouts. They are regrouped through Tools or You where applicable. This pass does not claim every secondary service form is structurally new.
 
-## Screen-by-screen changes
+## Compatibility and behavior tests
 
-| Existing surface | Redesign |
-| --- | --- |
-| App shell, drawer, root navigation | Overview destination; shared rounded navigation with readable labels, growing height and horizontal overflow; history/search/archive/project actions retained; Cloud PC remains in the drawer and readiness links. |
-| Initial language selection | Rebuilt as a scrollable welcome panel and selectable language list with radio semantics, native/display names, selected state and full-width Continue. |
-| Background permissions | Preparation hierarchy, semantic colors, readable captions, rounded permission/status panels and flexible action heights. Android grants remain explicit. |
-| Device readiness / runtime setup / toolchains | Shared device and toolkit hero panels, consistent surface hierarchy and semantic accents, scalable action heights. Compatibility checks, stack choices, restore and agent choices remain. |
-| Installation / startup / startup errors | Shared setup hierarchy and surfaces, readable status/log text, semantic foregrounds in both themes; real stage progress and retry/log access retained. |
-| Provider choice / credentials / Claude subscription / Antigravity login | Shared connection hierarchy and panels, theme-aware accents and larger captions/actions. All provider, model, key and authentication paths retained. |
-| Projects / new project / ZIP import / Git clone / GitHub picker | Workbench project hero, vertically stacked create actions, search, rounded cards, wrapping titles/descriptions and separated running status. Rename, delete/Undo, import, clone, templates and update prompts retained. |
-| Workspace / chat / read-only history | More generous transcript rhythm; new chat greeting and task starters; quieter assistant panels and indigo user bubbles; larger composer; saved prompts inserted into the draft; larger attachment touch targets. Queue/steer, approvals, voice, context, skills, plugins, messages and read-only continuation remain. |
-| Context meter / compaction / prompt commands / plans | Shared theme, typography, sheets and outlined panels. Context figures and compaction behavior remain unchanged. |
-| Files / file actions / export selection | Dedicated workspace heading and outlined hierarchy, readable metadata, new global panel system. Tree expansion, selection, uploads, rename/delete, sharing and export retained. |
-| File viewer / editor / Markdown | Theme-aware code/gutter/toolbar colors, wrapping filename, readable captions, consistent dialogs. Find, undo/redo, line navigation, editing and conflict handling retained. |
-| Changes / file diffs / hunk feedback | Dedicated review heading, shared outlined panels and theme-aware addition/deletion colors. File/task Keep/Undo and snapshot-aware comments remain. |
-| Terminal / quick terminal | Session/history toolbar and optional output filter; themed console panel and 48 dp command input; clearer type. Existing follow/pause, command history, helper keys, input, stop and interrupt retained. |
-| Local web preview | Explicit connection label and consistent themed browser toolbar; all existing loopback and navigation restrictions retained. |
-| Android dashboard / health / build output / logcat | Shared Build & run heading, outlined build/health panels, scrollable section strip, theme-aware logs and larger captions. Build/install/run/export, issue navigation, health fixes and logcat controls retained. |
-| Agents / native-agent configuration / models / keys / updates | New coding-partner hierarchy, shared panels, semantic accents, readable captions and scalable actions. Agent installation, account/provider configuration, model discovery and updates retained. |
-| Settings home | Workspace / Connection / Appearance sections reduce the initial wall of fields; stronger grouped section hierarchy and purposeful icons. Every prior setting remains reachable. |
-| All settings / appearance / language / runtime / diagnostics / About | Shared settings hero, wrapping category selection, outlined nested sections, readable captions and flexible controls. Existing label wrapping retained. |
-| Backup / restore / passwords / progress | Rounded low-tone progress panels, larger spacing and captions, consistent dialogs. Existing encryption, confirmations, cancellation and restore behavior unchanged. |
-| Owner instructions / version review / skills | Agent-workspace hierarchy and outlined sections for editing, imports and history. Draft/review/version behavior and per-agent/per-project scope retained. |
-| Plugins / MCP servers / tools / API keys | Connection/access headings, shared outlined panels and consistent state hierarchy. Import, test, per-agent/per-tool grants, rotate/revoke and existing security semantics retained. |
-| Connections / marketplace / router | Shared service hierarchy and wrapping section selection; outlined configuration panels. Existing adapters, routing, tokens and service controls retained. |
-| Cloud-provider / Git / device-bridge adapters | Independent grouped action panels with task-oriented headings. Existing deploy/log, repository/PR, native Git and device operations retain their handlers. |
-| Automation / jobs / memory / universal search / browser | Each is now a grouped workbench form with its own purpose and hierarchy; action rows wrap. Scheduling, execution, persistence and tool semantics unchanged. |
-| NEX inbox / notes / tasks / projects / rich-text editor | New capture-organize-act hierarchy, wrapping collection navigation, collection counts and shared outlined cards. Search, filters, ordering, notes/checklists, due dates, linking, promotion and editing retained. |
-| Activity / checkpoints / artifact vault / worker capabilities | Device workspace heading, wrapping feed/checkpoint/vault navigation and shared outlined record cards; filters, recovery, artifacts and dispatch retained. |
-| Parallel task board / reports / task review | Shared task-workspace heading and outlined task/review panels. Existing worktree isolation, approval and explicit merge controls unchanged. |
-| PocketForge sessions / shell / files / PRs | Service hierarchy, consistent panels, wrapping actions and stacked branch fields. Existing remote operations retained. |
-| Cloud PC control / logs / desktop | Remote-workspace hero, wrapping section selection and vertically stacked machine controls. Desktop rendering, controls, connection/restart behavior and confirmations retained. |
-| Cloud PC terminal / files / monitor / SSH | Shared theme and hierarchy, remote-file heading, wrapping actions, grouped resource metrics with real CPU progress, SSH-access heading. Existing remote input, transfer limits, host-key checks and revocation retained. |
-| Cloud PC agent catalog / sessions / CLI agents | Dedicated catalog/session/agent headings, consistent cards and wrapping action rows. Existing install/authentication/session paths retained. |
-| What's new | Scrollable dialog body with larger rhythm, themed type and surfaces. |
-| Native crash recovery | Separately styled native Android recovery screen with theme-aware colors, scalable type, dp spacing, selectable monospace report and accessible buttons; stays independent of Compose. |
+Existing projects, chat drafts/history, settings, credentials, runtime state and the prompt/favorite file use their existing storage. There is no data migration. The existing updater still checks SHA-256, package/version and the installed signer set. The signing workflow and secret handling are unchanged.
 
-## Verification
+New tests cover area routing, loaded-path search (collapsed descendants, all-word/case-insensitive/literal matching and clear behavior), review selection fallback, and build/install/run action decisions. UI fixture tests exercise area-to-workspace return and every Add-sheet import route. The existing 513 tests are retained unchanged.
 
-- **Base:** dev `0cfd9bd2d698b441b7f0d3561e3c28d57df56b0c`.
-- **Validated application source:** `69c4b34b3567d3c56a67c98c5caf062d9b8a1a29`. Subsequent evidence-documentation commits do not change application inputs.
-- **Signed workflow:** [47288586574 — success](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574), branch push, publishing skipped. JDK 17; Kotlin compilation, executed unit suite, online debug APK assembly and expected certificate verification all passed.
-- **Tests:** 513 executed across 106 JUnit suites; 0 failures, 0 errors, 0 skipped. This includes all 501 existing tests and 12 new persistence/filter/search tests. The same 513 tests also passed locally with JDK 17 using `./gradlew testOnlineDebugUnitTest --no-daemon`. No existing tests were changed or deleted.
-- **JUnit evidence:** [unit-test-results](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574/artifacts/15819916267).
-- **Installable signed test APK:** [mobile-harness-online-debug](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47288586574/artifacts/15819051454), a temporary GitHub Actions artifact retained for 14 days. Download/extract `app-online-debug.apk`; this is not a release.
-- **APK:** 115,290,039 bytes; `com.jarves.mh`, versionName 1.0.29, versionCode 30, independently checked from the downloaded APK.
-- **APK SHA-256:** `946fff4935fee5d5c40c7dd791fd9575ec7b07e7622a22e63dedcb991d1a74a9`.
-- **Signer SHA-256:** `47371FC43FEAF1439E9D8BD98F0422E5A2D22C8DA508D39A26C3F8F6B2C8B28A`, verified by CI against the installed-app certificate and independently by local `apksigner verify --print-certs` on the downloaded artifact.
+## Visual evidence and limits
 
-Compiler verification found and corrected the native recovery heading property and an adaptive-layout import. Existing UI tests caught renamed/duplicate screen labels; the implementation was corrected while preserving the tests. A separate PR run encountered Maven Central HTTP 429 while downloading Robolectric's Android test dependency; the signed source run and local suite above passed. Build configuration, signing/updater code and workflow gates remain byte-for-byte unchanged from dev.
+Before/after pairs are rendered from production Compose surfaces using Robolectric native graphics, at 412 × 915 dp, dark theme, with fixture projects/files/diffs/output. They are JVM renders, not phone screenshots. The baseline is 1.0.31 source; the new side is this implementation. The same fixture data is used for each pair. A provider-sheet pair uses the existing provider fixture. Renders must be inspected before delivery; rendering alone is not proof of usability or device behavior.
 
-## What remains unproven
+No device/emulator is attached. Actual in-place installation, retained state after installation, TalkBack traversal, keyboard behavior and all layouts at large font scales remain unproven on a phone. Existing large-font/light-landscape tests remain part of the suite. New text is English-first. Prompt/favorite metadata remains outside the existing backup format.
 
-No ARM64 emulator or device is attached to this sandbox. These changes have **not** been visually verified on an Android device or emulator. Existing Compose/Robolectric tests generated native JVM fixture renders; the Chat, Agents, Settings and speech-info-sheet images were inspected, and a three-screen fixture sheet is attached to the task. Those images use test data and are not device captures or evidence for every screen. Compilation and JVM tests cannot establish clipping-free rendering, TalkBack traversal, real device keyboard behavior, network authentication, runtime operation or a successful in-place installation. New English copy uses the existing app's English-first pattern; translations for the new copy are not included.
+## Device review
 
-## Device review guide
+Install over Kage without uninstalling. The first obvious change should be Work / Library / Tools / You and the “What’s next?” work page. Enter the workspace and use visible Files / Review / Terminal / Build controls. Add/import from Library, switch diff files, type while scrolling terminal history, and open You → About & updates. Confirm existing projects, chats, providers and runtime remain intact. Try light/dark, 200% fonts, keyboard open and TalkBack.
 
-Install the signed validation APK **over** Kage without uninstalling. Confirm projects, chat history, provider configuration and runtime setup remain. The unchanged versionCode allows a same-version test update; this is not a release version bump.
+## Verified branch evidence
 
-Try both light and dark themes at normal and 200% font size on a narrow phone. Review Overview → favorite/search/sort, save/edit/delete a prompt, relaunch to check persistence, and insert it from Chat → Prompts. Confirm insertion preserves your current draft and does not send. Search ANSI-colored terminal output, clear the filter, and check follow/pause plus interactive input.
+Implementation head: `e5bb166befa2864627dd9fd96db9ac75a038e992` (parent/base dev `0061eae5b05087073a3e1b18cfb02bf2da515c64`). Documentation and comparison images are added separately; application code is identical to that validated head.
 
-Walk through Projects/imports, all workspace tabs, Android build/health/logcat, agents/providers/models, Settings categories, instructions/skills/plugins/MCP, backup/restore, NEX collections, device Activity/checkpoints/vault, automation and Cloud PC tabs. Use TalkBack to check navigation order, selected states, names and actions. Verify destructive actions still require the same deliberate interaction as before.
+- [Signed validation](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47302875871): success; Kotlin compilation, **536 tests in 109 suites**, zero failures/errors/skips, APK assembly and installed-certificate signer check passed.
+- [PR validation](https://github.com/johnnie-code/Mobile-Harness/actions/runs/47302933551): success on rerun; **536 tests in 109 suites**, zero failures/errors/skips. Its first attempt hit the unchanged CloudCliAgentTest asynchronous detach assertion; no check or existing test was changed to get the green rerun.
+- Focused local JVM rendering: **12 tests**, build successful with JDK 17. The baseline and new renders were inspected, including corrected Projects captures that do not auto-navigate into Chat.
+- [All comparison images](docs/redesign-1.0.32/README.md), with 1.0.31 on the left and 1.0.32 on the right: [overview sheet](docs/redesign-1.0.32/all-surfaces.png). Individual pairs cover [landing](docs/redesign-1.0.32/landing.png), [projects](docs/redesign-1.0.32/projects.png), [chat/composer](docs/redesign-1.0.32/chat.png), [files](docs/redesign-1.0.32/files.png), [diffs](docs/redesign-1.0.32/diffs.png), [builds](docs/redesign-1.0.32/builds.png), [terminal](docs/redesign-1.0.32/terminal.png), [agents](docs/redesign-1.0.32/agents.png), [provider selection](docs/redesign-1.0.32/provider.png), and [Settings](docs/redesign-1.0.32/settings.png).
+
+Release publication and independent download verification follow the dev merge; their final evidence is supplied in the delivery message. No device verification is claimed.

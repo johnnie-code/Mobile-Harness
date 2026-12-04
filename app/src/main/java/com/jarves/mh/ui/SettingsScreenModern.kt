@@ -134,6 +134,7 @@ private enum class SettingsSection { CONNECTIONS, APPEARANCE, LANGUAGE, TOOLS, R
 @Composable
 fun SettingsScreen(
     state: AppUiState,
+    initialGroup: String = "Connections",
     onOpenAgents: () -> Unit = {},
     onSaveProvider: (ProviderProfile, String) -> Unit,
     onDiscoverModels: suspend (ProviderProfile, String) -> ModelDiscoveryResult,
@@ -170,7 +171,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-    var group by rememberSaveable { mutableStateOf("Connections") }
+    var group by rememberSaveable { mutableStateOf(initialGroup) }
     var expanded by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     LaunchedEffect(openBackup) {
         if (openBackup) {

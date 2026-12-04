@@ -77,13 +77,19 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
     }
 }
 @Composable fun KageChatGreeting(name:String,id:String,onSuggestion:(String)->Unit) {
-    Column(Modifier.fillMaxWidth().padding(top=24.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        WorkbenchHeading("Your coding partner", "Build something with $name", "Explore an idea with $name, or choose a starting point below.")
-        listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").forEach { suggestion ->
-            KageCard { KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)}) }
+    Column(Modifier.fillMaxWidth().padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("NEW REQUEST",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+        Text("Describe the outcome.\nBuild it together.",style=MaterialTheme.typography.headlineLarge)
+        Text("Build something with $name",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider()
+        listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").chunked(2).forEach {row ->
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {row.forEach {suggestion ->
+                OutlinedButton(onClick={onSuggestion(suggestion)},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(8.dp)) {Text(suggestion)}
+            }}
         }
     }
 }
+
 @Composable fun KageChatBubble(active:Boolean,onClick:()->Unit) {
     val interaction=remember {MutableInteractionSource()};val pressed by interaction.collectIsPressedAsState();val motion=motionEnabled();val scale by animateFloatAsState(if(pressed && motion).93f else 1f,tween(if(motion) 180 else 0),label="Chat press")
     val haptics=LocalHapticFeedback.current

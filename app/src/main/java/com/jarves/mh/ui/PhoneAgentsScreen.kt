@@ -11,7 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -113,7 +113,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
             "instructions" -> OwnerInstructionsScreen {page=""}
             "skills" -> SkillsScreen(state.activeProject?.id,nav.agentId,pluginAgentTargets()) {page=""}
             "plugins" -> PluginsScreen(nav.agentId,pluginAgentTargets()) {page=""}
-            else -> RestoredSettings(state,model) {page=""}
+            else -> RestoredSettings(state,model,initialGroup=if(page=="about") "About" else "Connections") {page=""}
         }
         return
     }
@@ -123,10 +123,31 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     var token by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(prefs.getString("device-name",android.os.Build.MODEL).orEmpty()) }
     var saved by remember { mutableStateOf(false) }
-    var preferencesSection by rememberSaveable { mutableStateOf("Workspace") }
+    var preferencesSection by rememberSaveable { mutableStateOf("Index") }
+    androidx.activity.compose.BackHandler(preferencesSection!="Index") {preferencesSection="Index"}
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { WorkbenchHeading("Preferences", "Make kage yours.", "Your agents, connected services and device. All in one place.", androidx.compose.material.icons.Icons.Default.Settings) }
-        item { WorkbenchSectionTabs(listOf("Workspace", "Connection", "Appearance"), preferencesSection) { preferencesSection=it } }
+        item {
+            Text("YOU / SETTINGS",style=MaterialTheme.typography.labelLarge)
+            Text("Your workspace,\nyour rules.",style=MaterialTheme.typography.headlineLarge)
+            Text("kage · ${com.jarves.mh.BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.bodySmall)
+        }
+        if(preferencesSection=="Index") {
+            item {
+                KageListItem("Connection","Server address, access key and device identity",Icons.Default.Cloud,onClick={preferencesSection="Connection"})
+                HorizontalDivider()
+                KageListItem("Appearance","Theme and display preferences",Icons.Default.Palette,onClick={preferencesSection="Appearance"})
+                HorizontalDivider()
+                KageListItem("Agent workspace","Instructions, skills, plugins and phone access",Icons.Default.SmartToy,onClick={preferencesSection="Workspace"})
+                HorizontalDivider()
+                KageListItem("All settings","Runtime, automation, backup, language and diagnostics",Icons.Default.Tune,onClick={page="advanced"})
+                KageListItem("About & updates","Version and signed update channel",Icons.Default.Info,onClick={page="about"})
+            }
+        } else item {TextButton(onClick={preferencesSection="Index"}) {Text("← Settings categories")}}
+        if(preferencesSection=="Index") item {
+            Text("QUICK ACCESS",style=MaterialTheme.typography.labelMedium)
+            TextButton(onClick={model.showAgentSetup(state.agentKind.stableId)}) {Text("Open Agents")}
+            KageListItem("Plugins","MCP grants and tools per agent",Icons.Default.Extension,onClick={page="plugins"})
+        }
         if(preferencesSection=="Connection") item { SettingsSection("Connection", "Your server and access key") {
             OutlinedTextField(endpoint,{endpoint=it;saved=false},label={Text("Server URL")},singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
             OutlinedTextField(token,{token=it;saved=false},label={Text(if(settings.hasToken()) "Replace access key" else "Access key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,shape=RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth())
@@ -167,11 +188,11 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
     }
 }
 
-@Composable private fun RestoredSettings(state: AppUiState, model: MainViewModel, back: ()->Unit) {
+@Composable private fun RestoredSettings(state: AppUiState, model: MainViewModel, initialGroup:String="Connections", back: ()->Unit) {
     Column(Modifier.fillMaxSize()) {
         TextButton(onClick=back,modifier=Modifier.statusBarsPadding()) {Text("Back to Settings")}
         SettingsScreen(
-            state=state,onOpenAgents={model.showAgentSetup(state.agentKind.stableId)},
+            state=state,initialGroup=initialGroup,onOpenAgents={model.showAgentSetup(state.agentKind.stableId)},
             onSaveProvider=model::updateProvider,onDiscoverModels=model::discoverModels,onValidateProvider=model::validateProvider,
             onSetThemeMode=model::setThemeMode,onSetLanguage=model::setLanguage,onPing=model::pingApi,onClearTerminal=model::clearTerminal,
             getSavedApiKey=model::getSavedApiKey,getSavedApiKeys=model::getSavedApiKeys,

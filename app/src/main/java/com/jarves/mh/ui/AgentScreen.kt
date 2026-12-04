@@ -870,64 +870,21 @@ fun AgentScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { WorkbenchHeading("Agents & models", "Choose your coding partner.", "Connect an account, pick a model and keep your tools ready.") }
-            // ── 1. Compact 3-Way Segmented Engine Selector ──
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            orderedAgents.forEach { agent ->
-                                val isSelected = viewedAgent == agent
-                                val installedVersion = state.installedAgentVersions[agent]
-                                val isInstalled = installedVersion != null
-                                val updateAvailable = state.agentUpdates.containsKey(agent)
-                                val shortTitle = when (agent) {
-                                    AgentKind.ANTIGRAVITY -> "Antigravity"
-                                    AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
-                                    AgentKind.CLAUDE_CODE, AgentKind.POCKETFORGE -> "Claude Code"
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
-                                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable(enabled = state.agentInstalling == null) {
-                                            viewedAgent = agent
-                                            if (isInstalled) onSelectAgent(agent)
-                                        },
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                shortTitle,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 12.sp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
-                                            if (updateAvailable) {
-                                                Spacer(Modifier.width(3.dp))
-                                                Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                Text("TEAM",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                Text("Choose who builds.",style=MaterialTheme.typography.headlineLarge)
+                Text("Select a partner, then configure its account and model below.",style=MaterialTheme.typography.bodyMedium)
+            }
+            item {
+                Column(Modifier.fillMaxWidth()) {
+                    orderedAgents.forEach {agent ->
+                        val installedVersion=state.installedAgentVersions[agent]
+                        val shortTitle=when(agent){AgentKind.ANTIGRAVITY->"Antigravity";AgentKind.DEEPSEEK_HARNESS->"DeepSeek";else->"Claude Code"}
+                        KageListItem(shortTitle,if(installedVersion==null) "Not installed · select to set up" else "Installed · $installedVersion",selected=viewedAgent==agent,onClick={if(state.agentInstalling==null){viewedAgent=agent;if(installedVersion!=null)onSelectAgent(agent)}},trailing={if(viewedAgent==agent) Icon(Icons.Default.Check,"Selected agent")})
+                        HorizontalDivider()
                     }
-
+                    Spacer(Modifier.height(16.dp))
+                    Text("ACCOUNT & MODEL",style=MaterialTheme.typography.labelMedium)
                     if (state.agentInstalling == viewedAgent) {
                         Spacer(Modifier.height(6.dp))
                         Surface(
@@ -1681,7 +1638,9 @@ private fun AgentProviderCard(
                 onClick = { connectionExpanded = !connectionExpanded },
             )
 
-            AnimatedVisibility(connectionExpanded) {
+            if(connectionExpanded) KageSheet(onDismiss={connectionExpanded=false}) {
+                Text("Choose a provider",style=MaterialTheme.typography.headlineSmall)
+                Text("The account, endpoint and model stay separate. Selecting a provider keeps the existing save and validation flow.",style=MaterialTheme.typography.bodySmall)
                 Column(
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

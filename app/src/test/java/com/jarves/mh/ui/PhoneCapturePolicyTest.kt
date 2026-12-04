@@ -21,6 +21,8 @@ class PhoneCapturePolicyTest {
         assertEquals("now",phoneRelativeTime(now+1000,now))
         assertEquals("3h",phoneRelativeTime(now-3*60*60*1000,now))
         assertEquals("2d",phoneRelativeTime(now-2*24*60*60*1000,now))
+        assertEquals("Today",phoneHistoryDateLabel(now,now))
+        assertEquals("Yesterday",phoneHistoryDateLabel(now-24*60*60*1000,now))
     }
     @Test fun greetingUsesLocalHourAndNeverInventsAccountIdentity() {
         assertEquals("Good afternoon, akuma101j.",phoneGreeting(14,"akuma101j"))

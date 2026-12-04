@@ -1,6 +1,7 @@
 package com.jarves.mh.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -49,7 +50,7 @@ class CommaPortEvidenceTest {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,if(large)2f else 1f)) {
                 KageTheme(if(dark)AppThemeMode.DARK else AppThemeMode.LIGHT) {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         Spacer(Modifier.height(24.dp)) // Fixture-only reserved platform status-bar space.
                         Box(Modifier.weight(1f)) { Surface(Modifier.fillMaxSize()) {
                         KageHome(state,model,rememberLazyListState(),initialDestination=destination,restoreLastChat=false) { WorkspaceDestination(state,model) }
@@ -90,5 +91,5 @@ class CommaPortEvidenceTest {
     @Test fun inboxDarkCapture() {render("Inbox",dark=true);compose.onNodeWithContentDescription("Inbox actions").assertIsDisplayed();shot("inbox-dark")}
     @Test fun appsDarkCapture() {render("Apps",dark=true);compose.onNodeWithText("No apps yet").assertIsDisplayed();shot("apps-dark")}
     @Test fun settingsDarkCapture() {render("Settings",dark=true);compose.onNodeWithText("Router settings").assertExists();shot("settings-dark")}
-    @Test @Config(qualifiers="w360dp-h1900dp-xhdpi") fun settingsLongCapture() {render("Settings",dark=true);shot("settings-long")}
+    @Test @Config(qualifiers="w360dp-h1741dp-xhdpi") fun settingsLongCapture() {render("Settings",dark=true);shot("settings-long")}
 }

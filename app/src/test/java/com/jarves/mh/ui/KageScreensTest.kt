@@ -170,6 +170,9 @@ class KageScreensTest {
         compose.onNodeWithText("About & updates",substring=false).performScrollTo().assertIsDisplayed();shot("13-settings-agent-workspace")
         compose.onNodeWithText("About & updates",substring=false).performClick()
         compose.onNodeWithText("kage · " + com.jarves.mh.BuildConfig.VERSION_NAME).assertExists();shot("14-restored-settings")
+        compose.onNodeWithText("Back to Settings",substring=false).performClick()
+        compose.onNodeWithText("Router settings",substring=false).performScrollTo().performClick()
+        compose.onNodeWithText("Your workspace, your way").assertExists()
     }
     @Test fun pluginsShowRealSchemasAndPerAgentGrants() {
         val context=RuntimeEnvironment.getApplication()

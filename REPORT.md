@@ -2,9 +2,9 @@
 
 ## Scope and base
 
-This redesign targets the installed Kage line, `com.jarves.mh`, **1.0.29 / versionCode 30**. Work began from the native-update PR head `dcf6e50873b81abac23f2281b4d4b1f4487331a8` while main still contained 1.0.10. After integration, the branch was rebased onto main **`cc4ccec`**. The owner's earlier Settings wrapping and Terminal follow/pause changes are retained.
+This redesign targets **dev**, the installed Kage line, `com.jarves.mh`, **1.0.29 / versionCode 30**. Work began from native-update PR head `dcf6e50873b81abac23f2281b4d4b1f4487331a8`. The final redesign was rebased onto updated dev **`0cfd9bd2d698b441b7f0d3561e3c28d57df56b0c`**, which includes the native updater/workflow integration and the owner's Settings wrapping and Terminal follow/pause changes. PR #18 targets dev only.
 
-No version bump, release, tag, main merge, signing change, updater change, runtime change, or migration of existing projects/settings is part of this PR. Build configuration and CI publishing gates are unchanged from the integrated main base. Test APKs belong to the validation workflow's temporary artifacts.
+No version bump, release, tag, merge, signing change, updater change, runtime change, or migration of existing projects/settings is part of this PR. Build configuration and CI publishing gates are unchanged from that dev base. Test APKs belong to the validation workflow's temporary artifacts.
 
 ## Product additions
 

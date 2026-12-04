@@ -8,18 +8,30 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+/** Cancels both a blocked socket read and a transfer between reads. */
+class UpdateCancellation {
+    @Volatile private var cancelled = false
+    private var call: okhttp3.Call? = null
+    @Synchronized internal fun attach(next: okhttp3.Call) { call = next; if (cancelled) next.cancel() }
+    @Synchronized fun cancel() { cancelled = true; call?.cancel() }
+    internal fun check() { if (cancelled || Thread.currentThread().isInterrupted) throw IOException("Update cancelled") }
+}
+
 /** Bounded HTTPS redirects; GitHub release assets are served by its CDN. */
 internal class UpdateTransfer(private val client: OkHttpClient = OkHttpClient.Builder()
     .followRedirects(false).followSslRedirects(false)
     .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
     .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()) {
 
-    fun get(url: String, offset: Long = 0): Response {
+    fun get(url: String, offset: Long = 0, cancellation: UpdateCancellation? = null): Response {
         var current = url
         repeat(6) {
             val request = Request.Builder().url(current).header("Accept-Encoding", "identity")
             if (offset > 0) request.header("Range", "bytes=$offset-")
-            val response = client.newCall(request.build()).execute()
+            cancellation?.check()
+            val call = client.newCall(request.build())
+            cancellation?.attach(call)
+            val response = call.execute()
             if (response.code !in listOf(301, 302, 303, 307, 308)) return response
             val next = response.header("Location")?.let { response.request.url.resolve(it) }
             response.close()
@@ -35,12 +47,13 @@ internal class UpdateTransfer(private val client: OkHttpClient = OkHttpClient.Bu
         throw IOException("Too many update redirects")
     }
 
-    fun download(url: String, partial: File, size: Long, progress: (Long, Long) -> Unit) {
+    fun download(url: String, partial: File, size: Long, cancellation: UpdateCancellation? = null, progress: (Long, Long) -> Unit) {
+        cancellation?.check()
         require(size > 0)
         if (partial.length() > size) partial.delete()
         if (partial.isFile && partial.length() == size) return
         val offset = partial.length()
-        get(url, offset).use { response ->
+        get(url, offset, cancellation).use { response ->
             val append = response.code == 206
             if (!response.isSuccessful) throw IOException("Update HTTP ${response.code}")
             if (append) {
@@ -48,18 +61,24 @@ internal class UpdateTransfer(private val client: OkHttpClient = OkHttpClient.Bu
                 require(range == "bytes $offset-${size - 1}/$size") { "Invalid resume range" }
             } else require(response.code == 200) { "Unexpected download response" }
             val body = response.body ?: throw IOException("Empty update response")
-            var downloaded = if (append) offset else 0L
+            val start = if (append) offset else 0L
+            val responseBytes = body.contentLength()
+            require(responseBytes > 0 && responseBytes == size - start) { "Update Content-Length does not match the manifest" }
+            val total = start + responseBytes
+            var downloaded = start
+            progress(downloaded, total)
             body.byteStream().use { input ->
                 FileOutputStream(partial, append).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        cancellation?.check()
                         if (Thread.currentThread().isInterrupted) throw IOException("Update interrupted")
                         val count = input.read(buffer)
                         if (count < 0) break
                         require(count.toLong() <= size - downloaded) { "Update exceeds declared size" }
                         output.write(buffer, 0, count)
                         downloaded += count
-                        progress(downloaded, size)
+                        progress(downloaded, total)
                     }
                     output.fd.sync()
                 }

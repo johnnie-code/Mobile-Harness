@@ -131,7 +131,7 @@ import org.json.JSONObject
 enum class StartupStage { CHECKING, SETUP_REQUIRED, INSTALLING, MODEL_SETUP, INITIALIZING, READY, ERROR }
 
 enum class ApiPingStatus { IDLE, PINGING, OK, FAILED }
-enum class AppUpdateStatus { AVAILABLE, PERMISSION_REQUIRED, DOWNLOADING, INSTALLING, ERROR }
+enum class AppUpdateStatus { AVAILABLE, PERMISSION_REQUIRED, DOWNLOADING, READY, INSTALLING, ERROR }
 enum class GitHubAuthStatus { DISCONNECTED, STARTING, AWAITING_USER, CONNECTED, ERROR }
 
 data class ExportSelection(
@@ -436,6 +436,8 @@ data class AppUiState(
     val androidHealthRunning: Boolean = false,
     val androidLogcat: AndroidLogcatState = AndroidLogcatState(),
     val appUpdate: AppUpdateInfo? = null,
+    val appUpdateVisible: Boolean = false,
+    val appUpdateCheckMessage: String? = null,
     val appUpdateStatus: AppUpdateStatus? = null,
     val appUpdateDownloadedBytes: Long = 0L,
     val appUpdateTotalBytes: Long = -1L,
@@ -603,18 +605,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        viewModelScope.launch {
-            com.jarves.mh.update.UpdateCoordinator.observeErrors(getApplication()).collect { error ->
-                _state.update { it.copy(appUpdateError = error) }
-            }
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            com.jarves.mh.update.UpdateCoordinator.observe(getApplication()).collect { update ->
-                _state.update { it.copy(appUpdate = update,
-                    appUpdateStatus = if (update != null) AppUpdateStatus.AVAILABLE else null,
-                    appUpdateError = com.jarves.mh.update.UpdateCoordinator.lastError(getApplication())) }
-            }
-        }
         viewModelScope.launch {
             AndroidAppInstaller.events.collect { event ->
                 if (event.operationId.startsWith("self-update:")) {
@@ -2413,18 +2403,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val chosen=getApplication<Application>().getSharedPreferences("phone-agent-choice",0).getString("id",null)
             if(chosen!=null) selectOriginalAgent(com.jarves.mh.model.originalAgentKinds.firstOrNull {it.stableId==chosen} ?: AgentKind.CLAUDE_CODE)
             autoPingApi()
-            checkForAppUpdate()
+
         } else {
             showStartupError(result.exceptionOrNull() ?: IllegalStateException(str(R.string.vm_initialization_failed)))
         }
     }
 
-    fun checkForAppUpdate(force: Boolean = false) {
-        if (!force && System.currentTimeMillis() - preferences.lastAppUpdateCheckMillis < 24L * 60L * 60L * 1000L) return
-        preferences.lastAppUpdateCheckMillis = System.currentTimeMillis()
-        com.jarves.mh.update.UpdateCoordinator.check(getApplication(),
-            if (BuildConfig.DEBUG) preferences.debugUpdateManifestUrl else "")
+    private var launchUpdateChecked = false
+    private var updateCheckJob: kotlinx.coroutines.Job? = null
+    private var updateDownloadCancellation: com.jarves.mh.update.UpdateCancellation? = null
+    private var preparedUpdateApk: java.io.File? = null
+
+    /** Called after the first rendered frame; ViewModel survives activity recreation. */
+    fun checkAppUpdateOnLaunch() {
+        if (launchUpdateChecked) return
+        launchUpdateChecked = true
+        checkForAppUpdate()
     }
+
+    fun checkForAppUpdate(force: Boolean = false) {
+        if (BuildConfig.IS_PLAY_BUILD || updateCheckJob?.isActive == true) return
+        if (_state.value.appUpdateStatus in setOf(AppUpdateStatus.DOWNLOADING, AppUpdateStatus.INSTALLING)) {
+            _state.update { it.copy(appUpdateVisible = true) }; return
+        }
+        _state.update { it.copy(appUpdateCheckMessage = "Checking for updates…") }
+        updateCheckJob = viewModelScope.launch {
+            try {
+                val info = withContext(Dispatchers.IO) { appUpdater().check() }
+                val cached = info != null && withContext(Dispatchers.IO) { appUpdater().verifiedCached(info) }
+                _state.update { it.copy(appUpdate = info, appUpdateVisible = info != null,
+                    appUpdateStatus = if (cached) AppUpdateStatus.READY else if (info != null) AppUpdateStatus.AVAILABLE else null,
+                    appUpdateError = null, appUpdateCheckMessage = if (info == null) "You’re on the latest version." else null) }
+            } catch (error: Exception) {
+                _state.update { it.copy(appUpdateCheckMessage = error.message ?: "Could not check for updates") }
+            }
+        }
+    }
+
+    fun showAppUpdate() { _state.update { it.copy(appUpdateVisible = it.appUpdate != null) } }
+    fun dismissAppUpdate() { _state.update { it.copy(appUpdateVisible = false) } }
 
     /** Debug builds only: persist a manifest URL override and re-check immediately. */
     fun setDebugUpdateManifestUrl(url: String) {
@@ -2445,32 +2462,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Debug builds only: the currently-active manifest URL override (empty = default). */
     fun debugUpdateManifestUrl(): String = if (BuildConfig.DEBUG) preferences.debugUpdateManifestUrl else ""
 
-    fun installAppUpdate() {
+    /** The first action downloads only. Installation always requires a second explicit action. */
+    fun downloadAppUpdate() {
         val info = _state.value.appUpdate ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
-            _state.update { it.copy(appUpdateStatus = AppUpdateStatus.PERMISSION_REQUIRED) }
-            return
-        }
         if (_state.value.appUpdateStatus == AppUpdateStatus.DOWNLOADING) return
-        _state.update {
-            it.copy(appUpdateStatus = AppUpdateStatus.DOWNLOADING, appUpdateDownloadedBytes = 0L, appUpdateTotalBytes = info.sizeBytes, appUpdateError = null)
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                appUpdater().download(info) { downloaded, total ->
-                    _state.update { current -> current.copy(appUpdateDownloadedBytes = downloaded, appUpdateTotalBytes = total) }
+        val cancellation = com.jarves.mh.update.UpdateCancellation()
+        updateDownloadCancellation = cancellation
+        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.DOWNLOADING, appUpdateDownloadedBytes = 0,
+            appUpdateTotalBytes = info.sizeBytes, appUpdateError = null, appUpdateVisible = true) }
+        viewModelScope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    appUpdater().download(info, cancellation) { downloaded, total ->
+                        if (updateDownloadCancellation === cancellation) _state.update { it.copy(appUpdateDownloadedBytes = downloaded, appUpdateTotalBytes = total) }
+                    }
                 }
-            }.onSuccess { apk ->
-                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING) }
-                runCatching { AndroidAppInstaller.install(getApplication(), apk, operationId = "self-update:${info.versionCode}") }.onFailure { error ->
-                    val message = error.message ?: str(R.string.vm_installer_start_failed)
-                    com.jarves.mh.update.UpdateCoordinator.installStartFailed(getApplication(), message)
-                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = message) }
+                if (updateDownloadCancellation === cancellation) {
+                    preparedUpdateApk = apk
+                    _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY) }
                 }
-            }.onFailure { error ->
-                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR, appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }
+            } catch (error: Exception) {
+                if (updateDownloadCancellation === cancellation) _state.update { it.copy(appUpdateStatus = AppUpdateStatus.ERROR,
+                    appUpdateError = error.message ?: str(R.string.vm_update_download_failed)) }
             }
         }
+    }
+
+    fun cancelAppUpdateDownload() {
+        val cancellation = updateDownloadCancellation
+        updateDownloadCancellation = null // Fence callbacks from the cancelled request before closing its socket.
+        cancellation?.cancel()
+        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.AVAILABLE, appUpdateError = null) }
+    }
+
+    // Compatibility callback for older entry points: open the shared flow, never auto-install.
+    fun installAppUpdate() = showAppUpdate()
+
+    fun prepareAppUpdateInstall(launch: (java.io.File) -> Unit) {
+        val info = _state.value.appUpdate ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getApplication<Application>().packageManager.canRequestPackageInstalls()) {
+            _state.update { it.copy(appUpdateStatus = AppUpdateStatus.PERMISSION_REQUIRED) }; return
+        }
+        viewModelScope.launch {
+            try {
+                // Re-validate the existing APK immediately before passing it to Android.
+                val apk = withContext(Dispatchers.IO) {
+                    check(appUpdater().verifiedCached(info)) { "The downloaded APK is no longer valid. Download it again." }
+                    appUpdater().download(info) { _, _ -> }
+                }
+                preparedUpdateApk = apk
+                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.INSTALLING, appUpdateError = null) }
+                com.jarves.mh.update.UpdateCoordinator.beginInstall(getApplication())
+                launch(apk)
+            } catch (error: Exception) {
+                _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY, appUpdateError = error.message ?: "Could not open installer") }
+            }
+        }
+    }
+
+    fun appUpdateInstallerReturned() {
+        _state.update { it.copy(appUpdateStatus = AppUpdateStatus.READY) }
     }
 
     fun dismissAppUpdateError() {

@@ -36,13 +36,9 @@ object UpdateCoordinator {
 
     fun schedule(context: Context) {
         if (BuildConfig.IS_PLAY_BUILD) return
-        val periodic = PeriodicWorkRequestBuilder<AppUpdateWorker>(24, TimeUnit.HOURS)
-            .setConstraints(constraints())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "native-app-update-periodic", ExistingPeriodicWorkPolicy.KEEP, periodic,
-        )
-        check(context)
+        // Retire pre-1.0.33 work: APK bytes are now fetched only after Update now.
+        WorkManager.getInstance(context).cancelUniqueWork("native-app-update-periodic")
+        WorkManager.getInstance(context).cancelUniqueWork("native-app-update-check")
     }
 
     fun check(context: Context, manifestUrlOverride: String = "") {
@@ -132,14 +128,6 @@ class AppUpdateWorker(context: Context, parameters: WorkerParameters) : Worker(c
         return try {
             val updater = AppUpdater(applicationContext, inputData.getString("manifestUrl").orEmpty())
             val info = updater.check() ?: return Result.success()
-            updater.download(info) { downloaded, total ->
-                // WorkManager progress survives recreation; do not write a database row
-                // for every network buffer (roughly one update per MiB).
-                if (downloaded == total || downloaded / 1_048_576 != (downloaded - 65_536).coerceAtLeast(0) / 1_048_576) {
-                    setProgressAsync(androidx.work.Data.Builder()
-                        .putLong("downloadedBytes", downloaded).putLong("totalBytes", total).build())
-                }
-            }
             UpdateCoordinator.ready(applicationContext, info)
             Result.success()
         } catch (error: Exception) {

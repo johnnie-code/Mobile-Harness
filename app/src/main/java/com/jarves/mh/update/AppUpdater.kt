@@ -70,10 +70,10 @@ class AppUpdater(
         verifyApk = ::verifyApk,
     )
 
-    fun download(info: AppUpdateInfo, progress: (Long, Long) -> Unit): File {
+    fun download(info: AppUpdateInfo, cancellation: UpdateCancellation? = null, progress: (Long, Long) -> Unit): File {
         UpdateMetadata.requireOwnedUrl(info.apkUrl)
         require(UpdateMetadata.newer(info.versionCode, installedVersion())) { "Update is no longer newer" }
-        return store().download(info, progress)
+        return store().download(info, cancellation, progress)
     }
 
     internal fun verifiedCached(info: AppUpdateInfo): Boolean = store().verifiedCached(info)

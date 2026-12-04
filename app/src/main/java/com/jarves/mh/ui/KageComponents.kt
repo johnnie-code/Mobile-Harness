@@ -77,15 +77,11 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
     }
 }
 @Composable fun KageChatGreeting(name:String,id:String,onSuggestion:(String)->Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("NEW REQUEST",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-        Text("Describe the outcome.\nBuild it together.",style=MaterialTheme.typography.headlineLarge)
-        Text("Build something with $name",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider()
-        listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").chunked(2).forEach {row ->
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {row.forEach {suggestion ->
-                OutlinedButton(onClick={onSuggestion(suggestion)},modifier=Modifier.weight(1f).heightIn(min=64.dp),shape=RoundedCornerShape(8.dp)) {Text(suggestion)}
-            }}
+    Column(Modifier.fillMaxWidth().padding(top=32.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Text("What can I help you with?",style=MaterialTheme.typography.headlineSmall)
+        Text("Message $name to start a task in this workspace.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf("Explore this project","Plan a change","Find and fix a bug").forEach {suggestion ->
+            TextButton(onClick={onSuggestion(suggestion)}) {Icon(Icons.Default.NorthEast,null,Modifier.size(16.dp));Spacer(Modifier.width(8.dp));Text(suggestion)}
         }
     }
 }

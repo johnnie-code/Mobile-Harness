@@ -8,6 +8,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.jarves.mh.R
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
@@ -18,68 +21,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-val PocketOrange = Color(0xFFB7B8FF)
+// Semantic aliases measured from the reference default neutral theme (see REFERENCE.md).
+val PocketOrange = Color(0xFF3B7CFF)
 val PocketBlue = Color(0xFF93C5FD)
 val PocketGreen = Color(0xFF76D6BC)
-val PocketBackground = Color(0xFF10121B)
-val PocketSurface = Color(0xFF181B28)
-val PocketSurfaceVariant = Color(0xFF252A3B)
-val PocketOutline = Color(0xFF697087)
-
+val PocketBackground = Color(0xFF0F1011)
+val PocketSurface = Color(0xFF0F1011)
+val PocketSurfaceVariant = Color(0xFF18191B)
+val PocketOutline = Color(0xFF74777D)
 private val DarkColors = darkColorScheme(
-    primary = PocketOrange,
-    onPrimary = Color(0xFF24235B),
-    primaryContainer = Color(0xFF363574),
-    onPrimaryContainer = Color(0xFFE3DFFF),
-    secondary = PocketBlue,
-    onSecondary = Color(0xFF102F52),
-    secondaryContainer = Color(0xFF263C50),
-    onSecondaryContainer = Color(0xFFCCE5FF),
-    tertiaryContainer = Color(0xFF144F43),
-    onTertiaryContainer = Color(0xFFA2F2D8),
-    error = Color(0xFFFFB4AB),
-    errorContainer = Color(0xFF65332F),
-    onErrorContainer = Color(0xFFFFDAD5),
-    tertiary = PocketGreen,
-    onTertiary = Color(0xFF00382D),
-    background = PocketBackground,
-    onBackground = Color(0xFFE5E6F2),
-    surface = PocketSurface,
-    surfaceContainerLow = Color(0xFF1C2030),
-    surfaceContainer = Color(0xFF252A3B),
-    surfaceContainerHigh = Color(0xFF2D3348),
-    onSurface = Color(0xFFE5E6F2),
-    surfaceVariant = PocketSurfaceVariant,
-    onSurfaceVariant = Color(0xFFBDC2D8),
-    outline = PocketOutline,
-    outlineVariant = Color(0xFF41485F),
+    primary=Color(0xFF3B7CFF), onPrimary=Color.White,
+    primaryContainer=Color(0xFF17284D),onPrimaryContainer=Color(0xFFD4E3FF),
+    secondary=Color(0xFFD1D1D1),onSecondary=Color(0xFF18191B),secondaryContainer=Color(0xFF27282B),onSecondaryContainer=Color(0xFFF6F6F6),
+    tertiary=Color(0xFF75D6B0),onTertiary=Color(0xFF00382D),
+    background=PocketBackground,onBackground=Color(0xFFF6F6F6),
+    surface=PocketSurface,onSurface=Color(0xFFF6F6F6),
+    surfaceContainerLow=Color(0xFF18191B),surfaceContainer=Color(0xFF18191B),surfaceContainerHigh=Color(0xFF27282B),
+    surfaceVariant=PocketSurfaceVariant,onSurfaceVariant=Color(0xFFA4A5A9),
+    outline=PocketOutline,outlineVariant=Color(0xFF343538),
 )
-
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF4F46A5),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE5DEFF),
-    onPrimaryContainer = Color(0xFF20194C),
-    secondary = Color(0xFF285D8A),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD8E9FA),
-    onSecondaryContainer = Color(0xFF12344F),
-    tertiaryContainer = Color(0xFFB2F1DC),
-    onTertiaryContainer = Color(0xFF002D22),
-    tertiary = Color(0xFF006B55),
-    onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFFF6F5FC),
-    onBackground = Color(0xFF1B1C2B),
-    surface = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFEFEDF7),
-    surfaceContainer = Color(0xFFE7E6F2),
-    surfaceContainerHigh = Color(0xFFDFDEED),
-    onSurface = Color(0xFF1B1C2B),
-    surfaceVariant = Color(0xFFE7E6F2),
-    onSurfaceVariant = Color(0xFF55596E),
-    outline = Color(0xFF767A90),
-    outlineVariant = Color(0xFFC8C7D9),
+    primary=Color(0xFF205BFF),onPrimary=Color.White,
+    primaryContainer=Color(0xFFEAF0FF),onPrimaryContainer=Color(0xFF1A1B1D),
+    secondary=Color(0xFF494C50),onSecondary=Color.White,secondaryContainer=Color(0xFFF5F5F6),onSecondaryContainer=Color(0xFF1A1B1D),
+    tertiary=Color(0xFF067647),onTertiary=Color.White,
+    background=Color.White,onBackground=Color(0xFF1A1B1D),
+    surface=Color.White,onSurface=Color(0xFF1A1B1D),
+    surfaceContainerLow=Color(0xFFFAFAFA),surfaceContainer=Color(0xFFF5F5F6),surfaceContainerHigh=Color(0xFFF0F1F2),
+    surfaceVariant=Color(0xFFF5F5F6),onSurfaceVariant=Color(0xFF5B5E62),
+    outline=Color(0xFF7F8286),outlineVariant=Color(0xFFDFE0E2),
 )
+// Independently obtained from google/fonts, SIL OFL 1.1, bundled with its licence.
+private val Inter = FontFamily(Font(R.font.inter_variable))
+private fun type(size: Int, line: Int, weight: FontWeight = FontWeight(450)) =
+    TextStyle(fontFamily=Inter,fontSize=size.sp,lineHeight=line.sp,fontWeight=weight)
 
 enum class AppThemeMode { SYSTEM, DARK, LIGHT }
 
@@ -104,17 +79,13 @@ fun PocketTheme(themeMode: AppThemeMode = AppThemeMode.SYSTEM, content: @Composa
     MaterialTheme(
         colorScheme = if (isDark) DarkColors else LightColors,
         typography = Typography(
-            displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
-            headlineMedium = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold),
-            titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-            titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-            bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-            labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+            displayLarge=type(36,44,FontWeight.SemiBold),displayMedium=type(36,44,FontWeight.SemiBold),displaySmall=type(24,32,FontWeight.SemiBold),
+            headlineLarge=type(24,32,FontWeight.SemiBold),headlineMedium=type(24,32,FontWeight.SemiBold),headlineSmall=type(20,30,FontWeight.SemiBold),
+            titleLarge=type(20,30,FontWeight.SemiBold),titleMedium=type(15,24,FontWeight.Medium),titleSmall=type(13,20,FontWeight.Medium),
+            bodyLarge=type(15,24),bodyMedium=type(13,20),bodySmall=type(12,18),
+            labelLarge=type(13,20,FontWeight.Medium),labelMedium=type(12,18,FontWeight.Medium),labelSmall=type(11,16,FontWeight.Medium),
         ),
-        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)),
+        shapes = Shapes(extraSmall=RoundedCornerShape(4.dp),small=RoundedCornerShape(8.dp),medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(20.dp)),
         content = content,
     )
 }

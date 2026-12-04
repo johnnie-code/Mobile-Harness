@@ -203,7 +203,7 @@ internal fun agentMark(id: String): Pair<String, Color> = when(id) {
             onLogoutAntigravity=model::logoutAntigravity,onRefreshAntigravityModels=model::refreshAntigravityModels,
             onSetAntigravityModel=model::setAntigravityModel,onSetAntigravityEffort=model::setAntigravityEffort,
             initialDebugUpdateManifestUrl=model.debugUpdateManifestUrl(),onSetDebugUpdateManifestUrl=model::setDebugUpdateManifestUrl,
-            onClearDebugUpdateManifestUrl=model::clearDebugUpdateManifestUrl,onRefreshDiagnostics=model::refreshDeveloperDiagnostics,
+            onClearDebugUpdateManifestUrl=model::clearDebugUpdateManifestUrl,onCheckAppUpdate={model.checkForAppUpdate(force=true)},appUpdateCheckMessage=state.appUpdateCheckMessage,onRefreshDiagnostics=model::refreshDeveloperDiagnostics,
             onStopInactiveProcesses=model::stopInactiveDeveloperProcesses,onClearRuntimeCache=model::clearDeveloperRuntimeCache,
         )
     }

@@ -78,7 +78,7 @@ object KageSize { val border=1.dp;val control=48.dp;val mark=48.dp;val icon=20.d
 }
 @Composable fun KageChatGreeting(name:String,id:String,onSuggestion:(String)->Unit) {
     Column(Modifier.fillMaxWidth().padding(top=24.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        WorkbenchHeading("Your coding partner", "What will you build?", "Explore an idea with $name, or choose a starting point below.")
+        WorkbenchHeading("Your coding partner", "Build something with $name", "Explore an idea with $name, or choose a starting point below.")
         listOf("Help me plan a new app","Explore this project","Find and fix a bug","Explain how this code works").forEach { suggestion ->
             KageCard { KageListItem(suggestion,icon=Icons.Default.NorthEast,onClick={onSuggestion(suggestion)}) }
         }

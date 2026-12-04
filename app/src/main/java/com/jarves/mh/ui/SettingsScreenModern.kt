@@ -253,7 +253,7 @@ fun SettingsScreen(
         ) {
 
             item {
-                WorkbenchHeading("All settings", "Your workspace, your way.", "Connections, automation, appearance and device tools.")
+                WorkbenchHeading("All settings", "Your workspace, your way", "Connections, automation, appearance and device tools.")
                 Spacer(Modifier.height(8.dp))
                 WorkbenchSectionTabs(listOf("Agents", "Connections", "Device & Worker", "Automation", "Appearance", "About"), group) { group=it }
 

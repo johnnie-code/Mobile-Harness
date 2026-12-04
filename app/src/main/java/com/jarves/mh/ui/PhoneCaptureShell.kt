@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -167,7 +168,7 @@ internal fun phoneRelativeTime(timestamp:Long,now:Long=System.currentTimeMillis(
 }
 @Composable internal fun PhoneTitle(title:String,actions:@Composable RowScope.()->Unit={}) {
     Box(Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-        Text(title,Modifier.align(Alignment.Center).padding(horizontal=80.dp,vertical=16.dp),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+        Text(title,Modifier.testTag("phone-title-$title").align(Alignment.Center).padding(horizontal=80.dp,vertical=16.dp),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
         Row(Modifier.align(Alignment.CenterEnd),content=actions)
     }
 }
@@ -193,7 +194,7 @@ private data class PhoneSettingsItem(val label:String,val icon:ImageVector,val d
 @Composable internal fun PhoneSettings(state:AppUiState,navigate:(String)->Unit,archive:()->Unit,signOut:()->Unit) {
     var confirmSignOut by remember {mutableStateOf(false)}
     val initial=state.githubLogin?.firstOrNull()?.uppercase()?:"K"
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("phone-settings-list"),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=20.dp)) {
         item {PhoneTitle("Settings")}
         item {
             Surface(onClick={navigate("Projects")},shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceVariant,modifier=Modifier.padding(vertical=8.dp)) {

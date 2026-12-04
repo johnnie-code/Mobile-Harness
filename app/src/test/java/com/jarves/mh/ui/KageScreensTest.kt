@@ -167,11 +167,11 @@ class KageScreensTest {
         compose.onNodeWithText("sample-owner/reading-app").assertExists()
     }
     @Test fun settingsUsesGroupedSectionsAndVersion() {render(destination="Settings");compose.onNodeWithText("Router settings").assertIsDisplayed();shot("06-settings")
-        compose.onNodeWithText("About & updates",substring=false).performScrollTo().assertIsDisplayed();shot("13-settings-agent-workspace")
+        compose.onNodeWithTag("phone-settings-list").performScrollToNode(hasText("About & updates",substring=false));compose.onNodeWithText("About & updates",substring=false).assertIsDisplayed();shot("13-settings-agent-workspace")
         compose.onNodeWithText("About & updates",substring=false).performClick()
         compose.onNodeWithText("kage · " + com.jarves.mh.BuildConfig.VERSION_NAME).assertExists();shot("14-restored-settings")
         compose.onNodeWithText("Back to Settings",substring=false).performClick()
-        compose.onNodeWithText("Router settings",substring=false).performScrollTo().performClick()
+        compose.onNodeWithTag("phone-settings-list").performScrollToNode(hasText("Router settings",substring=false));compose.onNodeWithText("Router settings",substring=false).performClick()
         compose.onNodeWithText("Your workspace, your way").assertExists()
     }
     @Test fun pluginsShowRealSchemasAndPerAgentGrants() {

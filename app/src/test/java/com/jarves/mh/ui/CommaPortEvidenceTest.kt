@@ -87,7 +87,7 @@ class CommaPortEvidenceTest {
     @Test fun homeAt200PercentKeepsSendAndNavigationReachable() {render("Overview",large=true);compose.onNodeWithContentDescription("Create new").assertIsDisplayed();compose.onNodeWithContentDescription("Home").assertIsDisplayed();shot("home-large")}
     @Test fun chatAt200PercentKeepsComposerAndContextReachable() {render("Chat",large=true);compose.onNodeWithContentDescription("Chat and project actions").assertIsDisplayed();compose.onNodeWithContentDescription("Dictate message").assertIsDisplayed();shot("chat-large")}
     @Test fun updateProgressUsesByteCountsAndOffersCancel() {render("Overview",update=true);compose.onNodeWithText("25% · 30.0 MB of 120.0 MB").assertIsDisplayed();compose.onNodeWithText("Cancel",substring=false).assertIsDisplayed();shot("update-progress")}
-    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Settings").performClick();compose.onAllNodesWithText("Settings",substring=false).onLast().assertIsDisplayed();shot("navigation-large")}
+    @Test fun navigationAt200PercentScrollsToSettings() {render("Overview",large=true);compose.onNodeWithContentDescription("Settings").performClick();compose.onNodeWithTag("phone-title-Settings").assertIsDisplayed();shot("navigation-large")}
     @Test fun inboxDarkCapture() {render("Inbox",dark=true);compose.onNodeWithContentDescription("Inbox actions").assertIsDisplayed();shot("inbox-dark")}
     @Test fun appsDarkCapture() {render("Apps",dark=true);compose.onNodeWithText("No apps yet").assertIsDisplayed();shot("apps-dark")}
     @Test fun settingsDarkCapture() {render("Settings",dark=true);compose.onNodeWithText("Router settings").assertExists();shot("settings-dark")}
